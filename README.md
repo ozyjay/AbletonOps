@@ -13,9 +13,24 @@ Repository: https://github.com/ozyjay/AbletonOps
 - [Groove programming](docs/move/groove-programming.md)
 - [Modern groovy bass lines — Move and Live companion](docs/move/groovy-bass-lines.md)
 - [17 bass patterns — video-derived timestamped notes](docs/move/17-bass-patterns-video-notes.md)
+- [House 01 visual drum grid](docs/move/patterns/house-01.md)
 - [Move workflow](docs/move/workflow.md)
 - [Development roadmap and API boundaries](docs/development/roadmap.md)
 - [Connect this repository to the Ableton project](docs/integrations/chatgpt-project.md)
+
+## Live, integrations and development
+
+- [Live 12 Suite setup and reusable templates](docs/live/setup-and-templates.md)
+- [House drums, bass and learning references](docs/live/house-workflow.md)
+- [Move as a Live controller](docs/move/control-live.md)
+- [MIDI control and routing](docs/live/midi-control.md)
+- [Producer Pal: setup, local evidence and local-model option](docs/integrations/producer-pal.md)
+- [Max for Live and coding boundaries](docs/development/max-for-live.md)
+- [Articulation Stepper: Max for Live MIDI Effect, setup and tests](sdk/max-for-live/articulation-stepper/README.md)
+- [Axiom Pro 49: HyperControl and Live 12](docs/live/axiom-pro-49-hypercontrol-live12.md)
+- [Chat review, evidence labels and access limits — 1 November 2026](docs/research/chat-review-2026-11-01.md)
+
+The review found an empty Ableton cloud project and consolidated the related accessible chats outside it, plus local Ableton chats. Historical session reports and unverified experiments are labelled separately from documented guidance.
 
 ## Layout
 
@@ -24,7 +39,8 @@ docs/
   move/             Drum kits, groove recipes and hardware workflows
   live/             Live knowledge and workflows
   integrations/     Connections to other tools and projects
-  development/      Roadmap and version requirements
+  development/      Roadmap, API boundaries and Max for Live
+  research/         Chat provenance, corrections and access limits
 sdk/
   control-surface/   Future controller integrations
   max-for-live/      Future Max for Live devices
@@ -33,7 +49,7 @@ examples/            Small reproducible patterns and examples
 tools/               Future utilities and scripts
 ```
 
-Reserved folders contain `.gitkeep` files. No SDKs, dependencies or executable experiments are installed yet.
+Articulation Stepper includes editable source, a generated unfrozen Max for Live MIDI Effect, and automated tests. Live/Max host and Axiom hardware acceptance remain pending. Other SDK, examples and tools folders remain reserved; no external SDK bundles are installed.
 
 ## Knowledge conventions
 

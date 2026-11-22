@@ -17,6 +17,9 @@ __pycache__/
 *.ablbundle
 *.ablpresetbundle
 
+# Generated Max for Live distribution archives
+/sdk/max-for-live/Articulation Stepper.zip
+
 # Local OS/editor files
 Thumbs.db
 .DS_Store

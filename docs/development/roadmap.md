@@ -25,3 +25,7 @@ Extensions perform discrete operations on a Set; the FAQ excludes continuous rea
 6. **Move handoff:** audition the musical idea on Move through supported MIDI or compatible content transfer. Validate the actual route and hardware behavior before documenting it as supported.
 
 Move's [manual](https://www.ableton.com/en/move/manual/) documents MIDI and Control Live Mode. Neither it nor the linked Live SDK documentation establishes a public native Move SDK. Community modifications should be documented separately from Ableton-supported interfaces.
+
+## Related implementation notes
+
+Use [Max for Live and coding boundaries](max-for-live.md) for Live API initialization, target selection and a proposed first exercise; [MIDI routing](../live/midi-control.md) for hardware connections; and [Producer Pal](../integrations/producer-pal.md) for the existing assistant bridge. These notes do not indicate that an SDK project has been implemented. Source and access limits are recorded in the [chat review](../research/chat-review-2026-11-01.md).

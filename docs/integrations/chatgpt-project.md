@@ -1,6 +1,6 @@
 # Add AbletonOps to the Ableton project
 
-Status checked 1 November 2026: the available project listing identifies a **local** project named Ableton, currently rooted at `E:\Data\AbletonProjects`. No ChatGPT cloud project named Ableton was returned. The available project tools do not expose editing its attached folders, so no connection has been made automatically.
+Status rechecked 1 November 2026: the app lists a **local Ableton** project rooted at `E:\Data\AbletonProjects` and a separate **cloud Ableton** project (`g-p-6ae7073d8fd4819181eb320f259ebd6a`). The cloud Chats view shows **No chats yet**; related accessible ChatGPT conversations currently appear outside it. This supersedes the earlier discovery result that no cloud Ableton project was returned. No repository attachment or chat move was performed. See the [chat review and access limits](../research/chat-review-2026-11-01.md).
 
 ## Attach the repository to the existing local project
 
@@ -16,3 +16,7 @@ Keep the current primary folder if music projects should remain the default. If 
 ## If you mean a separate ChatGPT cloud project
 
 Open that project's **Sources** section and upload selected Markdown files, starting with README and the Move kit guide. Uploads are snapshots and must be refreshed after changes. Use a supported connected source if offered by your account. A Windows folder path alone does not connect a cloud project to the local repository. Nothing has been uploaded or pushed by this setup task.
+
+## Working arrangement from the chats
+
+Suggested division: keep durable notes and code in AbletonOps, discussions in the ChatGPT project, and Live/Move integration tests on the Windows PC. Cloud development is a possible future workflow, not a configured connection established by these chats. A clone, a GitHub remote, a project attachment and a cloud source are separate states; verify each explicitly. No upload, commit or push is implied by updating these notes.
