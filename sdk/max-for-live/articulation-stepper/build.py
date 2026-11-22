@@ -30,7 +30,8 @@ def control(key, title, x, y, initial, lo=0, hi=127, items=None):
     if items:
         attr['parameter_enum']=items
     b = box(key, 'live.menu' if items else 'live.numbox', [x,y+18,145,20],
-        varname=key, parameter_enable=1, numinlets=1, numoutlets=2,
+        varname=key, parameter_enable=1, numinlets=1, numoutlets=3 if items else 2,
+        outlettype=['', '', 'float'] if items else ['', 'float'],
         presentation=1,presentation_rect=[x,y+18,145,20],
         saved_attribute_attributes={'valueof':attr})
     if items: b['items']=items
@@ -41,6 +42,7 @@ def control(key, title, x, y, initial, lo=0, hi=127, items=None):
 label('title','ARTICULATION STEPPER',10,5,230,15)
 label('subtitle','Direction selects one of three playing styles',250,5,330)
 box('state','live.menu',[10,30,210,24],varname='articulation',parameter_enable=1,
+    numinlets=1,numoutlets=3,outlettype=['','','float'],
     presentation=1,presentation_rect=[10,30,210,24],items=['Legato','Staccato','Pizzicato'],
     saved_attribute_attributes={'valueof':dict(parameter_longname='Articulation',
       parameter_shortname='Articulation',parameter_type=2,parameter_enum=['Legato','Staccato','Pizzicato'],
@@ -50,7 +52,8 @@ box('select-msg','newobj',[20,210,100,22],text='prepend select')
 wire('state',0,'select-msg'); wire('select-msg',0,'engine'); wire('engine',1,'state')
 for i,(name,text) in enumerate([('previous','Previous'),('next','Next'),('send','Send'),('flush','Release')]):
     x=235+i*80
-    box(name,'textbutton',[x,30,72,24],text=text,presentation=1,presentation_rect=[x,30,72,24],parameter_enable=0)
+    box(name,'textbutton',[x,30,72,24],text=text,numinlets=1,numoutlets=3,
+        outlettype=['','','int'],mode=0,outputmode=1,presentation=1,presentation_rect=[x,30,72,24],parameter_enable=0)
     box(name+'-command','message',[x,210,72,22],text=name)
     wire(name,0,name+'-command'); wire(name+'-command',0,'engine')
 
@@ -84,7 +87,32 @@ patch={'patcher':dict(fileversion=1,appversion=dict(major=8,minor=6,revision=0,a
     devicewidth=950,default_fontsize=11,default_fontname='Arial',boxes=boxes,lines=lines,
     parameters=parameters,dependency_cache=[dict(name='articulation_stepper.js',bootpath='.',
       patcherrelativepath='.',type='TEXT',implicit=1)],
-    project=dict(version=1,amxdtype=1835887981,readonly=0,devpathtype=0,devpath='.'),autosave=0)}
+    project=dict(version=1,creationdate=0,modificationdate=0,viewrect=[0,0,300,500],
+      autoorganize=1,hideprojectwindow=1,showdependencies=1,autolocalize=0,
+      contents={'patchers':{}},layout={},searchpath={},detailsvisible=0,
+      amxdtype=1835887981,readonly=0,devpathtype=0,devpath='.',sortmode=0,viewmode=0),autosave=0)}
+# Use Max's native box ID and port metadata conventions in the device container.
+# The standalone JS harness can load with symbolic IDs, but Live's MaxPlug loader
+# must also be tested; JSON validity alone does not establish host compatibility.
+box_ids = {item['box']['id']: f'obj-{i+1}' for i,item in enumerate(boxes)}
+for item in boxes:
+    b=item['box']
+    b['id']=box_ids[b['id']]
+    if b['maxclass']=='comment':
+        b.update(numinlets=1,numoutlets=0)
+    elif b['maxclass']=='message':
+        b.update(numinlets=2,numoutlets=1,outlettype=[''])
+    elif b['maxclass']=='newobj':
+        text=b['text']
+        if text=='midiin': b.update(numinlets=1,numoutlets=1,outlettype=['int'])
+        elif text=='midiout': b.update(numinlets=1,numoutlets=0)
+        elif text=='live.thisdevice': b.update(numinlets=1,numoutlets=3,outlettype=['bang','int','int'])
+        elif text.startswith('js '): b.update(numinlets=1,numoutlets=3,outlettype=['','',''])
+        else: b.update(numinlets=1,numoutlets=1,outlettype=[''])
+for item in lines:
+    line=item['patchline']
+    for end in ('source','destination'): line[end][0]=box_ids[line[end][0]]
+patch['patcher']['parameters']={box_ids.get(k,k): v for k,v in parameters.items()}
 payload=(json.dumps(patch,indent=2)+'\n').encode('utf-8')
 (ROOT/'Articulation Stepper.maxpat').write_bytes(payload)
 payload+=b'\0'

@@ -1,6 +1,6 @@
 # Articulation Stepper
 
-Built 22 November 2026 for Ableton Live 12 Suite / Max for Live. **Implementation and automated tests complete; Live/Max host acceptance and Axiom hardware acceptance pending.**
+Built 22 November 2026 for Ableton Live 12 Suite / Max for Live. **Automated and isolated Max checks pass. The initial full-device load crashed Live; the corrected container opens in standalone Max, but Live retesting and Axiom hardware acceptance remain pending.**
 
 A relative encoder steps **Legato → Staccato → Pizzicato** clockwise and reverses anticlockwise. The index clamps at 0 and 2. Every non-neutral matching MIDI message moves one state, even if acceleration encodes a larger amount. Another turn at an endpoint produces no output. This is one step per received message, not one step for an entire continuous turn.
 

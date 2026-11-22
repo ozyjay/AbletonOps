@@ -72,4 +72,25 @@ check('built container, patch connections, parameters and dependencies',()=>{
   for(const {box:b} of p.boxes.filter(b=>b.box.parameter_enable)) assert.ok(p.parameters[b.id]);
   assert.ok(fs.existsSync(__dirname+'/'+p.dependency_cache[0].name));
 });
+check('native Max box ports, IDs and complete device project metadata',()=>{
+  const p=JSON.parse(fs.readFileSync(__dirname+'/Articulation Stepper.maxpat')).patcher;
+  const boxes=new Map(p.boxes.map(({box:b})=>[b.id,b]));
+  for(const b of boxes.values()) {
+    assert.match(b.id,/^obj-[1-9][0-9]*$/);
+    assert.ok(Number.isInteger(b.numinlets));assert.ok(Number.isInteger(b.numoutlets));
+    if(b.maxclass==='live.menu') {
+      assert.equal(b.numoutlets,3);
+      assert.equal(b.saved_attribute_attributes.valueof.parameter_enum.length,
+        b.saved_attribute_attributes.valueof.parameter_mmax+1);
+    }
+    if(b.maxclass==='textbutton') {assert.equal(b.numoutlets,3);assert.equal(b.mode,0);assert.equal(b.outputmode,1);}
+  }
+  for(const {patchline:l} of p.lines) {
+    assert.ok(l.source[1]<boxes.get(l.source[0]).numoutlets);
+    assert.ok(l.destination[1]<boxes.get(l.destination[0]).numinlets);
+  }
+  assert.deepEqual(p.project.contents,{patchers:{}});
+  for(const key of ['layout','searchpath']) assert.equal(typeof p.project[key],'object');
+  assert.equal(p.project.amxdtype,0x6d6d6d6d);
+});
 console.log(`${checks} test groups passed (including 512 decoder cases).`);

@@ -55,3 +55,17 @@ No proprietary samples, factory patch content, credentials or third-party code a
 ## Local clone migration — 22 November 2026
 
 Transferred the project and its Axiom companion guide to the existing local clone at E:\Data\GithubProjects\AbletonOps (origin https://github.com/ozyjay/AbletonOps.git, branch main, HEAD 3098dd80810e4b7801f2bfadb192e0258521f39b). All ten transferred files were hash-verified before rebuilding. Existing uncommitted work was preserved; README received additive project links and a corrected implementation-status paragraph. Build and all eleven automated test groups pass in the local clone. Host and hardware checks remain pending. No commit, pull, checkout, or remote update was performed.
+
+## Actual Max testing and Live load failure — 22 November 2026
+
+- Automated test suite rerun successfully before host tests.
+- Added a separate empty MIDI track in the existing unsaved Live Set and added the local Stepper folder to Live's browser. The existing Cello Solo track was not intentionally modified.
+- Loading the initial generated AMXD immediately triggered Live's serious program error notice. The crash report contains an access violation in MaxPlug.dll; this identifies the failing module, not a proven root cause.
+- Preserved CrashRecoveryInfo.cfg, CrashDetection.cfg, Undo, Crash, BaseFiles and Log.txt under E:\Data\Ableton\Migration Backups\2026-11-22-stepper-load-recovery. These local diagnostics stay outside Git. Live was restarted and offered Set recovery; automated controls could not activate the startup modal. User was asked to click Yes. Successful recovery has not yet been observed.
+- Opened Stepper Test.maxpat in the actual bundled Max 9 standalone runtime. Console confirmed input CC20 value 65 steps states 0 -> 1 -> 2 -> 2, with CC32 outputs 25 and 26 only on changes. Value 63 steps 2 -> 1 -> 0 -> 0, with outputs 25 and 24 only on changes.
+- In that same actual Max runtime, switched to keyswitch mode and sent state 0. Console confirmed bytes 144,24,100 followed by 128,24,0. This verifies the Task callback executes; exact release timing was not measured.
+- The original full MAXPAT opened and rendered in standalone Max. Corrected generated AMXD project metadata to include the complete empty project structure from the installed MIDI template, normalized object IDs to obj-N, and specified object inlet/outlet counts. In particular, live.menu has three outlets, as shown in the installed Cycling '74 help patch; the previous generated control metadata incorrectly declared two.
+- The rebuilt AMXD opened as an additional Articulation Stepper Presentation window in standalone Max. These combined corrections have not yet been isolated individually to prove which caused the Live failure.
+- Added a regression group checking canonical box IDs, explicit port counts, connection bounds, menu enums, button mode and required device project fields. Twelve automated test groups now pass, including 512 decoder cases.
+
+Remaining: finish user-assisted Set recovery; load the corrected AMXD in a saved/disposable Live test Set; verify its UI controls, MIDI pass-through/output, Set recall and frozen dependency packaging; then test the Axiom encoder. Do not describe the current AMXD as Live-verified yet.
