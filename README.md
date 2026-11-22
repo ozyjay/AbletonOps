@@ -6,6 +6,7 @@ Repository: https://github.com/ozyjay/AbletonOps
 
 ## Start here
 
+- [M-Audio Axiom Pro 49: HyperControl, Rack Macros and Cello articulation in Live 12](docs/live/axiom-pro-49-hypercontrol-live12.md)
 - [House groove lab: Move, Push 2 and Live 12 (PML-informed)](docs/live/house-groove-lab-move-push2-live12.md)
 
 - [Move drum kits: inventory, limitations and house audition guide](docs/move/drum-kits.md)
