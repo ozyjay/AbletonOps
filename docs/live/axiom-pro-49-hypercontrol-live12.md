@@ -1,19 +1,19 @@
 # M-Audio Axiom Pro 49: HyperControl with Ableton Live 12
 
-> Sources checked: 22 November 2026. **Historical manufacturer documentation plus a proposed Live 12 verification workflow.** The owner reports HyperControl running; individual controls and the Cello Solo workflow have not been tested in this task. This guide concerns **Axiom Pro 49**, not Axiom 49 or Axiom AIR.
+> Sources checked: 22 November 2026. **Historical manufacturer documentation plus a proposed Live 12 verification workflow.** The owner reports HyperControl running; individual controls and the example workflows have not been tested in this task. This guide concerns **Axiom Pro 49**, not Axiom 49 or Axiom AIR.
 
 [Back to the knowledge index](../../README.md)
 
-## Quick start: reach the Cello Articulation Macro
+## Quick start: control an instrument or effect
 
 With your existing working HyperControl connection:
 
-1. Select Cello Solo and click the **Rack title bar**.
+1. Select the track, then click the **device or Rack title bar** you want to control.
 2. Check the LCD. **If it is in Mixer mode, press F1 once**; if it is already in Device mode, leave F1 alone.
-3. Locate Articulation in the displayed assignments and turn its encoder slowly.
-4. Play fresh notes and confirm the articulation by ear.
+3. Locate the desired parameter or Macro in the displayed assignments and turn its encoder slowly.
+4. Play notes or audio through the device and confirm the change by ear.
 
-If this fails, follow [setup](#establish-a-reproducible-live-12-setup) and the [detailed Cello checks](#devices-rack-macros-and-cello-solo-articulation).
+If this fails, follow [setup](#establish-a-reproducible-live-12-setup) and the [device and Rack checks](#devices-and-rack-macros).
 
 ## Find a workflow
 
@@ -101,29 +101,33 @@ Create ten clearly named tracks and three return tracks, so the Set can expose b
 
 Do not infer a fixed bank size, return-track coverage, fader takeover behavior or master-slider behavior in Device mode from a partial success. Add those observations to the record.
 
-## Devices, Rack Macros and Cello Solo Articulation
+## Devices and Rack Macros
 
 **Suggested application of the historical mapping, pending Live 12 testing:**
 
-1. Select the **Cello Solo track**, then click the **Instrument Rack's title bar** in Device View. Selecting the track alone may leave a different device targeted.
-2. Show its Macro controls. First test the **Articulation** Macro with the mouse.
-3. Check the LCD context. Press **F1 only if currently in Mixer mode** to reach Device mode. Identify the Articulation assignment before making a large movement.
-4. Turn that encoder slowly, watching both the Macro and its displayed value. Play fresh notes at each setting.
-5. Audition the intended **Legato, Staccato and Pizzicato** choices. Record the names and value ranges actually present in this preset.
+1. Select a track, then click the **device or Rack title bar** in Device View. Selecting the track alone may leave a different device targeted.
+2. For a Rack, show its Macro controls. First test the desired parameter or Macro with the mouse.
+3. Check the LCD context. Press **F1 only if currently in Mixer mode** to reach Device mode. Identify the corresponding assignment before making a large movement.
+4. Turn that encoder slowly, watching the parameter and its displayed value. Play notes or audio through the device.
+5. Compare a few settings and record the actual encoder assignment and useful range.
 
-Those articulation names come from the earlier discussion, not an inspected Rack. Macro position, numeric ranges and switching mechanism depend on the actual preset. If the Macro is missing or changes nothing with the mouse, identify the exact preset/Pack and inspect its mapping first.
+**Suggested applications:** a synth's tone or envelope controls, an effect Rack's delay/reverb balance, a Drum Rack's mapped performance controls, or an acoustic instrument's articulation selector. These are ideas for your own mappings, not promised factory Macro names. Macro position, numeric ranges and switching mechanism depend on the actual preset. If a Macro is missing or changes nothing with the mouse, inspect its mapping first.
 
-For easier performance access, consider a **copy** of the Rack with its most frequently used control in an early Macro slot. Verify the resulting mapping and sound before saving it; renaming a different Macro to Articulation does not create an articulation mapping.
+For easier performance access, consider a **copy** of the Rack with its most frequently used control in an early Macro slot. Verify the resulting mapping and sound before saving it; renaming a Macro does not change what it controls.
 
 Live 12 Racks support **up to 16 Macros**, with eight shown by default. The Axiom has eight encoders: access to Macros 9–16 must be tested separately. Do not confuse F6/F7 track banking with access to a second Macro bank. [Ableton's Rack manual](https://www.ableton.com/en/live-manual/12/instrument-drum-and-effect-racks/) explains Macro visibility and mapping.
 
 For another instrument or effect, repeat the test with that device's title bar selected. Try each LCD page and document the actual assignments. The historical guide's pp. 12–36 contain device-specific reference tables; treat those as an older device catalogue, not guaranteed mappings for revised Live 12 devices or third-party plug-ins.
 
+### Optional example: articulation switching
+
+If an instrument Rack exposes an Articulation Macro, use the same workflow to audition its available playing styles. Legato, Staccato and Pizzicato are possible examples, not a universal preset layout. Play fresh notes at each setting and record the actual names and value ranges. The Cello Solo discussed earlier is one candidate for this test; its specific mapping has not been inspected.
+
 ## Macro control versus Macro Variations
 
 A **Macro** is a knob mapped to one or more Rack parameters. A **Macro Variation** stores a snapshot of Macro values; **New** captures the current state. Recalling a Variation can therefore change several controls together. Individual Macros can be excluded from Variations. See [Macro Control Variations in the Live 12 Rack manual](https://www.ableton.com/en/live-manual/12/instrument-drum-and-effect-racks/#macro-control-variations).
 
-For this Cello workflow, start by testing the single Articulation Macro. If you later want named performance snapshots, create them deliberately and check which other Macros each recall changes. No automatic Axiom Variation-recall assignment has been verified here.
+For a focused change, start by testing one Macro. If you later want named performance snapshots, create them deliberately and check which other Macros each recall changes. No automatic Axiom Variation-recall assignment has been verified here.
 
 ## Custom controls alongside HyperControl
 
@@ -150,7 +154,7 @@ Keep a short companion note with your setup:
 
 Controller Load/Save does not save the Live Set. For exact patch confirmation steps and selective group loading, use the [Axiom manual's Saving and Loading section, pp. 20–21](https://static.bhphotovideo.com/lit_files/75902.pdf#page=20).
 
-**Suggested custom setup:** reserve a controller patch for Cello performance and document each pad, pedal and keypad assignment before using it in a song. Test velocity, sustained notes, modulation and pressure independently; an instrument must respond to the chosen message for it to be useful. Test zone boundaries for unwanted doubled notes.
+**Suggested custom setup:** reserve a controller patch for your preferred instrument or performance setup and document each pad, pedal and keypad assignment before using it in a song. Test velocity, sustained notes, modulation and pressure independently; an instrument must respond to the chosen message for it to be useful. Test zone boundaries for unwanted doubled notes.
 
 For an ordinary MIDI mapping in Live, enable Remote on the appropriate input, enter **MIDI Map Mode**, select the destination, move the custom control, then exit mapping mode. If using an absolute fader, evaluate Live's **Pick-Up** or **Value Scaling** takeover setting. These instructions concern manual mappings; native script behavior may differ. [Live 12 MIDI and Key Remote Control](https://www.ableton.com/en/manual/midi-and-key-remote-control/)
 
@@ -168,7 +172,7 @@ Try custom clip/scene launch, a metronome shortcut or Variation recall only as e
 | LCD feedback absent | Check surface output selection; compare hardware-to-Live and Live-to-hardware updates. |
 | Fader makes an unexpected jump | Record the exact context; evaluate manual-mapping takeover separately. |
 | Record behaves unexpectedly | Test Session and Arrangement separately; record which Live record function changes. |
-| Articulation changes visually but not audibly | Test fresh notes; inspect the preset's mapping, chains and sample content. |
+| Macro changes visually but not audibly | Check its mapping and signal path; for articulation, test fresh notes and inspect the preset's chains/sample content. |
 | A mapped pad no longer plays a drum | Check whether its note has been consumed by a Live remote mapping. |
 | Missing second Macro bank or plug-in controls | Record the limitation; test a small Rack exposing only the needed parameters. |
 
@@ -206,7 +210,8 @@ Copy this record when testing:
 | Arrangement transport/loop; exact Record action | Pending |
 | LCD feedback; Hold; Peek; Zone/Grp | Pending |
 | Rack Macro-to-encoder order; Macros 9–16 | Pending |
-| Cello preset/Pack; Articulation slot and ranges | Pending |
+| Device/Rack preset; Macro slots and useful ranges | Pending |
+| Optional articulation preset; playing styles and ranges | Pending |
 | Other devices/plug-ins; parameter pages | Pending |
 | Pads; keys/aftertouch; wheels; pedals; zones | Pending |
 | Custom mappings/shortcuts; patch save/load | Pending |
