@@ -24,7 +24,7 @@ def parser():
     inspect.add_argument("--json", action="store_true")
     clip = commands.add_parser("clip", help="work with Session MIDI clips")
     actions = clip.add_subparsers(dest="action", required=True)
-    for name in ("read", "create", "launch", "stop"):
+    for name in ("read", "create", "launch", "stop", "status"):
         action = actions.add_parser(name)
         action.add_argument("--track", required=True, help="exact Session track name")
         action.add_argument("--scene", required=True, type=int, help="one-based scene number")
@@ -53,6 +53,8 @@ def run(args):
             return session.read(args.track, args.scene)
         if args.action in ("launch", "stop"):
             return session.playback(args.track, args.scene, args.action)
+        if args.action == "status":
+            return session.clip_status(args.track, args.scene)
         return session.create(args.track, args.scene, clip, args.dry_run)
 
 

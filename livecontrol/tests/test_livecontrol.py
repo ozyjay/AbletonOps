@@ -84,6 +84,8 @@ class AbletonOSCDouble:
             assert end == track + 1 and prop == "clip_slot.has_clip"
             return tuple((track, scene) in self.clips for scene in range(len(self.scenes)))
         slot = args[:2]
+        if address in ("/live/clip/get/is_triggered", "/live/clip/get/is_playing"):
+            return (*slot, address.endswith("is_triggered"))
         if address in ("/live/clip/fire", "/live/clip/stop"):
             self.writes.append((address, args))
             return None
@@ -181,6 +183,13 @@ class CLI(unittest.TestCase):
                       code="not_midi_track")
             server.names = ("Drums", "Drums")
             self.call("clip", "read", "--track", "Drums", "--scene", "1", code="ambiguous_track")
+            self.assertEqual(server.writes, [])
+
+    def test_clip_status_reads_live_flags_without_writes(self):
+        with AbletonOSCDouble(self.listener) as server:
+            result = self.call("clip", "status", "--track", "Audio", "--scene", "1")
+            self.assertEqual(result, {"track": "Audio", "scene": 1, "is_playing": False, "is_triggered": True})
+            self.call("clip", "status", "--track", "Audio", "--scene", "2", code="empty_slot")
             self.assertEqual(server.writes, [])
 
     def test_clip_playback_targets_only_the_requested_clip(self):

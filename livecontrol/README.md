@@ -50,6 +50,8 @@ livecontrol clip stop --track "Drums" --scene 3
 
 Both commands target a single occupied clip. The `sent` result confirms local dispatch. Live controls launch timing through its quantization settings. Stopping the clip leaves the song transport running.
 
+Run `livecontrol clip status --track "Drums" --scene 3 --json` to read Live’s `is_playing` and `is_triggered` flags. They are sampled in sequence and can change across a quantization boundary.
+
 ## Note file
 
 `clip read` and a verified `clip create` return the musical payload in their `clip` property. Save that object as the note file for a subsequent create. The [two-bar example](examples/groove.json) uses this format:

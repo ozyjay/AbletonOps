@@ -100,6 +100,16 @@ class Session:
             notes.append(Note(pitch, start, duration, velocity, bool(mute)))
         return Clip(length, tuple(notes))
 
+    def clip_status(self, track, scene):
+        slot = self._resolve(track, scene)
+        if not self._occupied(slot):
+            raise LiveControlError("empty_slot", f"Track {track!r}, scene {scene} is empty.")
+        return {
+            "track": track, "scene": scene,
+            "is_playing": bool(self._property("/live/clip/get/is_playing", slot, valid=is_flag)),
+            "is_triggered": bool(self._property("/live/clip/get/is_triggered", slot, valid=is_flag)),
+        }
+
     def playback(self, track, scene, action):
         address = {"launch": "/live/clip/fire", "stop": "/live/clip/stop"}[action]
         slot = self._resolve(track, scene)
