@@ -41,6 +41,8 @@ JSON mode writes one result object to stdout and diagnostics to stderr. Failures
 
 ## Audition a clip
 
+Copy a Session clip into an empty slot on the same track with `livecontrol clip duplicate --track Piano --from-scene 1 --to-scene 2`. Add `--dry-run` to check the destination first. The command uses Live’s native copy for MIDI and audio clips, then checks destination occupancy and playback bounds.
+
 Compare MIDI notes with `livecontrol clip diff --track Drums --from-scene 1 --to-scene 3 --bars 2 --json`. The window includes note starts from beat zero up to the end of the requested bars in the Set’s meter (exclusive). Omit `--bars` to compare all stored notes. Matching uses all five note fields and preserves duplicate counts. An edited note appears as one removal and one addition.
 
 Run `livecontrol clip audition --track Drums --from-scene 1 --to-scene 3` to launch scene 1 for two bars, then switch to scene 3 and leave it playing. Use `--bars N` for another positive whole-bar count. Both clips need effective one-bar launch quantization. The CLI follows the song transport, so keep the timeline moving forward through the audition.
@@ -75,6 +77,8 @@ livecontrol clip shift --track Piano --scene 3 --beats -1 --dry-run --json
 ```
 
 Use a positive offset to move later. Remove `--dry-run` to apply and verify the edit. Every shifted note must start inside the playback markers. Note durations and playback bounds stay fixed. AbletonOSC rebuilds the notes using the five fields below, so extra per-note data such as probability and expression may be lost.
+
+Add `--chord 2` to move only the second group of notes played together. Groups are counted from the earliest stored onset. Each includes onsets within 0.25 beats of its first note; adjust this with `--chord-window` for a wider roll or tighter separation. Alternatively, use `--from-beat 7` for notes starting at beat offset 7 or later. A dry run lists the selected onset positions before the shift. Only selected notes are rebuilt.
 
 `clip read` and a verified `clip create` return the musical payload in their `clip` property. Save that object as the note file for a subsequent create. The [two-bar example](examples/groove.json) uses this format:
 

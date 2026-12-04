@@ -87,6 +87,14 @@ class AbletonOSCDouble:
             assert end == track + 1 and prop == "clip_slot.has_clip"
             return tuple((track, scene) in self.clips for scene in range(len(self.scenes)))
         slot = args[:2]
+        if address == "/live/clip_slot/duplicate_clip_to":
+            target = args[2:]
+            assert target not in self.clips
+            length, notes = self.clips[slot]
+            self.clips[target] = (length, list(notes) if notes is not None else None)
+            self.regions[target] = self.regions[slot].copy()
+            self.writes.append((address, args))
+            return None
         if address in ("/live/clip/get/is_triggered", "/live/clip/get/is_playing"):
             return (*slot, address.endswith("is_triggered"))
         if address in ("/live/clip/fire", "/live/clip/stop"):
@@ -133,7 +141,9 @@ class AbletonOSCDouble:
             return None
         if address == "/live/clip/remove/notes":
             self.writes.append(address)
-            notes.clear()
+            pitch, span, start, duration = args[2:]
+            notes[:] = [n for n in notes if not (
+                pitch <= n[0] < pitch + span and start <= n[1] < start + duration)]
             return None
         raise AssertionError(f"Unexpected request {address}")
 
@@ -208,6 +218,28 @@ class CLI(unittest.TestCase):
             self.call("clip", "audition", "--track", "Drums", "--from-scene", "1",
                       "--to-scene", "1", code="usage")
             self.assertEqual(server.writes, [])
+
+    def test_duplicate_uses_native_copy_once_per_empty_slot(self):
+        with AbletonOSCDouble(self.listener) as server:
+            for index, track in enumerate(server.names):
+                args = ("clip", "duplicate", "--track", track, "--from-scene", "1", "--to-scene", "2")
+                self.assertEqual(self.call(*args, "--dry-run")["status"], "dry_run")
+                self.assertNotIn((index, 1), server.clips)
+                self.assertEqual(self.call(*args)["status"], "verified")
+                self.assertEqual(server.clips[index, 0], server.clips[index, 1])
+                self.call(*args, code="occupied_slot")
+            self.assertEqual(len(server.writes), 2)
+
+    def test_shift_chord_and_inclusive_tail(self):
+        with AbletonOSCDouble(self.listener) as server:
+            server.clips[0, 0] = (8, [(60, t, 0.5, 80, False) for t in (0, 1, 1.125, 3)])
+            args = ("clip", "shift", "--track", "Drums", "--scene", "1", "--beats", "1")
+            self.assertEqual(self.call(*args, "--chord", "2", "--dry-run")["note_count"], 2)
+            self.assertEqual(server.writes, [])
+            self.call(*args, "--chord", "2")
+            self.assertEqual(sorted(n[1] for n in server.clips[0, 0][1]), [0, 2, 2.125, 3])
+            self.call(*args, "--from-beat", "2.125")
+            self.assertEqual(sorted(n[1] for n in server.clips[0, 0][1]), [0, 2, 3.125, 4])
 
     def test_shift_previews_and_moves_notes_without_changing_bounds(self):
         with AbletonOSCDouble(self.listener) as server:

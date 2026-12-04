@@ -24,13 +24,14 @@ def parser():
     inspect.add_argument("--json", action="store_true")
     clip = commands.add_parser("clip", help="work with Session MIDI clips")
     actions = clip.add_subparsers(dest="action", required=True)
-    for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region", "shift"):
+    for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region", "shift", "duplicate"):
         action = actions.add_parser(name)
         action.add_argument("--track", required=True, help="exact Session track name")
-        if name in ("audition", "diff"):
+        if name in ("audition", "diff", "duplicate"):
             action.add_argument("--from-scene", required=True, type=int)
             action.add_argument("--to-scene", required=True, type=int)
-            action.add_argument("--bars", type=int, default=2 if name == "audition" else None)
+            if name != "duplicate":
+                action.add_argument("--bars", type=int, default=2 if name == "audition" else None)
         else:
             action.add_argument("--scene", required=True, type=int, help="one-based scene number")
         action.add_argument("--json", action="store_true")
@@ -44,9 +45,13 @@ def parser():
             action.add_argument("--loop-end", type=float, metavar="BEAT")
             action.add_argument("--looping", action=argparse.BooleanOptionalAction, default=None)
         if name == "shift":
+            selection = action.add_mutually_exclusive_group()
+            selection.add_argument("--chord", type=int, help="one-based onset group, in playback order")
+            selection.add_argument("--from-beat", type=float, help="include notes starting at or after this beat offset")
+            action.add_argument("--chord-window", type=float, help="maximum spread from the first onset (default 0.25 beats)")
             action.add_argument("--beats", required=True, type=float,
                                 help="signed offset in beats, negative moves earlier")
-        if name in ("playback-region", "shift"):
+        if name in ("playback-region", "shift", "duplicate"):
             action.add_argument("--dry-run", action="store_true")
     return root
 
@@ -75,13 +80,16 @@ def run(args):
             return session.audition(args.track, args.from_scene, args.to_scene, args.bars)
         if args.action == "diff":
             return session.diff(args.track, args.from_scene, args.to_scene, args.bars)
+        if args.action == "duplicate":
+            return session.duplicate(args.track, args.from_scene, args.to_scene, args.dry_run)
         if args.action == "playback-region":
             changes = {key: getattr(args, key) for key in
                        ("start_marker", "end_marker", "loop_start", "loop_end", "looping")
                        if getattr(args, key) is not None}
             return session.playback_region(args.track, args.scene, changes, args.dry_run)
         if args.action == "shift":
-            return session.shift(args.track, args.scene, args.beats, args.dry_run)
+            return session.shift(args.track, args.scene, args.beats, args.dry_run,
+                                 args.chord, args.from_beat, args.chord_window)
         return session.create(args.track, args.scene, clip, args.dry_run)
 
 

@@ -176,6 +176,24 @@ class Session:
         bounds["looping"] = bool(self._property("/live/clip/get/looping", slot, valid=is_flag))
         return bounds
 
+    def duplicate(self, track, from_scene, to_scene, dry_run):
+        source = self._clip_slot(track, from_scene)
+        target = self._resolve(track, to_scene)
+        result = {"track": track, "from_scene": from_scene, "to_scene": to_scene}
+        source_bounds = self._playback_bounds(source)
+        if self._occupied(target):
+            raise LiveControlError("occupied_slot", f"Track {track!r}, scene {to_scene} already contains a clip.")
+        if dry_run:
+            return {"status": "dry_run", **result}
+        try:
+            self.osc.send(encode("/live/clip_slot/duplicate_clip_to", (*source, *target)))
+            if not self._occupied(target) or self._playback_bounds(target) != source_bounds:
+                raise LiveControlError("clip_mismatch", "Destination did not match the source playback bounds.")
+        except LiveControlError as error:
+            raise self._write_error("duplicate_unverified", "clip duplication", target,
+                                    {"track": track, "scene": to_scene}, error) from error
+        return {"status": "verified", **result}
+
     def diff(self, track, from_scene, to_scene, bars):
         end = None
         if bars is not None:
@@ -203,47 +221,78 @@ class Session:
                 "playback_region": self._playback_bounds(slot),
                 "first_note_beat": min((note.start for note in clip.notes), default=None)}
 
-    def shift(self, track, scene, beats, dry_run):
+    def shift(self, track, scene, beats, dry_run, chord=None, from_beat=None, chord_window=None):
         if not math.isfinite(beats):
             raise LiveControlError("usage", "--beats must be finite.")
         slot = self._clip_slot(track, scene)
         location = f"Track {track!r}, scene {scene}"
         original = self._read_midi(slot, location)
         bounds = self._playback_bounds(slot)
-        starts = [note.start + beats for note in original.notes]
+        selected = original.notes
+        if chord_window is not None and (chord is None or not math.isfinite(chord_window) or chord_window < 0):
+            raise LiveControlError("usage", "--chord-window requires --chord and a finite nonnegative width.")
+        if chord is not None:
+            window = 0.25 if chord_window is None else chord_window
+            groups = []
+            for note in sorted(selected, key=lambda n: n.start):
+                if not groups or note.start - groups[-1][0].start > window:
+                    groups.append([])
+                groups[-1].append(note)
+            if not 1 <= chord <= len(groups):
+                raise LiveControlError("invalid_chord", f"{location} contains {len(groups)} onset groups.")
+            selected = tuple(groups[chord - 1])
+        elif from_beat is not None:
+            if not math.isfinite(from_beat):
+                raise LiveControlError("usage", "--from-beat must be finite.")
+            selected = tuple(n for n in selected if n.start >= from_beat)
+        starts = [note.start + beats for note in selected]
         if any(not bounds["start_marker"] <= start < bounds["end_marker"] for start in starts):
             raise LiveControlError("shift_outside_region", f"{location} would have note starts outside its playback region.")
-        shifted = tuple(note._replace(start=float32(start)) for note, start in zip(original.notes, starts))
+        shifted = tuple(note._replace(start=float32(start)) for note, start in zip(selected, starts))
         if any(not bounds["start_marker"] <= note.start < bounds["end_marker"] for note in shifted):
             raise LiveControlError("shift_outside_region", f"{location} would have note starts outside its playback region.")
         result = {"track": track, "scene": scene, "beats": beats, "length_beats": original.length_beats,
                   "note_count": len(shifted), "first_note_beat": min((n.start for n in shifted), default=None)}
-        if dry_run or shifted == original.notes:
+        if chord is not None or from_beat is not None:
+            result["selected_start_beats"] = sorted({n.start for n in selected})
+        if dry_run or shifted == selected:
             return {"status": "dry_run" if dry_run else "unchanged", **result}
 
         # AbletonOSC exposes removal and insertion, but no note move endpoint.
         extent = max(1_000_000.0, float32(original.length_beats * 2))
-        remove = encode("/live/clip/remove/notes", (*slot, 0, 128, -extent, 2 * extent))
+        untouched = tuple((Counter(original.notes) - Counter(selected)).elements())
+        first = min(n.start for n in selected)
+        last = max(n.start for n in selected)
+        following = min((n.start for n in untouched if n.start > last), default=extent)
+        span = float32((last - first) + (following - last) / 2)
+        if not last < first + span <= following:
+            raise LiveControlError("selection_range", "OSC cannot represent this onset range precisely.")
+        remove = encode("/live/clip/remove/notes", (*slot, 0, 128, first, span))
         add, restore = (
             encode("/live/clip/add/notes", (*slot, *(value for note in notes for value in note)))
-            for notes in (shifted, original.notes)
+            for notes in (shifted, selected)
         )
 
         def replace(packet, expected):
             self.osc.send(remove)
-            if self._read_midi(slot, location).notes:
+            if not same_notes(untouched, self._read_midi(slot, location).notes):
                 raise LiveControlError("verification_failed", "Could not verify the notes were cleared.")
             self.osc.send(packet)
             observed = self._read_midi(slot, location)
             if (observed.length_beats != original.length_beats or self._playback_bounds(slot) != bounds
-                    or not same_notes(expected, observed.notes)):
+                    or not same_notes(untouched + expected, observed.notes)):
                 raise LiveControlError("verification_failed", "Read-back did not match the expected notes or bounds.")
 
         try:
             replace(add, shifted)
         except LiveControlError as error:
             try:
-                replace(restore, original.notes)
+                observed = self._read_midi(slot, location).notes
+                if same_notes(untouched, observed):
+                    self.osc.send(restore)
+                    observed = self._read_midi(slot, location).notes
+                if not same_notes(original.notes, observed):
+                    raise LiveControlError("partial_shift", "Unexpected note data after shift.")
             except LiveControlError as restore_error:
                 raise LiveControlError("shift_unverified", f"{location} could not be restored. Inspect it in Live.",
                                        track=track, scene=scene, cause=restore_error.code) from error
