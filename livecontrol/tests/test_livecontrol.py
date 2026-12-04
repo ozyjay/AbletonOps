@@ -9,7 +9,7 @@ import threading
 import unittest
 
 from livecontrol.notes import Note, same_notes
-from livecontrol.osc import COMMAND_PORT, HOST, REPLY_PORT, decode, encode
+from livecontrol.osc import HOST, decode, encode
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "groove.json"
@@ -20,7 +20,8 @@ NOTES = "/live/clip/get/notes"
 
 
 class AbletonOSCDouble:
-    def __init__(self):
+    def __init__(self, sock):
+        self.socket = sock
         self.names = ("Drums", "Audio")
         self.scenes = ("Source", "Variation", "Blank")
         self.clips = {(0, 0): (4.0, [(127, -0.25, 0.125, 66.5, True)]), (1, 0): (4.0, None)}
@@ -32,8 +33,6 @@ class AbletonOSCDouble:
         self.error = None
 
     def __enter__(self):
-        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.socket.bind((HOST, COMMAND_PORT))
         self.socket.settimeout(0.05)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.serve)
@@ -43,14 +42,13 @@ class AbletonOSCDouble:
     def __exit__(self, *_):
         self.stop.set()
         self.thread.join()
-        self.socket.close()
         if self.error:
             raise self.error
 
     def serve(self):
         while not self.stop.is_set():
             try:
-                packet, _ = self.socket.recvfrom(65536)
+                packet, self.client = self.socket.recvfrom(65536)
             except TimeoutError:
                 continue
             try:
@@ -63,7 +61,7 @@ class AbletonOSCDouble:
                 return
 
     def reply(self, address, args):
-        self.socket.sendto(encode(address, args), (HOST, REPLY_PORT))
+        self.socket.sendto(encode(address, args), self.client)
 
     def handle(self, address, args):
         if address == "/live/test":
@@ -121,7 +119,12 @@ class CLI(unittest.TestCase):
     def setUp(self):
         executable = os.environ.get("LIVECONTROL_TEST_EXE")
         self.command = [executable] if executable else [sys.executable, "-m", "livecontrol"]
+        self.listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(self.listener.close)
+        self.listener.bind((HOST, 0))
         self.env = os.environ.copy()
+        self.env["LIVECONTROL_COMMAND_PORT"] = str(self.listener.getsockname()[1])
+        self.env["LIVECONTROL_REPLY_PORT"] = "0"
         if not executable:
             self.env["PYTHONPATH"] = str(SOURCE)
         self.create_args = ("clip", "create", "--track", "Drums", "--scene", "2")
@@ -147,13 +150,15 @@ class CLI(unittest.TestCase):
 
     def test_doctor_timeout_and_busy_port(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as busy:
-            busy.bind((HOST, REPLY_PORT))
+            busy.bind((HOST, 0))
+            self.env["LIVECONTROL_REPLY_PORT"] = str(busy.getsockname()[1])
             self.call("doctor", code="reply_port_busy")
+        self.env["LIVECONTROL_REPLY_PORT"] = "0"
         result = self.call("doctor", code="timeout")
         self.assertIn("Control Surface", result["error"]["message"])
 
     def test_inspection_and_clip_errors(self):
-        with AbletonOSCDouble() as server:
+        with AbletonOSCDouble(self.listener) as server:
             self.assertEqual(self.call("doctor")["status"], "connected")
             result = self.call("inspect")
             self.assertEqual(result["tempo_bpm"], 123.75)
@@ -176,7 +181,7 @@ class CLI(unittest.TestCase):
             self.assertEqual(server.writes, [])
 
     def test_dry_run_and_verified_round_trip(self):
-        with AbletonOSCDouble() as server:
+        with AbletonOSCDouble(self.listener) as server:
             preview = self.create("--dry-run")
             self.assertEqual(preview["status"], "dry_run")
             self.assertEqual(preview["length_beats"], 8)
@@ -190,7 +195,7 @@ class CLI(unittest.TestCase):
             self.assertEqual(server.writes, [CREATE, ADD])
 
     def test_occupancy_rechecked_after_dry_run(self):
-        with AbletonOSCDouble() as server:
+        with AbletonOSCDouble(self.listener) as server:
             self.create("--dry-run")
             server.clips[0, 1] = (4.0, [])
             self.create(code="occupied_slot")
@@ -198,7 +203,7 @@ class CLI(unittest.TestCase):
 
     def test_unverified_creation_never_inserts_notes(self):
         for dropped_write, expected_state in ((True, "empty"), (False, "occupied")):
-            with self.subTest(dropped_write=dropped_write), AbletonOSCDouble() as server:
+            with self.subTest(dropped_write=dropped_write), AbletonOSCDouble(self.listener) as server:
                 server.drop_create = dropped_write
                 server.drop_creation_reply = not dropped_write
                 error = self.create(code="creation_unverified")["error"]
@@ -207,7 +212,7 @@ class CLI(unittest.TestCase):
                 self.assertEqual(server.writes, [CREATE])
 
     def test_unverified_insertion_never_retries(self):
-        with AbletonOSCDouble() as server:
+        with AbletonOSCDouble(self.listener) as server:
             server.drop_insertion_reply = True
             error = self.create(code="insertion_unverified")["error"]
             self.assertEqual(error["slot_state"], "occupied")
@@ -215,7 +220,7 @@ class CLI(unittest.TestCase):
             self.assertEqual(server.writes, [CREATE, ADD])
 
     def test_partial_write_is_reported(self):
-        with AbletonOSCDouble() as server:
+        with AbletonOSCDouble(self.listener) as server:
             server.corrupt_insertion = True
             error = self.create(code="verification_failed")["error"]
             self.assertEqual(error["expected_note_count"] - error["observed_note_count"], 1)

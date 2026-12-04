@@ -1,13 +1,14 @@
 """The OSC message types and fixed-port request protocol used by AbletonOSC."""
 
 import errno
+import os
 import socket
 import struct
 import time
 
 HOST = "127.0.0.1"
-COMMAND_PORT = 11000
-REPLY_PORT = 11001
+COMMAND_PORT = int(os.environ.get("LIVECONTROL_COMMAND_PORT", "11000"))
+REPLY_PORT = int(os.environ.get("LIVECONTROL_REPLY_PORT", "11001"))
 MAX_DATAGRAM = 65507
 
 

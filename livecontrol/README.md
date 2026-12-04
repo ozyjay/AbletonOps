@@ -68,9 +68,11 @@ Open the new clip in Live’s MIDI editor and compare its length and notes again
 
 ## Run the automated checks
 
-With AbletonOSC disabled or Live closed so the test double can bind the OSC ports, run this from the repository root:
+The tests use isolated loopback ports and can run while Live is open. From the repository root:
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path .\livecontrol\src).Path
-py -m unittest discover -s .\livecontrol\tests -v
+.\livecontrol\.venv\Scripts\python.exe -m unittest discover -s .\livecontrol\tests -v
 ```
+
+See the [verification guide](docs/verification.md), [contributor instructions](AGENTS.md), and [Codex session skill](.agents/skills/livecontrol-session/SKILL.md).

@@ -47,3 +47,11 @@ Build a Windows CLI that lets Codex inspect and edit the open Ableton Live Set. 
 ## After the first release
 
 Consider scene launching and mixer control based on use in real projects. If Arrangement editing, automation, or plug-in loading becomes a priority, verify the specific operations exposed by the backend before designing commands around them.
+
+## Verification record — 5 December 2026
+
+Windows checkout at `847eaf3` with the port-isolation changes in the working tree, Live 12.4.16 Suite, and the AbletonOSC revision pinned above.
+
+- Automated suite passed 9/9 with ephemeral loopback ports while Live remained open.
+- Installed CLI connected and inspected the open Set at 123 BPM across 20 scenes. Reading Drums scene 1 returned 28 notes. A dry run targeting empty scene 3 reported 8 beats and 12 notes.
+- Scratch-Set write acceptance remains open. Live showed unsaved edits in `drums5050_piano`. Once a disposable Set is active, verify creation, read-back, and occupied-slot rejection.
