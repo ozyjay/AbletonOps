@@ -41,6 +41,8 @@ JSON mode writes one result object to stdout and diagnostics to stderr. Failures
 
 ## Audition a clip
 
+Compare MIDI notes with `livecontrol clip diff --track Drums --from-scene 1 --to-scene 3 --bars 2 --json`. The window includes note starts from beat zero up to the end of the requested bars in the Set’s meter (exclusive). Omit `--bars` to compare all stored notes. Matching uses all five note fields and preserves duplicate counts. An edited note appears as one removal and one addition.
+
 Run `livecontrol clip audition --track Drums --from-scene 1 --to-scene 3` to launch scene 1 for two bars, then switch to scene 3 and leave it playing. Use `--bars N` for another positive whole-bar count. Both clips need effective one-bar launch quantization. The CLI follows the song transport, so keep the timeline moving forward through the audition.
 
 To audition the variation in Session View, run the first command and listen. Run the second when finished.

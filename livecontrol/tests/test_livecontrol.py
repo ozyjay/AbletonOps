@@ -69,6 +69,8 @@ class AbletonOSCDouble:
             return ("ok",)
         if address == "/live/song/get/tempo":
             return (123.75,)
+        if address in ("/live/song/get/signature_numerator", "/live/song/get/signature_denominator"):
+            return (4,)
         if address == "/live/song/get/num_scenes":
             return (len(self.scenes),)
         if address == "/live/scene/get/name":
@@ -189,6 +191,19 @@ class CLI(unittest.TestCase):
         with AbletonOSCDouble(self.listener) as server:
             self.call("clip", "audition", "--track", "Drums", "--from-scene", "1",
                       "--to-scene", "1", code="usage")
+            self.assertEqual(server.writes, [])
+
+    def test_diff_counts_duplicates_edits_and_window_end(self):
+        with AbletonOSCDouble(self.listener) as server:
+            hit = (36, 0, 0.25, 100, False)
+            server.clips[0, 0] = (16, [hit, hit, (42, 8, 0.25, 88, False)])
+            server.clips[0, 2] = (8, [hit, (36, 0, 0.25, 90, False)])
+            args = ("clip", "diff", "--track", "Drums", "--from-scene", "1", "--to-scene", "3")
+            result = self.call(*args, "--bars", "2")
+            self.assertEqual(result["matching"], 1)
+            self.assertEqual([n["velocity"] for n in result["added"]], [90])
+            self.assertEqual([n["velocity"] for n in result["removed"]], [100])
+            self.assertEqual(len(self.call(*args)["removed"]), 2)
             self.assertEqual(server.writes, [])
 
     def test_clip_status_reads_live_flags_without_writes(self):

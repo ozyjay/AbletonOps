@@ -1,4 +1,5 @@
 import math
+from collections import Counter
 import time
 
 from .notes import Clip, Note, close, float32, same_notes
@@ -159,12 +160,35 @@ class Session:
         self.osc.send(encode(address, slot))
         return {"track": track, "scene": scene, "action": action, "status": "sent"}
 
-    def read(self, track, scene):
+    def _session_clip(self, track, scene):
         slot = self._resolve(track, scene)
         location = f"Track {track!r}, scene {scene}"
         if not self._occupied(slot):
             raise LiveControlError("empty_slot", f"{location} is empty.")
-        clip = self._read_midi(slot, location)
+        return self._read_midi(slot, location)
+
+    def diff(self, track, from_scene, to_scene, bars):
+        end = None
+        if bars is not None:
+            if bars < 1:
+                raise LiveControlError("usage", "--bars must be positive.")
+            end = (4 * self._property("/live/song/get/signature_numerator")
+                   / self._property("/live/song/get/signature_denominator")) * bars
+
+        def counts(scene):
+            clip = self._session_clip(track, scene)
+            return Counter(note for note in clip.notes if end is None or 0 <= note.start < end)
+
+        source, target = counts(from_scene), counts(to_scene)
+        return {
+            "track": track, "from_scene": from_scene, "to_scene": to_scene, "bars": bars,
+            "matching": sum((source & target).values()),
+            "added": [n._asdict() for n in sorted((target - source).elements())],
+            "removed": [n._asdict() for n in sorted((source - target).elements())],
+        }
+
+    def read(self, track, scene):
+        clip = self._session_clip(track, scene)
         return {"track": track, "scene": scene, "clip": clip.musical_payload()}
 
     def _observe_slot(self, slot):
