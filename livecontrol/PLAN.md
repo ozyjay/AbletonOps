@@ -46,6 +46,8 @@ Build a Windows CLI that lets Codex inspect and edit the open Ableton Live Set. 
 
 ## After the first release
 
+The [capability roadmap](docs/capabilities.md) maps composable Set operations, backend investigations, and acceptance workflows for future releases.
+
 Consider scene launching and mixer control based on use in real projects. If Arrangement editing, automation, or plug-in loading becomes a priority, verify the specific operations exposed by the backend before designing commands around them.
 
 ## Verification record — 5 December 2026

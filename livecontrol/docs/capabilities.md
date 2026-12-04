@@ -1,0 +1,53 @@
+# livecontrol capability roadmap
+
+The goal is to let a musician describe an edit to a Live Set and let Codex assemble it from small, inspectable operations. The first target is Live 12.4.16 Suite on Windows with the pinned AbletonOSC Control Surface. This is a design inventory. A command becomes available once its implementation and host check pass.
+
+## Starting point
+
+The current CLI connects, inspects Session tracks and slots, reads and creates MIDI clips, compares notes, shifts notes, edits playback and loop bounds, launches and stops clips, reads playback status, and auditions two clips on one track. Its MIDI representation covers pitch, start, duration, velocity and mute. The current shift rebuilds notes. Preserving note identity, probability and per-note expression across edits is a priority for a richer backend. [CLI reference](../README.md)
+
+## How commands fit together
+
+1. **Discover and address.** List resources and their supported operations. Use exact names or one-based positions for human input. Return typed references for scripts. Scope references to the open Set and resolve them again after structural changes. Where the backend supplies only indices, compare the expected track, clip and occupancy before writing.
+2. **Read and select.** Return JSON that another command can consume. Select notes by pitch, onset range, duration, velocity or mute. Select clips by track, scene or timeline range. Read a property with its units, allowed values and whether it can be changed or observed.
+3. **Transform and preview.** Compute musical edits locally when possible. A preview names affected objects, displays old and new values, and identifies fields the backend cannot preserve. Specify positions in quarter-note beats and label whether they are clip-relative or song-relative. Resolve bars using the applicable meter.
+4. **Apply and verify.** Report dispatch, queued playback and observed playback separately. Compare the resulting object with the intended change. When several operations are involved, return each completed step and the first unresolved one. Re-read before retrying a write that timed out.
+5. **Compose.** Begin with normal CLI calls, JSON files and PowerShell or Python. Add ordered JSON batches when repeated workflows justify them. A batch can reference the track or clip created by a previous step. Offer grouped undo only for operations whose backend supports it. A backup of five MIDI fields cannot restore an entire clip.
+
+## Capability inventory
+
+The last column gives the first implementation or investigation step. Each verb needs its own compatibility result on the target Live build. In particular, a readable object may expose only a subset of edits. Use the upstream handlers and the Live Object Model as the starting references. [Pinned AbletonOSC](https://github.com/ideoforms/AbletonOSC/tree/0ca68214bd62c9b5cb641ca34006cfd70ba94430) · [Live Object Model](https://docs.cycling74.com/apiref/lom/)
+
+| Area | Operations to compose | First implementation or investigation |
+|---|---|---|
+| Set and selection | Inspect meter, tempo, scale, tuning, groove amount, selected track, clip, device and view. Snapshot a chosen subset and diff later. | Extend inspection with song and view queries. Track the scope and omissions of snapshots. |
+| Transport and performance | Play, stop, seek, loop a song range, follow beat position, launch clips or scenes, stop a track, queue transitions on a musical boundary. | Build on the existing audition command. Test stopped transport, tempo changes and interrupted playback. |
+| Tracks and scenes | Create, duplicate, rename, color, reorder and delete. Address audio, MIDI, return, group and master tracks as applicable. Read group membership and scene tempo or meter. | Start with create and enumerate. Verify each structural edit by inspecting the new order. Probe grouping and reordering separately. |
+| Session slots | Find an empty destination, copy a whole clip, move it, clear a slot and inspect launch settings. | Implement native slot duplication first. Verify the destination before removing a source during a move. |
+| MIDI and groove | Filter notes, transpose, shift, trim, stretch, quantize by strength, change velocities, humanize with a seed, merge or split phrases. Read and preserve extended note fields. | Implement pure transforms over note selections. Probe in-place editing by note ID before claiming lossless edits. Treat groove assignment separately from moving note starts. |
+| Capture and recording | Arm, monitor, record, overdub, capture MIDI, inspect take boundaries, diagnose misplaced playback markers and recover a phrase. | First combine existing note and marker reads into a capture diagnosis. Probe capture, recording and take-lane operations individually. |
+| Audio clips and samples | Inspect media path, gain, pitch and warp state. Import media, edit bounds, fades and warp markers, replace a sample or relink missing media. | Begin with metadata and exposed scalar properties. Verify file import, relinking and marker editing separately on copies. |
+| Mixer and routing | Read and set gain, pan, sends, mute, solo and arm. Enumerate valid I/O destinations, route tracks, inspect meters and compare mix snapshots. | Start with track mixer handlers. Discover destination choices from Live and distinguish meter readings from rendered audio. |
+| Devices, racks and library | Enumerate devices, parameters, chains, pads and macros. Set values, browse and load sounds, reorder devices, edit rack chains and map macros. | Start with exposed device parameters and legal ranges. Probe nested chains, browser loading and plug-in parameter access separately. |
+| Automation and modulation | Address a parameter, inspect envelopes, insert or clear points in a range, copy a curve, restore automation control. | Test Session clip envelopes and Arrangement track automation independently. Preserve points outside the requested range. |
+| Arrangement and composition | Inventory timeline clips and locators, place Session material at a song beat, duplicate sections, move or trim clips, record a Session performance, edit take lanes and comp selections. | Start with Arrangement inventory. Probe placement, splitting, overlapping edits and take-lane access before promising section editing. |
+| Project files and delivery | Create or open a Set, save a copy, audit assets, collect media, freeze or flatten tracks, export MIDI, render a mix or stems. | Separate filesystem work from Live host operations. Qualify save and render on a disposable project. Verify resulting files, duration, channels and routing. |
+
+## Workflows that exercise the design
+
+| User request | Composition | Acceptance check |
+|---|---|---|
+| Recover my captured piano phrase | Read note extent and markers → preview a shift or marker edit → apply → read back | Report the first onset, final release and loop in musical time. Retain the pickup and sustain requested by the player. |
+| Make a drum variation and let me hear it | Find empty slot → duplicate clip → select hats → vary velocity → diff → audition | Source survives, selected hats account for every difference, destination is playing after two bars. |
+| Bring the bass down only in the breakdown | Resolve timeline range and bass parameter → read envelope → preview points → apply → compare | Level changes across the specified range. Boundary values and surrounding automation are verified. |
+| Build an arrangement from my scenes | Read scenes → map sections to bar ranges → place or record clips → add locators → inspect timeline | Section starts, durations and track assignments match the plan, including empty slots and meter changes. |
+| Deliver stems for this version | Save a project copy → inventory routing and returns → render chosen ranges → inspect files | The expected tracks, return treatment, common start time and tail length are accounted for. |
+
+## Delivery order
+
+1. **Clip workflow.** Add native clip duplication, empty-slot lookup and capture diagnosis. Use the piano and drums workflows above as host checks. Resolve extended-note fidelity before expanding destructive note transforms.
+2. **Set structure and mix.** Add track and scene management, transport, mixer snapshots and parameter reads/writes. Acceptance task: build and recall a small mix in a scratch Set.
+3. **Arrangement, devices and automation.** Build a per-operation capability report for the installed backend. For a missing operation, investigate a narrowly scoped Remote Script handler or the official Extensions SDK on a compatible host. Keep the CLI contract stable across backends. Acceptance task: arrange two scenes and automate one parameter over a bounded range. [Ableton Extensions SDK](https://www.ableton.com/en/live/extensions/)
+4. **Recording, audio and delivery.** Verify media handling, project lifecycle and rendering through the actual host or an explicitly identified desktop workflow. Acceptance task: render aligned stems from a project copy and verify the files.
+
+For each increment, test failure behavior with the isolated OSC double, then run the installed command on a scratch Set. Record the Live version, backend revision, supported operations and observed limitations. Reserve a capability status such as “host verified” for an actual round trip or inspected output. [Verification guide](verification.md)
