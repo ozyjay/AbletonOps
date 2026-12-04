@@ -1,6 +1,6 @@
 # Working on livecontrol
 
-Use the [README](README.md) for the CLI contract and the [plan](PLAN.md) for release criteria. Commands in the README assume the AbletonOps repository root.
+Use the [README](README.md) for the CLI contract and the [capability roadmap](docs/capabilities.md) for upcoming work, and the [verification guide](docs/verification.md) for release checks. Commands in the README assume the AbletonOps repository root.
 
 Keep OSC encoding and transport in `osc.py`, Live object operations in `session.py`, musical payload validation in `notes.py`, and command parsing and output in `cli.py`. Preserve one-based scene numbers at the CLI boundary and the single JSON result on stdout.
 

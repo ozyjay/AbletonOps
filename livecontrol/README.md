@@ -99,7 +99,7 @@ Open a scratch Set in Session View. Name a MIDI track `Drums`, put a known drum 
 
 > Use the LiveControl CLI to inspect my scratch Set and read the MIDI clip on Drums in scene 1. Create an eight-beat variation in the next empty slot on that track. Show a dry run, then apply and verify it. Report the destination scene and what changed in the notes.
 
-Open the new clip in Live’s MIDI editor and compare its length and notes against the returned `clip`. Repeat the create against that scene to confirm the CLI rejects the occupied slot. The [development plan](PLAN.md) records verification status.
+Open the new clip in Live’s MIDI editor and compare its length and notes against the returned `clip`. Repeat the create against that scene to confirm the CLI rejects the occupied slot. See the [archived v0.1.0 plan](docs/archive/v0.1.0-plan.md) for the original verification results and the [capability roadmap](docs/capabilities.md) for upcoming work.
 
 ## Run the automated checks
 
