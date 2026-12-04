@@ -1,0 +1,171 @@
+import math
+
+from .notes import Clip, Note, close, float32, same_notes
+from .osc import LiveControlError, encode
+
+
+def unexpected(address):
+    return LiveControlError("unexpected_reply", f"Unexpected AbletonOSC response to {address}.")
+
+
+def is_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def is_flag(value):
+    return type(value) in (bool, int) and value in (0, 1)
+
+
+class Session:
+    def __init__(self, osc):
+        self.osc = osc
+
+    def _property(self, address, indices=(), valid=is_number):
+        values = self.osc.request(address, *indices, echo=indices)
+        if len(values) != 1 or not valid(values[0]):
+            raise unexpected(address)
+        return values[0]
+
+    def _track_names(self):
+        address = "/live/song/get/track_names"
+        names = self.osc.request(address)
+        if not all(isinstance(name, str) for name in names):
+            raise unexpected(address)
+        return names
+
+    def _scene_count(self):
+        return self._property("/live/song/get/num_scenes", valid=lambda value: type(value) is int and value >= 0)
+
+    def _slot_flags(self, track):
+        address = "/live/song/get/track_data"
+        flags = self.osc.request(address, track, track + 1, "clip_slot.has_clip")
+        if not all(is_flag(flag) for flag in flags):
+            raise unexpected(address)
+        return flags
+
+    def inspect(self):
+        tempo = self._property("/live/song/get/tempo")
+        scene_count = self._scene_count()
+        scenes = [
+            {"scene": index + 1,
+             "name": self._property("/live/scene/get/name", (index,), valid=lambda value: isinstance(value, str))}
+            for index in range(scene_count)
+        ]
+        tracks = []
+        for track, name in enumerate(self._track_names()):
+            midi = self._property("/live/track/get/has_midi_input", (track,), valid=is_flag)
+            flags = self._slot_flags(track)
+            if len(flags) != scene_count:
+                raise LiveControlError("set_changed", "The scene count changed during inspection. Run inspect again.")
+            tracks.append({"name": name, "has_midi_input": bool(midi),
+                           "slots": [{"scene": index + 1, "has_clip": bool(flag)}
+                                     for index, flag in enumerate(flags)]})
+        return {"tempo_bpm": tempo, "tracks": tracks, "scenes": scenes}
+
+    def _resolve(self, track_name, scene):
+        if scene < 1:
+            raise LiveControlError("invalid_scene", "Scene numbers start at 1.")
+        matches = [index for index, name in enumerate(self._track_names()) if name == track_name]
+        if not matches:
+            raise LiveControlError("track_not_found", f"No Session track named {track_name!r}.")
+        if len(matches) > 1:
+            raise LiveControlError("ambiguous_track", f"Multiple tracks are named {track_name!r}. Rename one in Live.")
+        if scene > self._scene_count():
+            raise LiveControlError("invalid_scene", f"Scene {scene} does not exist in the Set.")
+        return matches[0], scene - 1
+
+    def _occupied(self, slot):
+        return bool(self._property("/live/clip_slot/get/has_clip", slot, valid=is_flag))
+
+    def _read_midi(self, slot, location):
+        if not self._property("/live/clip/get/is_midi_clip", slot, valid=is_flag):
+            raise LiveControlError("audio_clip", f"{location} contains an audio clip.")
+        length = self._property("/live/clip/get/length", slot,
+                                valid=lambda value: is_number(value) and value > 0)
+
+        # Request pitch 127 explicitly. The upstream default span is only 127 pitches.
+        # The wide time range includes notes outside the current loop and start markers.
+        extent = max(1_000_000.0, float32(length * 2))
+        address = "/live/clip/get/notes"
+        values = self.osc.request(address, *slot, 0, 128, -extent, 2 * extent, echo=slot)
+        if len(values) % 5:
+            raise unexpected(address)
+        notes = []
+        for offset in range(0, len(values), 5):
+            pitch, start, duration, velocity, mute = values[offset:offset + 5]
+            if (type(pitch) is not int or not 0 <= pitch <= 127
+                    or not all(is_number(value) for value in (start, duration, velocity))
+                    or not 0 <= velocity <= 127 or not is_flag(mute)):
+                raise unexpected(address)
+            notes.append(Note(pitch, start, duration, velocity, bool(mute)))
+        return Clip(length, tuple(notes))
+
+    def read(self, track, scene):
+        slot = self._resolve(track, scene)
+        location = f"Track {track!r}, scene {scene}"
+        if not self._occupied(slot):
+            raise LiveControlError("empty_slot", f"{location} is empty.")
+        clip = self._read_midi(slot, location)
+        return {"track": track, "scene": scene, "clip": clip.musical_payload()}
+
+    def _observe_slot(self, slot):
+        # Use a different endpoint so a late has_clip response cannot answer this probe.
+        track, scene_index = slot
+        try:
+            flags = self._slot_flags(track)
+            if scene_index < len(flags):
+                return "occupied" if flags[scene_index] else "empty"
+        except LiveControlError:
+            pass
+        return "unknown"
+
+    def create(self, track, scene, clip, dry_run):
+        slot = self._resolve(track, scene)
+        location = f"Track {track!r}, scene {scene}"
+        if not self._property("/live/track/get/has_midi_input", slot[:1], valid=is_flag):
+            raise LiveControlError("not_midi_track", f"{location} is on a track that cannot hold MIDI clips.")
+        create_packet = encode("/live/clip_slot/create_clip", (*slot, clip.length_beats))
+        note_args = tuple(value for note in clip.notes for value in note)
+        notes_packet = encode("/live/clip/add/notes", (*slot, *note_args))
+        if self._occupied(slot):
+            raise LiveControlError("occupied_slot", f"{location} already contains a clip.")
+
+        result = {"track": track, "scene": scene, "length_beats": clip.length_beats,
+                  "note_count": len(clip.notes)}
+        if dry_run:
+            return {"status": "dry_run", **result}
+
+        try:
+            self.osc.send(create_packet)
+            if not self._occupied(slot):
+                raise LiveControlError("empty_slot", "The slot still reads empty after creation.")
+            stored = self._read_midi(slot, location)
+            if not close(stored.length_beats, clip.length_beats) or stored.notes:
+                raise LiveControlError("clip_mismatch", "Expected an empty MIDI clip of the requested length.")
+        except LiveControlError as error:
+            raise self._write_error("creation_unverified", "clip creation", slot, result, error) from error
+
+        if clip.notes:
+            try:
+                self.osc.send(notes_packet)
+                stored = self._read_midi(slot, location)
+            except LiveControlError as error:
+                raise self._write_error("insertion_unverified", "note insertion", slot, result, error) from error
+            if not close(stored.length_beats, clip.length_beats) or not same_notes(clip.notes, stored.notes):
+                raise LiveControlError(
+                    "verification_failed",
+                    f"{location} did not match the requested clip. Inspect the slot in Live before retrying.",
+                    track=track, scene=scene, slot_state="occupied", expected_note_count=len(clip.notes),
+                    observed_note_count=len(stored.notes), observed_length_beats=stored.length_beats,
+                )
+        return {"status": "verified", **result, "clip": stored.musical_payload()}
+
+    def _write_error(self, code, operation, slot, target, error):
+        state = self._observe_slot(slot)
+        track, scene = target["track"], target["scene"]
+        return LiveControlError(
+            code,
+            f"Could not verify {operation} on track {track!r}, scene {scene}. "
+            f"Observed slot state is {state}. {error} Inspect the slot in Live before retrying.",
+            track=track, scene=scene, slot_state=state, cause=error.code,
+        )

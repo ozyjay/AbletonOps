@@ -20,6 +20,7 @@ Repository: https://github.com/ozyjay/AbletonOps
 
 ## Live, integrations and development
 
+- [livecontrol CLI subproject](livecontrol/README.md)
 - [Live 12 Suite setup and reusable templates](docs/live/setup-and-templates.md)
 - [House drums, bass and learning references](docs/live/house-workflow.md)
 - [Move as a Live controller](docs/move/control-live.md)

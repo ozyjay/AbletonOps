@@ -1,0 +1,72 @@
+import argparse
+import json
+import math
+import sys
+
+from .notes import load_clip
+from .osc import Connection, LiveControlError
+from .session import Session
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise LiveControlError("usage", message)
+
+
+def parser():
+    root = Parser(prog="livecontrol", description="Inspect and edit Ableton Live Session MIDI.")
+    root.add_argument("--timeout", type=float, default=2.0, metavar="SECONDS",
+                      help="response deadline per OSC query (default: 2 seconds)")
+    commands = root.add_subparsers(dest="command", required=True)
+    doctor = commands.add_parser("doctor", help="check the AbletonOSC connection")
+    doctor.add_argument("--json", action="store_true")
+    inspect = commands.add_parser("inspect", help="list tempo, scenes, tracks and slots")
+    inspect.add_argument("--json", action="store_true")
+    clip = commands.add_parser("clip", help="work with Session MIDI clips")
+    actions = clip.add_subparsers(dest="action", required=True)
+    for name in ("read", "create"):
+        action = actions.add_parser(name)
+        action.add_argument("--track", required=True, help="exact Session track name")
+        action.add_argument("--scene", required=True, type=int, help="one-based scene number")
+        action.add_argument("--json", action="store_true")
+        if name == "create":
+            action.add_argument("--notes", required=True, help="path to a JSON note file")
+            action.add_argument("--dry-run", action="store_true", help="check the edit without applying it")
+    return root
+
+
+def run(args):
+    if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
+        raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
+    if args.command == "doctor":
+        with Connection(args.timeout) as osc:
+            if osc.request("/live/test") != ("ok",):
+                raise LiveControlError("unexpected_reply", "Unexpected AbletonOSC response to /live/test.")
+        return {"status": "connected", "backend": "AbletonOSC"}
+
+    clip = load_clip(args.notes) if args.command == "clip" and args.action == "create" else None
+    with Connection(args.timeout) as osc:
+        session = Session(osc)
+        if args.command == "inspect":
+            return session.inspect()
+        if args.action == "read":
+            return session.read(args.track, args.scene)
+        return session.create(args.track, args.scene, clip, args.dry_run)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    json_mode = "--json" in argv
+    try:
+        args = parser().parse_args(argv)
+        result = run(args)
+        print(json.dumps(result, allow_nan=False, indent=None if args.json else 2))
+    except (LiveControlError, OSError) as error:
+        code = error.code if isinstance(error, LiveControlError) else "io_error"
+        if json_mode:
+            details = error.details if isinstance(error, LiveControlError) else {}
+            print(json.dumps({"error": {"code": code, "message": str(error), **details}},
+                             allow_nan=False))
+        print(f"livecontrol: {error}", file=sys.stderr)
+        return 2 if code == "usage" else 1
+    return 0

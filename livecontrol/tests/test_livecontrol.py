@@ -1,0 +1,250 @@
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+from livecontrol.notes import Note, same_notes
+from livecontrol.osc import COMMAND_PORT, HOST, REPLY_PORT, decode, encode
+
+SOURCE = Path(__file__).resolve().parents[1] / "src"
+SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "groove.json"
+CREATE = "/live/clip_slot/create_clip"
+ADD = "/live/clip/add/notes"
+OCCUPIED = "/live/clip_slot/get/has_clip"
+NOTES = "/live/clip/get/notes"
+
+
+class AbletonOSCDouble:
+    def __init__(self):
+        self.names = ("Drums", "Audio")
+        self.scenes = ("Source", "Variation", "Blank")
+        self.clips = {(0, 0): (4.0, [(127, -0.25, 0.125, 66.5, True)]), (1, 0): (4.0, None)}
+        self.writes = []
+        self.drop_create = False
+        self.drop_creation_reply = False
+        self.drop_insertion_reply = False
+        self.corrupt_insertion = False
+        self.error = None
+
+    def __enter__(self):
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket.bind((HOST, COMMAND_PORT))
+        self.socket.settimeout(0.05)
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.serve)
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop.set()
+        self.thread.join()
+        self.socket.close()
+        if self.error:
+            raise self.error
+
+    def serve(self):
+        while not self.stop.is_set():
+            try:
+                packet, _ = self.socket.recvfrom(65536)
+            except TimeoutError:
+                continue
+            try:
+                address, args = decode(packet)
+                reply = self.handle(address, args)
+                if reply is not None:
+                    self.reply(address, reply)
+            except Exception as error:
+                self.error = error
+                return
+
+    def reply(self, address, args):
+        self.socket.sendto(encode(address, args), (HOST, REPLY_PORT))
+
+    def handle(self, address, args):
+        if address == "/live/test":
+            self.reply("/live/startup", ())
+            return ("ok",)
+        if address == "/live/song/get/tempo":
+            return (123.75,)
+        if address == "/live/song/get/num_scenes":
+            return (len(self.scenes),)
+        if address == "/live/scene/get/name":
+            index, = args
+            self.reply(address, (99, "Unrelated scene"))
+            return (index, self.scenes[index])
+        if address == "/live/song/get/track_names":
+            return self.names
+        if address == "/live/track/get/has_midi_input":
+            return (*args, args[0] == 0)
+        if address == "/live/song/get/track_data":
+            track, end, prop = args
+            assert end == track + 1 and prop == "clip_slot.has_clip"
+            return tuple((track, scene) in self.clips for scene in range(len(self.scenes)))
+        slot = args[:2]
+        if address == OCCUPIED:
+            if self.drop_creation_reply and self.writes == [CREATE]:
+                return None
+            return (*slot, slot in self.clips)
+        if address == CREATE:
+            self.writes.append(address)
+            assert slot not in self.clips and slot[0] == 0
+            if not self.drop_create:
+                self.clips[slot] = (args[2], [])
+            return None
+        length, notes = self.clips[slot]
+        if address == "/live/clip/get/is_midi_clip":
+            return (*slot, notes is not None)
+        if address == "/live/clip/get/length":
+            return (*slot, length)
+        if address == NOTES:
+            if self.drop_insertion_reply and ADD in self.writes:
+                return None
+            pitch, span, start, duration = args[2:]
+            selected = [note for note in reversed(notes)
+                        if pitch <= note[0] < pitch + span and start <= note[1] < start + duration]
+            return (*slot, *(value for note in selected for value in note))
+        if address == ADD:
+            self.writes.append(address)
+            notes.extend(tuple(args[i:i + 5]) for i in range(2, len(args), 5))
+            if self.corrupt_insertion:
+                notes.pop()
+            return None
+        raise AssertionError(f"Unexpected request {address}")
+
+
+class CLI(unittest.TestCase):
+    def setUp(self):
+        executable = os.environ.get("LIVECONTROL_TEST_EXE")
+        self.command = [executable] if executable else [sys.executable, "-m", "livecontrol"]
+        self.env = os.environ.copy()
+        if not executable:
+            self.env["PYTHONPATH"] = str(SOURCE)
+        self.create_args = ("clip", "create", "--track", "Drums", "--scene", "2")
+
+    def call(self, *args, code=None):
+        run = subprocess.run(
+            [*self.command, "--timeout", "0.25", *args, "--json"],
+            env=self.env, capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(len(run.stdout.splitlines()), 1, run)
+        result = json.loads(run.stdout)
+        if code is None:
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(run.stderr, "")
+        else:
+            self.assertEqual(run.returncode, 2 if code == "usage" else 1, run)
+            self.assertEqual(result["error"]["code"], code)
+            self.assertIn(result["error"]["message"], run.stderr)
+        return result
+
+    def create(self, *args, code=None, sample=SAMPLE):
+        return self.call(*self.create_args, "--notes", str(sample), *args, code=code)
+
+    def test_doctor_timeout_and_busy_port(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as busy:
+            busy.bind((HOST, REPLY_PORT))
+            self.call("doctor", code="reply_port_busy")
+        result = self.call("doctor", code="timeout")
+        self.assertIn("Control Surface", result["error"]["message"])
+
+    def test_inspection_and_clip_errors(self):
+        with AbletonOSCDouble() as server:
+            self.assertEqual(self.call("doctor")["status"], "connected")
+            result = self.call("inspect")
+            self.assertEqual(result["tempo_bpm"], 123.75)
+            self.assertEqual(result["scenes"][1], {"scene": 2, "name": "Variation"})
+            self.assertEqual(result["tracks"][0]["name"], "Drums")
+            self.assertEqual(result["tracks"][0]["slots"][1], {"scene": 2, "has_clip": False})
+            self.assertFalse(result["tracks"][1]["has_midi_input"])
+            note = self.call("clip", "read", "--track", "Drums", "--scene", "1")["clip"]["notes"][0]
+            self.assertEqual(note, {"pitch": 127, "start": -0.25, "duration": 0.125,
+                                    "velocity": 66.5, "mute": True})
+            self.call("clip", "read", "--track", "Audio", "--scene", "1", code="audio_clip")
+            self.call("clip", "read", "--track", "Drums", "--scene", "2", code="empty_slot")
+            self.call("clip", "read", "--track", "Other", "--scene", "1", code="track_not_found")
+            self.call("clip", "read", "--track", "Drums", "--scene", "0", code="invalid_scene")
+            self.call("clip", "read", "--track", "Drums", "--scene", "4", code="invalid_scene")
+            self.call("clip", "create", "--track", "Audio", "--scene", "2", "--notes", str(SAMPLE),
+                      code="not_midi_track")
+            server.names = ("Drums", "Drums")
+            self.call("clip", "read", "--track", "Drums", "--scene", "1", code="ambiguous_track")
+            self.assertEqual(server.writes, [])
+
+    def test_dry_run_and_verified_round_trip(self):
+        with AbletonOSCDouble() as server:
+            preview = self.create("--dry-run")
+            self.assertEqual(preview["status"], "dry_run")
+            self.assertEqual(preview["length_beats"], 8)
+            self.assertEqual(server.writes, [])
+            result = self.create()
+            self.assertEqual(result["status"], "verified")
+            self.assertEqual(result["note_count"], preview["note_count"])
+            read = self.call("clip", "read", "--track", "Drums", "--scene", "2")
+            self.assertEqual(result["clip"], read["clip"])
+            self.create(code="occupied_slot")
+            self.assertEqual(server.writes, [CREATE, ADD])
+
+    def test_occupancy_rechecked_after_dry_run(self):
+        with AbletonOSCDouble() as server:
+            self.create("--dry-run")
+            server.clips[0, 1] = (4.0, [])
+            self.create(code="occupied_slot")
+            self.assertEqual(server.writes, [])
+
+    def test_unverified_creation_never_inserts_notes(self):
+        for dropped_write, expected_state in ((True, "empty"), (False, "occupied")):
+            with self.subTest(dropped_write=dropped_write), AbletonOSCDouble() as server:
+                server.drop_create = dropped_write
+                server.drop_creation_reply = not dropped_write
+                error = self.create(code="creation_unverified")["error"]
+                self.assertEqual((error["track"], error["scene"], error["slot_state"]),
+                                 ("Drums", 2, expected_state))
+                self.assertEqual(server.writes, [CREATE])
+
+    def test_unverified_insertion_never_retries(self):
+        with AbletonOSCDouble() as server:
+            server.drop_insertion_reply = True
+            error = self.create(code="insertion_unverified")["error"]
+            self.assertEqual(error["slot_state"], "occupied")
+            self.assertEqual(error["cause"], "timeout")
+            self.assertEqual(server.writes, [CREATE, ADD])
+
+    def test_partial_write_is_reported(self):
+        with AbletonOSCDouble() as server:
+            server.corrupt_insertion = True
+            error = self.create(code="verification_failed")["error"]
+            self.assertEqual(error["expected_note_count"] - error["observed_note_count"], 1)
+            self.assertEqual(server.writes, [CREATE, ADD])
+
+    def test_invalid_files_are_rejected_before_contacting_live(self):
+        invalid = [
+            {"length_beats": 0}, {"length_beats": float("inf")}, {"pitch": 128}, {"pitch": True},
+            {"start": float("nan")}, {"duration": 0}, {"duration": 9}, {"start": -0.1},
+            {"velocity": 127.01}, {"mute": 1}, {"duration": 1e-80}, {"duration": 1e80},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            notes_path = Path(directory) / "notes.json"
+            for change in invalid:
+                with self.subTest(change=change):
+                    note = {"pitch": 36, "start": 0, "duration": 0.5, "velocity": 100, "mute": False}
+                    length = change.get("length_beats", 8)
+                    note.update({key: value for key, value in change.items() if key != "length_beats"})
+                    notes_path.write_text(json.dumps({"length_beats": length, "notes": [note]}))
+                    self.create(code="invalid_notes", sample=notes_path)
+        self.call("clip", "read", "--track", "Drums", code="usage")
+
+    def test_comparison_preserves_duplicates_and_allows_osc_rounding(self):
+        low = Note(36, 0.125, 0.25, 100, False)
+        high = low._replace(start=0.1250015)
+        between = low._replace(start=0.1250008)
+        self.assertTrue(same_notes((between, low, low), (low, high, low)))
+        self.assertFalse(same_notes((between, low, low), (low, high, high)))
+
+
+if __name__ == "__main__":
+    unittest.main()
