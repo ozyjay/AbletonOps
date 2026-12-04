@@ -39,6 +39,17 @@ livecontrol clip create --track "Drums" --scene 2 --notes .\livecontrol\examples
 
 JSON mode writes one result object to stdout and diagnostics to stderr. Failures return a nonzero exit code and an `error` object. A dry run reports the resolved track and scene, clip length, and note count. Creation checks the slot again, verifies the empty clip before inserting notes, and returns the stored clip when verification succeeds. If a write cannot be verified, the CLI reports the affected slot and observed state. Inspect the slot in Live before retrying. Keep the scratch Set stable during a write because Live and the CLI can both change the Set between OSC calls.
 
+## Audition a clip
+
+To audition the variation in Session View, run the first command and listen. Run the second when finished.
+
+```powershell
+livecontrol clip launch --track "Drums" --scene 3
+livecontrol clip stop --track "Drums" --scene 3
+```
+
+Both commands target a single occupied clip. The `sent` result confirms local dispatch. Live controls launch timing through its quantization settings. Stopping the clip leaves the song transport running.
+
 ## Note file
 
 `clip read` and a verified `clip create` return the musical payload in their `clip` property. Save that object as the note file for a subsequent create. The [two-bar example](examples/groove.json) uses this format:

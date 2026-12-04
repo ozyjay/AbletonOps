@@ -84,6 +84,9 @@ class AbletonOSCDouble:
             assert end == track + 1 and prop == "clip_slot.has_clip"
             return tuple((track, scene) in self.clips for scene in range(len(self.scenes)))
         slot = args[:2]
+        if address in ("/live/clip/fire", "/live/clip/stop"):
+            self.writes.append((address, args))
+            return None
         if address == OCCUPIED:
             if self.drop_creation_reply and self.writes == [CREATE]:
                 return None
@@ -179,6 +182,14 @@ class CLI(unittest.TestCase):
             server.names = ("Drums", "Drums")
             self.call("clip", "read", "--track", "Drums", "--scene", "1", code="ambiguous_track")
             self.assertEqual(server.writes, [])
+
+    def test_clip_playback_targets_only_the_requested_clip(self):
+        with AbletonOSCDouble(self.listener) as server:
+            for action in ("launch", "stop"):
+                result = self.call("clip", action, "--track", "Audio", "--scene", "1")
+                self.assertEqual(result["status"], "sent")
+                self.call("clip", action, "--track", "Drums", "--scene", "2", code="empty_slot")
+            self.assertEqual(server.writes, [("/live/clip/fire", (1, 0)), ("/live/clip/stop", (1, 0))])
 
     def test_dry_run_and_verified_round_trip(self):
         with AbletonOSCDouble(self.listener) as server:

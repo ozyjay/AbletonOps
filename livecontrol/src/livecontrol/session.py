@@ -100,6 +100,14 @@ class Session:
             notes.append(Note(pitch, start, duration, velocity, bool(mute)))
         return Clip(length, tuple(notes))
 
+    def playback(self, track, scene, action):
+        address = {"launch": "/live/clip/fire", "stop": "/live/clip/stop"}[action]
+        slot = self._resolve(track, scene)
+        if not self._occupied(slot):
+            raise LiveControlError("empty_slot", f"Track {track!r}, scene {scene} is empty.")
+        self.osc.send(encode(address, slot))
+        return {"track": track, "scene": scene, "action": action, "status": "sent"}
+
     def read(self, track, scene):
         slot = self._resolve(track, scene)
         location = f"Track {track!r}, scene {scene}"
