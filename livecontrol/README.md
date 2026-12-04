@@ -58,6 +58,16 @@ Run `livecontrol clip status --track "Drums" --scene 3 --json` to read Live’s 
 
 ## Note file
 
+`clip read` also returns `playback_region` (start and end markers, loop bounds and looping state) and `first_note_beat` beside the reusable `clip` payload.
+
+To preview playing a captured take once from beat 0 through beat 24:
+
+```powershell
+livecontrol clip playback-region --track Piano --scene 3 --start 0 --end 24 --no-looping --dry-run --json
+```
+
+Remove `--dry-run` to apply the change and verify the bounds and note data. Use `--loop-start`, `--loop-end`, and `--looping` to set loop playback. All positions are in beats relative to clip beat zero.
+
 `clip read` and a verified `clip create` return the musical payload in their `clip` property. Save that object as the note file for a subsequent create. The [two-bar example](examples/groove.json) uses this format:
 
 ```json

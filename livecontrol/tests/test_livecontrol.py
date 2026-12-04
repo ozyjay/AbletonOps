@@ -26,6 +26,7 @@ class AbletonOSCDouble:
         self.scenes = ("Source", "Variation", "Blank")
         self.clips = {(0, 0): (4.0, [(127, -0.25, 0.125, 66.5, True)]), (1, 0): (4.0, None)}
         self.writes = []
+        self.regions = {}
         self.drop_create = False
         self.drop_creation_reply = False
         self.drop_insertion_reply = False
@@ -102,6 +103,17 @@ class AbletonOSCDouble:
                 self.clips[slot] = (args[2], [])
             return None
         length, notes = self.clips[slot]
+        prefix, _, field = address.rpartition("/")
+        if field in ("start_marker", "end_marker", "loop_start", "loop_end", "looping"):
+            region = self.regions.setdefault(slot, {
+                "start_marker": 0, "end_marker": length,
+                "loop_start": 0, "loop_end": length, "looping": True,
+            })
+            if prefix == "/live/clip/set":
+                self.writes.append((address, args))
+                region[field] = args[2]
+                return None
+            return (*slot, region[field])
         if address == "/live/clip/get/is_midi_clip":
             return (*slot, notes is not None)
         if address == "/live/clip/get/length":
@@ -192,6 +204,25 @@ class CLI(unittest.TestCase):
             self.call("clip", "audition", "--track", "Drums", "--from-scene", "1",
                       "--to-scene", "1", code="usage")
             self.assertEqual(server.writes, [])
+
+    def test_playback_region_preview_and_verified_edit_preserve_notes(self):
+        with AbletonOSCDouble(self.listener) as server:
+            read_args = ("clip", "read", "--track", "Drums", "--scene", "1")
+            before = self.call(*read_args)
+            self.assertEqual(before["first_note_beat"], -0.25)
+            self.assertEqual(before["playback_region"]["end_marker"], 4)
+            args = ("clip", "playback-region", "--track", "Drums", "--scene", "1")
+            self.call(*args, "--start", "4", code="invalid_region")
+            preview = self.call(*args, "--start", "1", "--no-looping", "--dry-run")
+            self.assertEqual(preview["after"]["start_marker"], 1)
+            self.assertFalse(preview["after"]["looping"])
+            self.assertEqual(server.writes, [])
+            result = self.call(*args, "--start", "1", "--no-looping")
+            self.assertEqual(result["status"], "verified")
+            self.assertTrue(result["notes_unchanged"])
+            after = self.call(*read_args)
+            self.assertEqual(after["clip"]["notes"], before["clip"]["notes"])
+            self.assertEqual(after["playback_region"], preview["after"])
 
     def test_diff_counts_duplicates_edits_and_window_end(self):
         with AbletonOSCDouble(self.listener) as server:

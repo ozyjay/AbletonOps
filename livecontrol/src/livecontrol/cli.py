@@ -24,7 +24,7 @@ def parser():
     inspect.add_argument("--json", action="store_true")
     clip = commands.add_parser("clip", help="work with Session MIDI clips")
     actions = clip.add_subparsers(dest="action", required=True)
-    for name in ("read", "create", "launch", "stop", "status", "audition", "diff"):
+    for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region"):
         action = actions.add_parser(name)
         action.add_argument("--track", required=True, help="exact Session track name")
         if name in ("audition", "diff"):
@@ -37,6 +37,13 @@ def parser():
         if name == "create":
             action.add_argument("--notes", required=True, help="path to a JSON note file")
             action.add_argument("--dry-run", action="store_true", help="check the edit without applying it")
+        if name == "playback-region":
+            action.add_argument("--start", type=float, dest="start_marker", metavar="BEAT")
+            action.add_argument("--end", type=float, dest="end_marker", metavar="BEAT")
+            action.add_argument("--loop-start", type=float, metavar="BEAT")
+            action.add_argument("--loop-end", type=float, metavar="BEAT")
+            action.add_argument("--looping", action=argparse.BooleanOptionalAction, default=None)
+            action.add_argument("--dry-run", action="store_true")
     return root
 
 
@@ -64,6 +71,11 @@ def run(args):
             return session.audition(args.track, args.from_scene, args.to_scene, args.bars)
         if args.action == "diff":
             return session.diff(args.track, args.from_scene, args.to_scene, args.bars)
+        if args.action == "playback-region":
+            changes = {key: getattr(args, key) for key in
+                       ("start_marker", "end_marker", "loop_start", "loop_end", "looping")
+                       if getattr(args, key) is not None}
+            return session.playback_region(args.track, args.scene, changes, args.dry_run)
         return session.create(args.track, args.scene, clip, args.dry_run)
 
 

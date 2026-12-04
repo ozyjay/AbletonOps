@@ -160,12 +160,21 @@ class Session:
         self.osc.send(encode(address, slot))
         return {"track": track, "scene": scene, "action": action, "status": "sent"}
 
-    def _session_clip(self, track, scene):
+    def _clip_slot(self, track, scene):
         slot = self._resolve(track, scene)
         location = f"Track {track!r}, scene {scene}"
         if not self._occupied(slot):
             raise LiveControlError("empty_slot", f"{location} is empty.")
-        return self._read_midi(slot, location)
+        return slot
+
+    def _session_clip(self, track, scene):
+        return self._read_midi(self._clip_slot(track, scene), f"Track {track!r}, scene {scene}")
+
+    def _playback_bounds(self, slot):
+        bounds = {key: self._property(f"/live/clip/get/{key}", slot)
+                  for key in ("start_marker", "end_marker", "loop_start", "loop_end")}
+        bounds["looping"] = bool(self._property("/live/clip/get/looping", slot, valid=is_flag))
+        return bounds
 
     def diff(self, track, from_scene, to_scene, bars):
         end = None
@@ -188,8 +197,57 @@ class Session:
         }
 
     def read(self, track, scene):
-        clip = self._session_clip(track, scene)
-        return {"track": track, "scene": scene, "clip": clip.musical_payload()}
+        slot = self._clip_slot(track, scene)
+        clip = self._read_midi(slot, f"Track {track!r}, scene {scene}")
+        return {"track": track, "scene": scene, "clip": clip.musical_payload(),
+                "playback_region": self._playback_bounds(slot),
+                "first_note_beat": min((note.start for note in clip.notes), default=None)}
+
+    def playback_region(self, track, scene, changes, dry_run):
+        if not changes:
+            raise LiveControlError("usage", "Supply at least one playback setting.")
+        for key, value in changes.items():
+            if key != "looping":
+                try:
+                    wire_value = float32(value)
+                except OverflowError:
+                    wire_value = math.inf
+                if not math.isfinite(wire_value):
+                    raise LiveControlError("usage", f"{key} must be a finite OSC beat value.")
+                changes[key] = wire_value
+        slot = self._clip_slot(track, scene)
+        location = f"Track {track!r}, scene {scene}"
+        clip = self._read_midi(slot, location)
+        current = self._playback_bounds(slot)
+        desired = current | changes
+        pairs = (("loop_start", "loop_end"), ("start_marker", "end_marker"))
+        for start, end in pairs:
+            if desired[start] >= desired[end]:
+                raise LiveControlError("invalid_region", f"{start} must be before {end}.")
+        result = {"track": track, "scene": scene, "before": current, "after": desired}
+        if dry_run:
+            return {"status": "dry_run", **result}
+
+        order = [] if desired["looping"] else ["looping"]
+        for start, end in pairs:
+            order.extend((end, start) if desired[end] > current[end] else (start, end))
+        if desired["looping"]:
+            order.append("looping")
+        try:
+            for key in order:
+                valid = is_flag if key == "looping" else is_number
+                value = self._property(f"/live/clip/get/{key}", slot, valid=valid)
+                if value != desired[key]:
+                    self.osc.send(encode(f"/live/clip/set/{key}", (*slot, desired[key])))
+            observed = self._playback_bounds(slot)
+            notes_match = Counter(self._read_midi(slot, location).notes) == Counter(clip.notes)
+        except LiveControlError as error:
+            raise self._write_error("playback_region_unverified", "playback region", slot, result, error) from error
+        if observed != desired or not notes_match:
+            raise LiveControlError("playback_region_unverified",
+                                   f"{location} did not match the requested bounds or original notes.",
+                                   **result, observed=observed, notes_unchanged=notes_match)
+        return {"status": "verified", **result, "note_count": len(clip.notes), "notes_unchanged": True}
 
     def _observe_slot(self, slot):
         # Use a different endpoint so a late has_clip response cannot answer this probe.
