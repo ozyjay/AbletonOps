@@ -5,7 +5,7 @@ Build a Windows CLI that lets Codex inspect and edit the open Ableton Live Set. 
 ## 1. Connect and inspect
 
 - [x] Pin the AbletonOSC protocol and setup instructions to revision `0ca68214bd62c9b5cb641ca34006cfd70ba94430`.
-- [ ] Verify the pinned revision with a scratch Set in Live 12.4.16 Suite on Windows.
+- [x] Verify the pinned revision with a scratch Set in Live 12.4.16 Suite on Windows.
 - [x] Bind the loopback reply port (UDP 11001) before sending to port 11000. Keep one request outstanding and match the reply address and any echoed indices. Report a busy reply port separately from a timeout. [AbletonOSC protocol](https://github.com/ideoforms/AbletonOSC#usage)
 - [x] Add `livecontrol doctor` to check whether AbletonOSC responds.
 - [x] Add `livecontrol inspect --json` to list tempo, tracks, and scenes in the open Set.
@@ -28,7 +28,7 @@ Build a Windows CLI that lets Codex inspect and edit the open Ableton Live Set. 
 - [x] Reject invalid pitches, non-finite timing, nonpositive lengths, and notes outside the requested clip bounds before creating the clip. Confirm a MIDI-capable target and recheck occupancy at execution time, including after a dry run.
 - [x] Treat creation and note insertion as separate writes. Verify creation before insertion. If delivery is uncertain, query the slot and report the observed state. Blind retries can duplicate notes. The occupancy check and write are separate calls, so concurrent edits in Live can still race.
 - [x] Compare note collections independent of ordering, preserving duplicate counts and allowing for OSC float precision. Exercise lost replies, occupied slots, and dry runs against a local OSC test double.
-- [ ] Repeat the successful round trip in Live.
+- [x] Repeat the successful round trip in Live.
 - [x] Add `livecontrol clip create --track "Drums" --scene 2 --notes groove.json` and document the JSON format, including clip length and note timing in beats.
 - [x] Add `--dry-run` to report the resolved track, scene, clip length, and note count without editing the Set.
 - [x] Validate the full note file and check that the slot is empty before writing.
@@ -54,4 +54,4 @@ Windows checkout at `847eaf3` with the port-isolation changes in the working tre
 
 - Automated suite passed 9/9 with ephemeral loopback ports while Live remained open.
 - Installed CLI connected and inspected the open Set at 123 BPM across 20 scenes. Reading Drums scene 1 returned 28 notes. A dry run targeting empty scene 3 reported 8 beats and 12 notes.
-- Scratch-Set write acceptance remains open. Live showed unsaved edits in `drums5050_piano`. Once a disposable Set is active, verify creation, read-back, and occupied-slot rejection.
+- Live write acceptance passed in the authorized Drums scene 3 of `drums5050_piano`. The eight-beat variation kept the first five source notes and added pitch 42 at beat 7.5 (duration 0.125 beats, velocity 50). Dry run and creation each reported six notes. A repeat create returned `occupied_slot` with exit code 1. Independent read-back matched the length and all six notes field by field. Scene 1 still matched the original 32-beat, 28-note read.
