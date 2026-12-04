@@ -131,6 +131,10 @@ class AbletonOSCDouble:
             if self.corrupt_insertion:
                 notes.pop()
             return None
+        if address == "/live/clip/remove/notes":
+            self.writes.append(address)
+            notes.clear()
+            return None
         raise AssertionError(f"Unexpected request {address}")
 
 
@@ -204,6 +208,26 @@ class CLI(unittest.TestCase):
             self.call("clip", "audition", "--track", "Drums", "--from-scene", "1",
                       "--to-scene", "1", code="usage")
             self.assertEqual(server.writes, [])
+
+    def test_shift_previews_and_moves_notes_without_changing_bounds(self):
+        with AbletonOSCDouble(self.listener) as server:
+            server.clips[0, 0] = (4, [(36, 1, 0.25, 90, False), (42, 2, 0.5, 75, True)])
+            shift = ("clip", "shift", "--track", "Drums", "--scene", "1", "--beats")
+            read = ("clip", "read", "--track", "Drums", "--scene", "1")
+            original = self.call(*read)
+            preview = self.call(*shift, "-1", "--dry-run")
+            self.assertEqual(preview["first_note_beat"], 0)
+            self.assertEqual(self.call(*read), original)
+            self.call(*shift, "2", code="shift_outside_region")
+            self.assertEqual(server.writes, [])
+            self.assertEqual(self.call(*shift, "-1")["status"], "verified")
+            edited = self.call(*read)
+            self.assertEqual(edited["playback_region"], original["playback_region"])
+            self.assertEqual(edited["clip"]["length_beats"], original["clip"]["length_beats"])
+            expected = [dict(note, start=note["start"] - 1) for note in original["clip"]["notes"]]
+            self.assertCountEqual(edited["clip"]["notes"], expected)
+            self.call(*shift, "1")
+            self.assertCountEqual(self.call(*read)["clip"]["notes"], original["clip"]["notes"])
 
     def test_playback_region_preview_and_verified_edit_preserve_notes(self):
         with AbletonOSCDouble(self.listener) as server:

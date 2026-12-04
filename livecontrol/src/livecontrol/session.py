@@ -203,6 +203,54 @@ class Session:
                 "playback_region": self._playback_bounds(slot),
                 "first_note_beat": min((note.start for note in clip.notes), default=None)}
 
+    def shift(self, track, scene, beats, dry_run):
+        if not math.isfinite(beats):
+            raise LiveControlError("usage", "--beats must be finite.")
+        slot = self._clip_slot(track, scene)
+        location = f"Track {track!r}, scene {scene}"
+        original = self._read_midi(slot, location)
+        bounds = self._playback_bounds(slot)
+        starts = [note.start + beats for note in original.notes]
+        if any(not bounds["start_marker"] <= start < bounds["end_marker"] for start in starts):
+            raise LiveControlError("shift_outside_region", f"{location} would have note starts outside its playback region.")
+        shifted = tuple(note._replace(start=float32(start)) for note, start in zip(original.notes, starts))
+        if any(not bounds["start_marker"] <= note.start < bounds["end_marker"] for note in shifted):
+            raise LiveControlError("shift_outside_region", f"{location} would have note starts outside its playback region.")
+        result = {"track": track, "scene": scene, "beats": beats, "length_beats": original.length_beats,
+                  "note_count": len(shifted), "first_note_beat": min((n.start for n in shifted), default=None)}
+        if dry_run or shifted == original.notes:
+            return {"status": "dry_run" if dry_run else "unchanged", **result}
+
+        # AbletonOSC exposes removal and insertion, but no note move endpoint.
+        extent = max(1_000_000.0, float32(original.length_beats * 2))
+        remove = encode("/live/clip/remove/notes", (*slot, 0, 128, -extent, 2 * extent))
+        add, restore = (
+            encode("/live/clip/add/notes", (*slot, *(value for note in notes for value in note)))
+            for notes in (shifted, original.notes)
+        )
+
+        def replace(packet, expected):
+            self.osc.send(remove)
+            if self._read_midi(slot, location).notes:
+                raise LiveControlError("verification_failed", "Could not verify the notes were cleared.")
+            self.osc.send(packet)
+            observed = self._read_midi(slot, location)
+            if (observed.length_beats != original.length_beats or self._playback_bounds(slot) != bounds
+                    or not same_notes(expected, observed.notes)):
+                raise LiveControlError("verification_failed", "Read-back did not match the expected notes or bounds.")
+
+        try:
+            replace(add, shifted)
+        except LiveControlError as error:
+            try:
+                replace(restore, original.notes)
+            except LiveControlError as restore_error:
+                raise LiveControlError("shift_unverified", f"{location} could not be restored. Inspect it in Live.",
+                                       track=track, scene=scene, cause=restore_error.code) from error
+            raise LiveControlError("shift_failed", f"{location} shift failed. Original note data was restored.",
+                                   track=track, scene=scene, cause=error.code) from error
+        return {"status": "verified", **result}
+
     def playback_region(self, track, scene, changes, dry_run):
         if not changes:
             raise LiveControlError("usage", "Supply at least one playback setting.")

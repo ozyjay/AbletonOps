@@ -24,7 +24,7 @@ def parser():
     inspect.add_argument("--json", action="store_true")
     clip = commands.add_parser("clip", help="work with Session MIDI clips")
     actions = clip.add_subparsers(dest="action", required=True)
-    for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region"):
+    for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region", "shift"):
         action = actions.add_parser(name)
         action.add_argument("--track", required=True, help="exact Session track name")
         if name in ("audition", "diff"):
@@ -43,6 +43,10 @@ def parser():
             action.add_argument("--loop-start", type=float, metavar="BEAT")
             action.add_argument("--loop-end", type=float, metavar="BEAT")
             action.add_argument("--looping", action=argparse.BooleanOptionalAction, default=None)
+        if name == "shift":
+            action.add_argument("--beats", required=True, type=float,
+                                help="signed offset in beats, negative moves earlier")
+        if name in ("playback-region", "shift"):
             action.add_argument("--dry-run", action="store_true")
     return root
 
@@ -76,6 +80,8 @@ def run(args):
                        ("start_marker", "end_marker", "loop_start", "loop_end", "looping")
                        if getattr(args, key) is not None}
             return session.playback_region(args.track, args.scene, changes, args.dry_run)
+        if args.action == "shift":
+            return session.shift(args.track, args.scene, args.beats, args.dry_run)
         return session.create(args.track, args.scene, clip, args.dry_run)
 
 

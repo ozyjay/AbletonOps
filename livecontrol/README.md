@@ -68,6 +68,14 @@ livecontrol clip playback-region --track Piano --scene 3 --start 0 --end 24 --no
 
 Remove `--dry-run` to apply the change and verify the bounds and note data. Use `--loop-start`, `--loop-end`, and `--looping` to set loop playback. All positions are in beats relative to clip beat zero.
 
+Use `clip shift` to move all MIDI notes by a signed number of beats. Preview an earlier shift with:
+
+```powershell
+livecontrol clip shift --track Piano --scene 3 --beats -1 --dry-run --json
+```
+
+Use a positive offset to move later. Remove `--dry-run` to apply and verify the edit. Every shifted note must start inside the playback markers. Note durations and playback bounds stay fixed. AbletonOSC rebuilds the notes using the five fields below, so extra per-note data such as probability and expression may be lost.
+
 `clip read` and a verified `clip create` return the musical payload in their `clip` property. Save that object as the note file for a subsequent create. The [two-bar example](examples/groove.json) uses this format:
 
 ```json
