@@ -1,4 +1,5 @@
 import math
+import time
 
 from .notes import Clip, Note, close, float32, same_notes
 from .osc import LiveControlError, encode
@@ -109,6 +110,46 @@ class Session:
             "is_playing": bool(self._property("/live/clip/get/is_playing", slot, valid=is_flag)),
             "is_triggered": bool(self._property("/live/clip/get/is_triggered", slot, valid=is_flag)),
         }
+
+    def audition(self, track, from_scene, to_scene, bars):
+        if bars < 1 or from_scene == to_scene:
+            raise LiveControlError("usage", "Choose distinct scenes and at least one bar.")
+        source = self._resolve(track, from_scene)
+        target = self._resolve(track, to_scene)
+        global_grid = self._property("/live/song/get/clip_trigger_quantization")
+        for slot in (source, target):
+            if not self._occupied(slot):
+                raise LiveControlError("empty_slot", f"Track {track!r}, scene {slot[1] + 1} is empty.")
+            grid = self._property("/live/clip/get/launch_quantization", slot)
+            # One bar is clip enum 5 or song enum 4 when the clip inherits it.
+            if grid != 5 and not (grid == 0 and global_grid == 4):
+                raise LiveControlError("quantization", "Set both clips to one-bar launch quantization.")
+        beats = (4 * self._property("/live/song/get/signature_numerator") /
+                 self._property("/live/song/get/signature_denominator"))
+        bar_seconds = beats * 60 / self._property("/live/song/get/tempo")
+        deadline = time.monotonic() + bar_seconds * (bars + 3) + self.osc.timeout
+        self.osc.send(encode("/live/clip/fire", source))
+        started = None
+        queued = False
+        while time.monotonic() < deadline:
+            if queued:
+                if self._property("/live/clip/get/is_playing", target, valid=is_flag):
+                    return {"status": "playing", "track": track, "from_scene": from_scene,
+                            "to_scene": to_scene, "bars": bars}
+            elif self._property("/live/clip/get/is_playing", source, valid=is_flag):
+                now = self._property("/live/song/get/current_song_time")
+                if started is None:
+                    if not self._property("/live/clip/get/is_triggered", source, valid=is_flag):
+                        started = now
+                elif now < started or now - started >= (bars - 0.15) * beats:
+                    raise LiveControlError("timing", "Transport moved outside the audition window.")
+                elif now - started >= (bars - 0.8) * beats:
+                    self.osc.send(encode("/live/clip/fire", target))
+                    queued = True
+            elif started is not None:
+                raise LiveControlError("interrupted", "The source clip stopped before the switch.")
+            time.sleep(0.03)
+        raise LiveControlError("timeout", "Timed out waiting for the audition playback transition.")
 
     def playback(self, track, scene, action):
         address = {"launch": "/live/clip/fire", "stop": "/live/clip/stop"}[action]

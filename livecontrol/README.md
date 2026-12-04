@@ -41,6 +41,8 @@ JSON mode writes one result object to stdout and diagnostics to stderr. Failures
 
 ## Audition a clip
 
+Run `livecontrol clip audition --track Drums --from-scene 1 --to-scene 3` to launch scene 1 for two bars, then switch to scene 3 and leave it playing. Use `--bars N` for another positive whole-bar count. Both clips need effective one-bar launch quantization. The CLI follows the song transport, so keep the timeline moving forward through the audition.
+
 To audition the variation in Session View, run the first command and listen. Run the second when finished.
 
 ```powershell

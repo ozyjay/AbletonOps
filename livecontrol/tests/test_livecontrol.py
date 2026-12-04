@@ -185,6 +185,12 @@ class CLI(unittest.TestCase):
             self.call("clip", "read", "--track", "Drums", "--scene", "1", code="ambiguous_track")
             self.assertEqual(server.writes, [])
 
+    def test_audition_requires_distinct_scenes(self):
+        with AbletonOSCDouble(self.listener) as server:
+            self.call("clip", "audition", "--track", "Drums", "--from-scene", "1",
+                      "--to-scene", "1", code="usage")
+            self.assertEqual(server.writes, [])
+
     def test_clip_status_reads_live_flags_without_writes(self):
         with AbletonOSCDouble(self.listener) as server:
             result = self.call("clip", "status", "--track", "Audio", "--scene", "1")
