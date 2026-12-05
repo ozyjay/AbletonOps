@@ -136,8 +136,10 @@ def load_clip(path):
             velocity = _number(note["velocity"], f"{label} velocity")
             if not 0 <= note["velocity"] <= 127:
                 raise ValueError(f"{label} velocity must be from 0 to 127.")
+            # JSON emitted from an OSC float can round the decimal spelling up at an exact boundary.
+            release = float(note["start"]) + float(note["duration"])
             if (not 0 <= start < length or duration <= 0
-                    or note["start"] + note["duration"] > data["length_beats"]
+                    or release > float(data["length_beats"])
                     or float32(start + duration) > length):
                 raise ValueError(f"{label} must have positive duration and fit within the clip.")
             notes.append(Note(pitch, start, duration, velocity, mute))

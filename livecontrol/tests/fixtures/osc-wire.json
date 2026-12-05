@@ -1,0 +1,29 @@
+[
+  {
+    "id": "utf8-float-bool-nil",
+    "provenance": "Hand-derived using OSC 1.0 string alignment and big-endian two's complement and IEEE 754 fields.",
+    "address": "/é",
+    "tags": "ifsTFN",
+    "arguments": [-42, 1.5, "é", true, false, null],
+    "hex": "2fc3a900 2c69667354464e00 ffffffd6 3fc00000 c3a90000",
+    "outgoing": true
+  },
+  {
+    "id": "incoming-double-int64",
+    "provenance": "Hand-derived using OSC extended d and h tags and eight-byte big-endian arguments.",
+    "address": "/wide",
+    "tags": "dh",
+    "arguments": [-2.5, -4294967297],
+    "hex": "2f77696465000000 2c646800 c004000000000000 fffffffeffffffff",
+    "outgoing": false
+  },
+  {
+    "id": "signed-int-boundaries",
+    "provenance": "Hand-derived using OSC 1.0 signed 32-bit integers.",
+    "address": "/i",
+    "tags": "ii",
+    "arguments": [-2147483648, 2147483647],
+    "hex": "2f690000 2c696900 80000000 7fffffff",
+    "outgoing": true
+  }
+]

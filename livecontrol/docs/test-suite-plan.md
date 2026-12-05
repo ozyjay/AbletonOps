@@ -1,6 +1,6 @@
 # LiveControl test-hardening implementation plan
 
-Start with edits that can remove musical material or change several objects before failing. A passing test for these commands must establish which objects changed, which survived and what the caller can safely do next. The phases and thresholds below are proposed work.
+Start with edits that can remove musical material or change several objects before failing. A passing test for these commands must establish which objects changed, which survived and what the caller can safely do next. The [command matrix](../tests/command-matrix.tsv), [verification runs](verification.md), and [scratch Set recipe](scratch-set.md) track the implementation and remaining host qualification.
 
 ## Evidence at the baseline
 
@@ -66,7 +66,7 @@ Exercise the [session workflow](../.agents/skills/livecontrol-session/SKILL.md) 
 
 ## CI and release evidence
 
-1. Start measurement in phase 1. Run checkout discovery on Windows with the minimum supported Python (3.10) and a current supported version. Give each double isolated loopback ports. Build a wheel once and install it in a clean environment. Run the suite again with `LIVECONTROL_TEST_EXE` set to that environment's executable and checkout `PYTHONPATH` cleared. Record the resolved executable and imported package location for each job.
+1. Start measurement in phase 1. Run checkout discovery on Windows with the latest stable Python 3.15 patch release. Give each double isolated loopback ports. Build a wheel once and install it in a clean environment. Run the suite again with `LIVECONTROL_TEST_EXE` set to that environment's executable and checkout `PYTHONPATH` cleared. Record the resolved executable and imported package location for each job.
 2. Configure coverage.py branch measurement in the parent and every Python child, including the installed console entry point. Use per-process data files, combine after children exit and map checkout and installed package paths to the same source tree. Keep reports separate by job. Prove instrumentation with a child-only CLI dispatch line in each report. Fail the job on missing child data. Publish per-module statements, branches and missing lines.
 3. Publish the first measured baseline before enforcing percentages. Proposed phase 2 thresholds are at least 85% statement and 75% branch coverage of the CLI package in each isolated job, with no regression below the recorded baseline. The phase 1 fault gates apply independently. Run the isolated jobs on LiveControl pull requests. Run host qualification explicitly on the target Windows/Live machine for releases.
 4. Append a dated entry to the [verification guide](verification.md) with commit, wheel hash, Python/Windows/Live versions, AbletonOSC pin and observed installation revision (or unknown), fixture revision, commands, separate checkout/installed totals and coverage artifacts. Link host observations, before/after values, unresolved failures, skips and cleanup outcome. Update capability evidence only for operations the record demonstrates. A release with an unresolved destructive-edit failure does not pass the phase 1 gate.

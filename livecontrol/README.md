@@ -4,10 +4,10 @@
 
 ## Install on Windows
 
-From the repository root in PowerShell 7, with Python 3.10 or later installed:
+LiveControl uses the latest stable Python 3.15 patch release for local development and CI. Install it from [Python.org](https://www.python.org/downloads/), then run these commands from the repository root in PowerShell 7.
 
 ```powershell
-py -m venv .\livecontrol\.venv
+py -3.15 -m venv .\livecontrol\.venv
 .\livecontrol\.venv\Scripts\python.exe -m pip install .\livecontrol
 .\livecontrol\path.ps1
 livecontrol --help
@@ -70,6 +70,8 @@ livecontrol clip playback-region --track Piano --scene 3 --start 0 --end 24 --no
 
 Remove `--dry-run` to apply the change and verify the bounds and note data. Use `--loop-start`, `--loop-end`, and `--looping` to set loop playback. All positions are in beats relative to clip beat zero.
 
+If a marker write is uncertain, the command stops and reports the completed settings, the unresolved step, and any observed notes and bounds. Read the clip before preparing a repair.
+
 Use `clip shift` to move all MIDI notes by a signed number of beats. Preview an earlier shift with:
 
 ```powershell
@@ -77,6 +79,8 @@ livecontrol clip shift --track Piano --scene 3 --beats -1 --dry-run --json
 ```
 
 Use a positive offset to move later. Remove `--dry-run` to apply and verify the edit. Every shifted note must start inside the playback markers. Note durations and playback bounds stay fixed. AbletonOSC rebuilds the notes using the five fields below, so extra per-note data such as probability and expression may be lost.
+
+If removal or insertion is uncertain, `shift_unverified` identifies the step and returns the observed clip and bounds when available. Use the saved clip and a fresh read to plan recovery.
 
 Add `--chord 2` to move only the second group of notes played together. Groups are counted from the earliest stored onset. Each includes onsets within 0.25 beats of its first note; adjust this with `--chord-window` for a wider roll or tighter separation. Alternatively, use `--from-beat 7` for notes starting at beat offset 7 or later. A dry run lists the selected onset positions before the shift. Only selected notes are rebuilt.
 

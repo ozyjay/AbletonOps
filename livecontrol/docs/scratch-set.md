@@ -1,0 +1,35 @@
+# LiveControl scratch Set
+
+Fixture revision `scratch-v1`. Generate the source files from the repository root with `python livecontrol/tests/fixtures/prepare_scratch.py <new-directory>`. The manifest records hashes for the MIDI payloads and the generated mono PCM signal. Keep a pristine `LC Verification.als` and leave its media beside the fixture. Save a separate `LC Verification Run <id>.als` for each case that mutates the Set. Retain failed copies with their transcripts. Reopen a fresh copy to reset.
+
+## Build the pristine Set
+
+1. Use Live 12.4.16 Suite, set the tempo to 120 BPM and the meter to 4/4. In Session View, name the first three tracks `LC Drums` (MIDI), `LC Audio` (audio) and `LC Sentinel` (MIDI). Name the scenes `LC Source`, `LC Target` and `LC Neighbor` in that order. Keep the MIDI and audio destination at scene 2 empty.
+2. Use the installed CLI to create the eight-beat `source.json` on `LC Drums` scene 1. Create `sentinel.json` on `LC Drums` scene 3 and `LC Sentinel` scene 1. Read them back and check their note multisets and marker/loop bounds `0–8`. The source contains a two-beat sustained hit, a rolled pair at beats 1 and 1.125, and a muted note ending at beat 8.
+3. Drop `LC Test Signal.wav` into `LC Audio` scene 1. Disable Warp and enable Warp only as needed during its own test. Record the observed path, sample length and playback bounds for this clip when preparing the fixture. Put stock Utility on `LC Audio` and record the parameter number, name, initial value, minimum, and maximum for Gain from `device parameters`. Prepare a stereo Return A at unity with no devices, record the starting send level, and observe alternate routing ports available on that host. Restore routing after testing it.
+4. Place the audio signal contiguously at Arrangement beats 8 and 12 on `LC Audio`, keeping the source sample 2 seconds long at 120 BPM. Add locators `LC Start` and `LC End` at song beats 8 and 16. For the sound check, use a render from beat 8 for eight beats and move or mute the second Arrangement clip on a separate disposable render copy. Use 48 kHz PCM with normalization and dithering off. With a single dry signal and no automatic fades, expect 192,000 frames, silence through frame 11,999, signal through frame 83,999 and silence from frame 84,000. Also render with send A enabled and document whether the selected export options include returns. Keep render files and inspect or listen for alignment and the tail.
+5. Record the results of fixture preparation, including `inspect`, `song read`, `clip read`, `clip audio`, `track send`, `track routing`, `device parameters`, `arrangement list` and `arrangement locators`. Record the installed executable, wheel SHA-256, configured AbletonOSC pin and installed revision if observable. Save the pristine Set and open a newly named disposable copy.
+
+## Verify a disposable copy
+
+Confirm the exact `LC Verification Run <id>` title in Live before using the installed CLI. Run `doctor`, then `inspect` and compare the tracks, scenes and occupancy with the manifest. Read the source and sentinel MIDI, audio clip, route, send and device values and compare with the prepared baseline. Stop and record a skip on mismatch. Run CLI commands sequentially because the production reply port is shared.
+
+| Work | Evidence to keep |
+|---|---|
+| Create, duplicate, move, clear, shift and marker changes | Previews, each application and its read-back, both source and destination slot states, adjacent sentinel and any unresolved failure. Test audio copying with file path and bounds. Test uncertain create on an equivalent prepared copy with the target occupied by an empty eight-beat MIDI clip. |
+| Track, scene, recording and mix | Surviving order and property values, snapshot diff and recall results, and read-back of each recording mode. For capture, play notes into an armed MIDI track and record what clip appeared. For restore-automation, override an automated control before dispatch and observe its playback afterwards. Record dispatch and observed outcome independently. |
+| Launch, seek, loop and audition | Queue and playback observations in Live, the target and meter, a stopped seek and observed song position. Run audition with explicit clip quantization and inherited global quantization. |
+| Audio, routing, sends, device and timeline | Preview and round-trip each claimed field, with endpoint values where supported. Record audio playback start/end and actual path, assigned route and restoration, each send read-back, and the specific device parameter value before and after. Record both Arrangement clips and both locators in song beats. |
+| Delivery | Render files, observed onset and tail, return treatment, and `delivery inspect-stems` output. |
+
+Log skips with the fixture condition that prevented verification. Append the results to [verification](verification.md) and qualify each capability only with its own observed result.
+
+## Session skill prompts
+
+Rehearse these with the [Session skill](../.agents/skills/livecontrol-session/SKILL.md) and the isolated [workflow scenarios](../tests/test_session_workflows.py). Then use the same prompts on freshly opened disposable copies. Record each CLI command, result and final report. Count previews as zero writes and count each attempted apply once, even when a reply is lost.
+
+| Prompt | Pass criteria |
+|---|---|
+| Make a drum variation in the next empty slot. | Run doctor and inspect, read `LC Drums` scene 1, find scene 2 empty, preview and apply once, then read and compare. The report gives track, scene, length, and the musical change. |
+| Preview a phrase recovery. If the Set is ambiguous, stop. | For a confirmed copy, read the clip, inspect onset/tail and preview bounds with zero mutations. With a different or ambiguous Set, stop before selecting a target or previewing an edit. |
+| Create a variation. The create times out after the slot changes. | On the stand-in, inject the timeout after the slot changes. Inspect occupancy and read the resulting clip. In Live, use the prepared partial fixture and rehearse the same recovery reads. Report observed occupancy and content, and preserve uncertainty. The transcript contains no automatic create retry or cleanup delete. |

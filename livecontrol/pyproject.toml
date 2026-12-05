@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "abletonops-livecontrol"
 version = "0.1.0"
 description = "Inspect and edit Ableton Live Session MIDI clips through AbletonOSC"
-requires-python = ">=3.10"
+requires-python = ">=3.15,<3.16"
 readme = "README.md"
 
 [project.scripts]

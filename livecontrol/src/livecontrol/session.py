@@ -605,8 +605,12 @@ class Session:
 
     def _clip_fingerprint(self, slot):
         midi = bool(self._property("/live/clip/get/is_midi_clip", slot, is_flag))
-        content = (Counter(self._read_midi(slot, "Session slot").notes) if midi
-                   else self._property("/live/clip/get/file_path", slot, text_value))
+        if midi:
+            clip = self._read_midi(slot, "Session slot")
+            content = clip.length_beats, Counter(clip.notes)
+        else:
+            content = (self._property("/live/clip/get/length", slot),
+                       self._property("/live/clip/get/file_path", slot, text_value))
         return midi, self._playback_bounds(slot), content
 
     def _guard_slot(self, slot, names, scenes, fingerprint):
@@ -730,8 +734,11 @@ class Session:
     def shift(self, track, scene, beats, dry_run, chord=None, from_beat=None, chord_window=None):
         if not math.isfinite(beats):
             raise LiveControlError("usage", "--beats must be finite.")
-        slot = self._clip_slot(track, scene)
+        names, scenes = self._track_names(), self._scenes()
+        slot = self._track_index(track, names), self._scene_index(scene, len(scenes))
         location = f"Track {track!r}, scene {scene}"
+        if not self._occupied(slot):
+            raise LiveControlError("empty_slot", f"{location} is empty.")
         original = self._read_midi(slot, location)
         bounds = self._playback_bounds(slot)
         selected = original.notes
@@ -774,36 +781,22 @@ class Session:
         if not last < first + span <= following:
             raise LiveControlError("selection_range", "OSC cannot represent this onset range precisely.")
         remove = encode("/live/clip/remove/notes", (*slot, 0, 128, first, span))
-        add, restore = (
-            encode("/live/clip/add/notes", (*slot, *(value for note in notes for value in note)))
-            for notes in (shifted, selected)
-        )
-
-        def replace(packet, expected):
+        add = encode("/live/clip/add/notes", (*slot, *(value for note in shifted for value in note)))
+        self._guard_slot(slot, names, scenes, (True, bounds, (original.length_beats, Counter(original.notes))))
+        stage = "remove_notes"
+        try:
             self.osc.send(remove)
-            if not same_notes(untouched, self._read_midi(slot, location).notes):
-                raise LiveControlError("verification_failed", "Could not verify the notes were cleared.")
-            self.osc.send(packet)
+            self._guard_slot(slot, names, scenes, (True, bounds, (original.length_beats, Counter(untouched))))
+            stage = "insert_notes"
+            self.osc.send(add)
             observed = self._read_midi(slot, location)
             if (observed.length_beats != original.length_beats or self._playback_bounds(slot) != bounds
-                    or not same_notes(untouched + expected, observed.notes)):
+                    or not same_notes(untouched + shifted, observed.notes)):
                 raise LiveControlError("verification_failed", "Read-back did not match the expected notes or bounds.")
-
-        try:
-            replace(add, shifted)
         except LiveControlError as error:
-            try:
-                observed = self._read_midi(slot, location).notes
-                if same_notes(untouched, observed):
-                    self.osc.send(restore)
-                    observed = self._read_midi(slot, location).notes
-                if not same_notes(original.notes, observed):
-                    raise LiveControlError("partial_shift", "Unexpected note data after shift.")
-            except LiveControlError as restore_error:
-                raise LiveControlError("shift_unverified", f"{location} could not be restored. Inspect it in Live.",
-                                       track=track, scene=scene, cause=restore_error.code) from error
-            raise LiveControlError("shift_failed", f"{location} shift failed. Original note data was restored.",
-                                   track=track, scene=scene, cause=error.code) from error
+            raise LiveControlError("shift_unverified", f"Could not verify the shift at {location}. Inspect it in Live.",
+                                   **result, cause=error.code, unresolved=stage,
+                                   observed=self._observe_midi(slot, names, scenes)) from error
         return {"status": "verified", **result}
 
     def playback_region(self, track, scene, changes, dry_run):
@@ -818,8 +811,11 @@ class Session:
                 if not math.isfinite(wire_value):
                     raise LiveControlError("usage", f"{key} must be a finite OSC beat value.")
                 changes[key] = wire_value
-        slot = self._clip_slot(track, scene)
+        names, scenes = self._track_names(), self._scenes()
+        slot = self._track_index(track, names), self._scene_index(scene, len(scenes))
         location = f"Track {track!r}, scene {scene}"
+        if not self._occupied(slot):
+            raise LiveControlError("empty_slot", f"{location} is empty.")
         clip = self._read_midi(slot, location)
         current = self._playback_bounds(slot)
         desired = current | changes
@@ -836,21 +832,42 @@ class Session:
             order.extend((end, start) if desired[end] > current[end] else (start, end))
         if desired["looping"]:
             order.append("looping")
+        content = clip.length_beats, Counter(clip.notes)
+        self._guard_slot(slot, names, scenes, (True, current, content))
+        completed = []
+        expected = current.copy()
         try:
             for key in order:
                 valid = is_flag if key == "looping" else is_number
-                value = self._property(f"/live/clip/get/{key}", slot, valid=valid)
-                if value != desired[key]:
-                    self.osc.send(encode(f"/live/clip/set/{key}", (*slot, desired[key])))
+                if current[key] != desired[key]:
+                    self._edit_property("/live/clip", key, slot, desired[key], valid, False,
+                                        lambda: self._guard_slot(slot, names, scenes, (True, expected, content)))
+                    expected[key] = desired[key]
+                    completed.append(key)
+            key = "read_back"
             observed = self._playback_bounds(slot)
-            notes_match = Counter(self._read_midi(slot, location).notes) == Counter(clip.notes)
+            observed_clip = self._read_midi(slot, location)
+            notes_match = Counter(observed_clip.notes) == Counter(clip.notes)
         except LiveControlError as error:
-            raise self._write_error("playback_region_unverified", "playback region", slot, result, error) from error
+            raise LiveControlError("playback_region_unverified", f"Could not verify playback region at {location}.",
+                                   **result, completed=completed, unresolved=key, cause=error.code,
+                                   observed=self._observe_midi(slot, names, scenes)) from error
         if observed != desired or not notes_match:
             raise LiveControlError("playback_region_unverified",
                                    f"{location} did not match the requested bounds or original notes.",
-                                   **result, observed=observed, notes_unchanged=notes_match)
+                                   **result, completed=completed, unresolved="read_back", notes_unchanged=notes_match,
+                                   observed={"clip": observed_clip.musical_payload(), "playback_region": observed})
         return {"status": "verified", **result, "note_count": len(clip.notes), "notes_unchanged": True}
+
+    def _observe_midi(self, slot, names, scenes):
+        try:
+            self._guard_tracks(names)
+            if self._scenes() == scenes and self._occupied(slot):
+                return {"clip": self._read_midi(slot, "Session slot").musical_payload(),
+                        "playback_region": self._playback_bounds(slot)}
+        except LiveControlError:
+            pass
+        return None
 
     def _observe_slot(self, slot):
         # Use a different endpoint so a late has_clip response cannot answer this probe.
@@ -864,7 +881,8 @@ class Session:
         return "unknown"
 
     def create(self, track, scene, clip, dry_run):
-        slot = self._resolve(track, scene)
+        names, scenes = self._track_names(), self._scenes()
+        slot = self._track_index(track, names), self._scene_index(scene, len(scenes))
         location = f"Track {track!r}, scene {scene}"
         if not self._property("/live/track/get/has_midi_input", slot[:1], valid=is_flag):
             raise LiveControlError("not_midi_track", f"{location} is on a track that cannot hold MIDI clips.")
@@ -878,6 +896,12 @@ class Session:
                   "note_count": len(clip.notes)}
         if dry_run:
             return {"status": "dry_run", **result}
+
+        self._guard_tracks(names)
+        if self._scenes() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed.")
+        if self._occupied(slot):
+            raise LiveControlError("occupied_slot", f"{location} already contains a clip.")
 
         try:
             self.osc.send(create_packet)

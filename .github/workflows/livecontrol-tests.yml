@@ -1,0 +1,68 @@
+name: LiveControl tests
+
+on:
+  pull_request:
+    paths:
+      - 'livecontrol/**'
+      - '.github/workflows/livecontrol-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - name: Build wheel and record hash
+        run: |
+          python -m pip wheel --no-deps ./livecontrol --wheel-dir dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash dist/*.whl -Algorithm SHA256 | Format-List | Out-File dist/wheel-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: livecontrol-wheel
+          path: dist/
+
+  isolated:
+    needs: wheel
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [checkout, installed]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'installed'
+        with:
+          name: livecontrol-wheel
+          path: dist/
+      - name: Prepare isolated test environment
+        run: |
+          python -m venv .test-env
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.test-env/Scripts/python -m pip install 'coverage==7.18.0'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ('${{ matrix.mode }}' -eq 'installed') {
+            $wheel = Get-ChildItem dist/*.whl | Select-Object -ExpandProperty FullName
+            ./.test-env/Scripts/python -m pip install --no-deps $wheel
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Run and measure CLI suite
+        run: ./.test-env/Scripts/python livecontrol/tests/run_suite.py '${{ matrix.mode }}' evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: livecontrol-3.15-${{ matrix.mode }}
+          path: evidence/
+          if-no-files-found: ignore
