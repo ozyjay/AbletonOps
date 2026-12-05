@@ -6,6 +6,7 @@ Repository: https://github.com/ozyjay/AbletonOps
 
 ## Start here
 
+- [Musical knowledge base and production roadmap](docs/music/README.md)
 - [M-Audio Axiom Pro 49: HyperControl, devices and Rack Macros in Live 12](docs/live/axiom-pro-49-hypercontrol-live12.md)
 - [House groove lab: Move, Push 2 and Live 12 (PML-informed)](docs/live/house-groove-lab-move-push2-live12.md)
 
@@ -39,6 +40,7 @@ The review found an empty Ableton cloud project and consolidated the related acc
 docs/
   move/             Drum kits, groove recipes and hardware workflows
   live/             Live knowledge and workflows
+  music/            Musical principles, evidence and production recipes
   integrations/     Connections to other tools and projects
   development/      Roadmap, API boundaries and Max for Live
   research/         Chat provenance, corrections and access limits
@@ -46,11 +48,11 @@ sdk/
   control-surface/   Future controller integrations
   max-for-live/      Future Max for Live devices
   experiments/       Future Extensions SDK and other prototypes
-examples/            Small reproducible patterns and examples
+examples/            Original, reproducible musical examples
 tools/               Future utilities and scripts
 ```
 
-Articulation Stepper includes editable source, a generated unfrozen Max for Live MIDI Effect, and automated tests. Live/Max host and Axiom hardware acceptance remain pending. Other SDK, examples and tools folders remain reserved; no external SDK bundles are installed.
+Articulation Stepper includes editable source, a generated unfrozen Max for Live MIDI Effect, and automated tests. Live/Max host and Axiom hardware acceptance remain pending. Other SDK and tools folders remain reserved; no external SDK bundles are installed.
 
 ## Knowledge conventions
 
