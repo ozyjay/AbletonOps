@@ -28,6 +28,8 @@ Move's [manual](https://www.ableton.com/en/move/manual/) documents MIDI and Cont
 
 ## Related implementation notes
 
+The [LiveOps development proposal](liveops-proposal.md) covers library discovery and loading, Project and Set lifecycle, and potential bridge reuse alongside LiveControl.
+
 The [musical knowledge roadmap](../music/roadmap.md) tracks composition recipes, portable examples and listening experiments. Use it to choose musical work and the [LiveControl capability inventory](../../livecontrol/docs/capabilities.md) to check execution options.
 
 Use [Max for Live and coding boundaries](max-for-live.md) for Live API initialization, target selection and a proposed first exercise; [MIDI routing](../live/midi-control.md) for hardware connections; and [Producer Pal](../integrations/producer-pal.md) for the existing assistant bridge. These notes do not indicate that an SDK project has been implemented. Source and access limits are recorded in the [chat review](../research/chat-review-2026-11-01.md).
