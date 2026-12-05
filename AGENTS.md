@@ -5,3 +5,11 @@ For composition, groove, sound design or mixing requests, start with the [musica
 For operations on an open Live Set, follow the [LiveControl instructions](livecontrol/AGENTS.md) and [session skill](livecontrol/.agents/skills/livecontrol-session/SKILL.md). Keep musical planning and examples in the knowledge base. Use the CLI capability report and recorded host checks to choose execution steps.
 
 When adding music knowledge, follow the [evidence and attribution conventions](docs/music/README.md#evidence-and-attribution). Keep earlier hardware guides and historical observations as linked references.
+
+## Adding a supported tool
+
+Include operational setup in the same change that introduces the tool. Use [LiveOps](liveops/README.md) and [LiveControl](livecontrol/README.md) as examples.
+
+- **Install and first run.** Give the tool its own README with supported platforms and prerequisites, copyable installation commands, and a first-use example. For a Windows CLI installed into a repository virtual environment, provide a tool-local `path.ps1` with session-scoped `Add`, `Status`, and `Remove` commands. Document how to run the executable directly and verify that PATH changes affect only that tool's entry.
+- **Version and release.** Give every packaged CLI a `--version` value from the same source as its package metadata. Register independently released packages as separate [Release Please components](release-please-config.json) with component-prefixed tags, changelogs, and draft releases. Follow the existing Conventional Commit scopes and document the release and retry commands.
+- **Verification.** Run the checkout tests and exercise the installed artifact through its normal entry point. Wire the package into the [AbletonOps release workflow](.github/workflows/livecontrol-release.yml) to build from the tag, verify that the tag, package metadata, and reported version agree, and attach the tested artifact and SHA-256 checksum to the draft. For tools that operate on an open Live Set, record disposable host checks separately using the [LiveControl verification guide](livecontrol/docs/verification.md).
