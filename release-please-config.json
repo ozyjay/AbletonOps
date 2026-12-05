@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.6.0/schemas/config.json",
+  "packages": {
+    "livecontrol": {
+      "release-type": "python",
+      "package-name": "abletonops-livecontrol",
+      "component": "livecontrol",
+      "include-component-in-tag": true,
+      "bump-minor-pre-major": true,
+      "draft": true,
+      "force-tag-creation": true,
+      "extra-files": ["src/livecontrol/__init__.py"]
+    }
+  }
+}

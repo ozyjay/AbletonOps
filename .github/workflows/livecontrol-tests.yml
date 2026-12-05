@@ -5,7 +5,16 @@ on:
     paths:
       - 'livecontrol/**'
       - '.github/workflows/livecontrol-tests.yml'
+      - '.github/workflows/livecontrol-release.yml'
+      - 'release-please-config.json'
+      - '.release-please-manifest.json'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: LiveControl tag to build and verify
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +24,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.15'
@@ -23,7 +34,9 @@ jobs:
         run: |
           python -m pip wheel --no-deps ./livecontrol --wheel-dir dist
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash dist/*.whl -Algorithm SHA256 | Format-List | Out-File dist/wheel-sha256.txt
+          $wheel = Get-ChildItem dist/*.whl
+          $hash = (Get-FileHash $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($wheel.Name)" | Set-Content dist/wheel-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: livecontrol-wheel
@@ -38,6 +51,8 @@ jobs:
         mode: [checkout, installed]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.15'
@@ -57,6 +72,19 @@ jobs:
             $wheel = Get-ChildItem dist/*.whl | Select-Object -ExpandProperty FullName
             ./.test-env/Scripts/python -m pip install --no-deps $wheel
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Verify installed CLI version
+        if: matrix.mode == 'installed'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $version = ./.test-env/Scripts/python -c "from importlib.metadata import version; print(version('abletonops-livecontrol'))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $cliVersion = ./.test-env/Scripts/livecontrol.exe --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($cliVersion -cne "livecontrol $version") { throw "CLI version differs from wheel metadata." }
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "livecontrol-v$version") {
+            throw "Release tag differs from wheel metadata."
           }
       - name: Run and measure CLI suite
         run: ./.test-env/Scripts/python livecontrol/tests/run_suite.py '${{ matrix.mode }}' evidence

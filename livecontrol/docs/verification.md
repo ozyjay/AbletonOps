@@ -28,6 +28,14 @@ The runner identifies the executable and imported package, clears checkout `PYTH
 
 Before release, verify the installed CLI against a disposable Set using the scratch recipe. Record the fixture revision, actual values, render files, skips, failures and cleanup with the Windows, Python, Live and AbletonOSC versions, package revision, wheel hash and isolated test totals. Link the evidence to each capability claim.
 
+## Release automation
+
+[Release Please](https://github.com/googleapis/release-please-action) tracks the `livecontrol` package from `livecontrol-v0.1.0`. Use Conventional Commit titles for LiveControl changes, such as `fix(livecontrol): correct note bounds` for a patch or `feat(livecontrol): add a command` for a minor release. The release PR updates the manifest, `livecontrol/CHANGELOG.md`, and the marked `__version__` in `src/livecontrol/__init__.py`. Setuptools reads that same version for wheel metadata.
+
+After the release PR merges, the [release workflow](../../.github/workflows/livecontrol-release.yml) creates a tag and a draft GitHub release. It builds and tests the tagged checkout with the existing Windows jobs. The installed check compares the CLI version, wheel metadata and tag. After both jobs pass, the workflow attaches the tested wheel and SHA-256 to the draft. Verify the draft wheel against the disposable Set, record the evidence, and publish the draft when qualification is complete.
+
+If verification or upload fails, rerun **LiveControl release** from `main` with the existing draft tag in `release_tag`. That run verifies the tagged source again and refreshes the draft assets. GitHub must allow Actions to create pull requests for Release Please to open its PR. If GitHub marks the checks as awaiting approval on a bot-created PR, approve the workflow run from the PR. [GitHub Actions workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+
 ## 5 December 2026 capability increment
 
 The installed package was built from the capability implementation working tree. The host executable reported Live 12.4.16 Suite on Windows. The installed AbletonOSC Control Surface responded to the pinned protocol. Its exact installed revision was unavailable from OSC.
