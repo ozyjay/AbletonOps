@@ -1,6 +1,6 @@
 # Development roadmap
 
-Checked 1 November 2026. This is a plan; no SDK or runnable project has been installed.
+Development routes checked 1 November 2026. See the milestones below for project status.
 
 ## Development routes
 
@@ -21,7 +21,7 @@ Extensions perform discrete operations on a Set; the FAQ excludes continuous rea
 2. **Standalone groove model:** design a deterministic two-bar pattern representation with tempo, pad mapping, velocity, swing and a reproducible random seed. Prototype under `sdk/experiments/`; keep demonstration patterns under `examples/`.
 3. **MIDI export experiment:** generate a standard MIDI file for Live and verify duration, note mapping and velocity by importing it. Test timing bounds, reproducibility and malformed input. Do not claim direct Move MIDI-file import without a separately verified supported route.
 4. **Live Extension:** after checking Suite Beta access and SDK terms, adapt the pattern model to create or modify a selected clip. Work in a disposable Set and verify musical output, undo behavior and clip boundaries.
-5. **Interactive device or controller:** choose Max for Live for continuous processing, or research controller integration under `sdk/control-surface/`. Document version dependencies before implementation.
+5. **Interactive device or controller:** use Max for Live for continuous processing, or research controller integration under `sdk/control-surface/`. [Articulation Stepper](../../sdk/max-for-live/articulation-stepper/README.md) has a generated Max for Live MIDI Effect and passing automated tests. Further development is deferred as of 5 December 2026. Live/Max host and Axiom hardware acceptance remain pending.
 6. **Move handoff:** audition the musical idea on Move through supported MIDI or compatible content transfer. Validate the actual route and hardware behavior before documenting it as supported.
 
 Move's [manual](https://www.ableton.com/en/move/manual/) documents MIDI and Control Live Mode. Neither it nor the linked Live SDK documentation establishes a public native Move SDK. Community modifications should be documented separately from Ableton-supported interfaces.
@@ -32,4 +32,4 @@ The [LiveOps development proposal](liveops-proposal.md) covers library discovery
 
 The [musical knowledge roadmap](../music/roadmap.md) tracks composition recipes, portable examples and listening experiments. Use it to choose musical work and the [LiveControl capability inventory](../../livecontrol/docs/capabilities.md) to check execution options.
 
-Use [Max for Live and coding boundaries](max-for-live.md) for Live API initialization, target selection and a proposed first exercise; [MIDI routing](../live/midi-control.md) for hardware connections; and [Producer Pal](../integrations/producer-pal.md) for the existing assistant bridge. These notes do not indicate that an SDK project has been implemented. Source and access limits are recorded in the [chat review](../research/chat-review-2026-11-01.md).
+Use [Max for Live and coding boundaries](max-for-live.md) for Live API initialization and target selection, [MIDI routing](../live/midi-control.md) for hardware connections, and [Producer Pal](../integrations/producer-pal.md) for the existing assistant bridge. The [chat review](../research/chat-review-2026-11-01.md) records source and access limits.
