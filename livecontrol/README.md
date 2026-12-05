@@ -133,4 +133,4 @@ $env:PYTHONPATH = (Resolve-Path .\livecontrol\src).Path
 .\livecontrol\.venv\Scripts\python.exe -m unittest discover -s .\livecontrol\tests -v
 ```
 
-See the [verification guide](docs/verification.md), [contributor instructions](AGENTS.md), and [Codex session skill](.agents/skills/livecontrol-session/SKILL.md).
+See the [verification guide](docs/verification.md) for recorded results and the [test-hardening plan](docs/test-suite-plan.md) for proposed coverage and release gates. See also the [contributor instructions](AGENTS.md) and [Codex session skill](.agents/skills/livecontrol-session/SKILL.md).

@@ -1,5 +1,7 @@
 # Verifying livecontrol
 
+The [test-hardening implementation plan](test-suite-plan.md) tracks proposed failure cases, scratch-Set fixtures and acceptance gates for future runs.
+
 Run these commands from the AbletonOps root in PowerShell. The suite allocates its own loopback ports, so Live can stay open.
 
 ```powershell
