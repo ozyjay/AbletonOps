@@ -12,6 +12,7 @@ LiveControl uses the latest stable Python 3.15 patch release for local developme
 py -3.15 -m venv .\livecontrol\.venv
 .\livecontrol\.venv\Scripts\python.exe -m pip install .\livecontrol
 .\livecontrol\path.ps1
+livecontrol --version
 livecontrol --help
 ```
 

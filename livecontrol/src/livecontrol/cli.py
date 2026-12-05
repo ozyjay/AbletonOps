@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import sys
 
+from . import __version__
 from .backend import BackendFactory
 from .backends import open_backend
 from .capabilities import report
@@ -108,6 +109,7 @@ def run_set_command(session, args):
 
 def parser():
     root = Parser(prog="livecontrol", description="Inspect and edit Ableton Live Session MIDI.")
+    root.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     root.add_argument("--timeout", type=float, default=2.0, metavar="SECONDS",
                       help="response deadline per OSC query (default: 2 seconds)")
     commands = root.add_subparsers(dest="command", required=True)

@@ -1,16 +1,31 @@
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import socket
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
+from livecontrol import __version__
+from livecontrol.cli import main
 from livecontrol.notes import Note, same_notes
 from livecontrol.osc import HOST
 from support import ADD, COPY, CREATE, NOTES, OCCUPIED, SAMPLE, AbletonOSCDouble, CLIHarness, dropped
 
 
 class CLI(CLIHarness):
+    def test_version_prints_package_version_without_opening_backend(self):
+        stdout, stderr = StringIO(), StringIO()
+        with patch("livecontrol.cli.run") as run, redirect_stdout(stdout), redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as exit_status:
+                main(["--version"])
+        self.assertEqual(exit_status.exception.code, 0)
+        self.assertEqual(stdout.getvalue(), f"livecontrol {__version__}\n")
+        self.assertEqual(stderr.getvalue(), "")
+        run.assert_not_called()
+
     def test_doctor_timeout_and_busy_port(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as busy:
             busy.bind((HOST, 0))
