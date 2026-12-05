@@ -1,0 +1,34 @@
+# LiveOps
+
+LiveOps inventories saved Ableton Live Projects and Sets from disk. It runs offline on Windows with Python 3.15 and has no runtime dependencies.
+
+From the AbletonOps repository root in PowerShell, install it into your Python environment and choose a folder to scan.
+
+```powershell
+python -m pip install ./liveops
+liveops list-sets --root 'E:\Data\AbletonProjects' --json
+```
+
+Omit `--json` for indented JSON. Pass `--include-backups` to list Sets from each Project's top-level `Backup` folder.
+
+## Output
+
+| Field | Meaning |
+| --- | --- |
+| `root` | Absolute scan path, resolved when accessible. Relative input is resolved from the current directory. |
+| `status` | `complete`, `partial`, or `error`. |
+| `projects` | Folders identified by a real `Ableton Project Info` directory. Each entry has its `path`, `sets`, and `backup_sets`. Empty Projects are included. |
+| `loose_sets` | `.als` files without a Project ancestor inside the scan root. |
+| `issues` | Affected `path`, `code`, and `message` for filesystem errors and skipped links. |
+
+Each Set record includes its absolute `path`, `size_bytes`, and UTC `modified_at` timestamp. A Set belongs to its nearest Project ancestor inside the scan root. To see membership when a Set is stored in a Project subfolder, scan from the Project folder or above it. The scan reads filesystem metadata and skips Project Info contents, symlinks, and junctions. Results reflect saved files observed during the scan. Active Set state and media dependencies are outside this command's scope.
+
+Exit status `0` indicates a complete scan. Exit status `1` indicates a partial scan with findings retained, or an unusable root. Exit status `2` indicates an argument error. With `--json`, argument errors also return a JSON `error` object on stdout.
+
+## Tests
+
+Run the Windows tests from the repository root after installing LiveOps.
+
+```powershell
+python -m unittest discover -s liveops/tests -v
+```

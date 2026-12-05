@@ -1,10 +1,10 @@
 # LiveOps development proposal
 
-**Status:** proposed. **Source check:** 5 December 2026.
+**Status:** offline Project and Set inventory implemented. **Source check:** 5 December 2026.
 
-LiveOps would be a sibling Python module under `liveops/` in AbletonOps. It would discover installed content and manage Live Projects, Sets and their dependencies across sessions. [LiveControl](../../livecontrol/README.md) would continue to handle musical operations inside the active Set, including tracks, clips, arrangement, devices and transport. Loading a library item spans both modules. LiveOps would resolve the asset and coordinate the load, using LiveControl observations where available to identify the destination and verify the result.
+[LiveOps](../../liveops/README.md) is a sibling Python package in AbletonOps. Its first command inventories saved Projects and Sets on disk. Later phases extend it to discovering installed content and managing Projects, Sets and their dependencies across sessions. [LiveControl](../../livecontrol/README.md) handles musical operations inside the active Set, including tracks, clips, arrangement, devices and transport. For library loads, LiveOps would resolve the asset and coordinate the load, using LiveControl observations where available to identify the destination and verify the result.
 
-The initial target is Windows with Live 12.4.16 Suite, matching the [LiveControl verification record](../../livecontrol/docs/verification.md). That record includes historical `doctor` and `inspect` checks and notes that the installed AbletonOSC revision was unavailable. LiveOps has no implementation or host verification yet. Qualify each operation on a disposable Set before advertising it as supported.
+The initial host integration target is Windows with Live 12.4.16 Suite, matching the [LiveControl verification record](../../livecontrol/docs/verification.md). That record includes historical `doctor` and `inspect` checks and notes that the installed AbletonOSC revision was unavailable. Qualify each future host operation on a disposable Set before advertising it as supported.
 
 ## API and workflow evidence
 
@@ -53,8 +53,8 @@ A Project is a folder that can contain multiple `.als` Sets and shared media. In
 
 | Phase | Scope | Acceptance tests |
 | --- | --- | --- |
-| 1. Read-only library | Configured paths, metadata index, search and refresh | With Live closed, index a fixture with duplicate names and a nested folder. Search distinguishes both items. Rename and remove files, refresh and check stale entries. An unreadable root, cancelled scan and junction outside the root each yield bounded, explicit results. |
-| 2. Read-only Project and Set inventory | Project detection, saved Set metadata and optional active Set identity | Count two Sets under one Project, including a nested Set. Report a loose `.als` separately. Keep saved metadata distinct from the active unsaved Set. Check that inspection changes no source files. |
+| 1. Read-only Project and Set inventory | Project detection and saved Set metadata under one explicit root | Count two Sets under one Project, including a nested Set. Report a same-named loose `.als` separately. Include Project backups on request, preserve findings from readable folders, and check that inspection changes no source files. |
+| 2. Read-only library | Configured paths, metadata index, search and refresh | With Live closed, index a fixture with duplicate names and a nested folder. Search distinguishes both items. Rename and remove files, refresh and check stale entries. An unreadable root, cancelled scan and junction outside the root each yield bounded, explicit results. |
 | 3. Guided lifecycle | New, template, Open, Save, Save As and Save a Copy | In disposable fixtures, verify first-save Project creation and template preservation. Check active identity and disk output after a switch or save. Exercise Save, Cancel, explicitly confirmed Discard, destination collision and an unexpected dialog. Cancellation preserves the active Set and source files. |
 | 4. Qualified library loads | Native device, native preset and sample first, per supported route | Verify device-chain order or clip source on the intended track and verify the other tracks are untouched. Reject stale item or track references, occupied slots and incompatible destinations before dispatch. Simulate a timeout after dispatch and recover by read-back without issuing a second load. |
 | 5. Versions, dependencies and archive | Verified copies, reversible retirement, restore, dependency reporting | Copy and restore a multi-Set Project using external samples and a plug-in requirement. Check unresolved dependencies are visible and reopen the restored Sets after collection with original sample paths unavailable. Inject disk-full and interrupted-copy failures. Verify the original survives, and that a changed target or missing confirmation blocks retirement. |
