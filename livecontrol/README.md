@@ -2,6 +2,8 @@
 
 `livecontrol` is a Windows CLI for inspecting and editing an open Ableton Live Set. It targets Ableton Live 12.4.16 Suite with AbletonOSC. Run `livecontrol capabilities --json` for the command inventory, recorded host evidence, and remaining backend gaps.
 
+Session workflows use a typed Live Set interface. The AbletonOSC adapter handles connection setup, reply validation, and request preparation. Session resolves targets, checks they are still current, and verifies edits by reading the Set. The test suite also runs shared workflows against an in-memory backend. [Architecture plan](docs/architecture-update-plan.md) · [Verification record](docs/verification.md)
+
 ## Install on Windows
 
 LiveControl uses the latest stable Python 3.15 patch release for local development and CI. Install it from [Python.org](https://www.python.org/downloads/), then run these commands from the repository root in PowerShell 7.

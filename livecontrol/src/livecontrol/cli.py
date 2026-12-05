@@ -4,10 +4,12 @@ import math
 from pathlib import Path
 import sys
 
+from .backend import BackendFactory
+from .backends import open_backend
 from .capabilities import report
 from .delivery import export_midi, inspect_stems
+from .errors import LiveControlError
 from .notes import load_clip, transform
-from .osc import Connection, LiveControlError
 from .session import Session, TRACK_FIELDS, LAUNCH_FIELDS, AUDIO_FIELDS
 
 
@@ -188,7 +190,7 @@ def parser():
     return root
 
 
-def run(args):
+def run(args, backend_factory: BackendFactory = open_backend):
     if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
         raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
     if args.command == "capabilities":
@@ -200,15 +202,12 @@ def run(args):
         if args.action == "export-midi":
             return export_midi(load_clip(args.notes), args.output)
         return inspect_stems(args.paths, args.sample_rate, args.channels, args.frames)
-    if args.command == "doctor":
-        with Connection(args.timeout) as osc:
-            if osc.request("/live/test") != ("ok",):
-                raise LiveControlError("unexpected_reply", "Unexpected AbletonOSC response to /live/test.")
-        return {"status": "connected", "backend": "AbletonOSC"}
-
     clip = load_clip(args.notes) if args.command == "clip" and args.action == "create" else None
-    with Connection(args.timeout) as osc:
-        session = Session(osc)
+    with backend_factory(args.timeout) as backend:
+        if args.command == "doctor":
+            backend.probe()
+            return {"status": "connected", "backend": backend.name}
+        session = Session(backend)
         if args.command == "inspect":
             return session.inspect()
         if args.command != "clip":

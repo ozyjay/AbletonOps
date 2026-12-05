@@ -1,0 +1,146 @@
+"""Live Set operations used by Session, with positional references and quarter-note beats."""
+
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+import math
+from typing import Literal, NamedTuple, NotRequired, Protocol, TypedDict
+
+from .notes import Clip, Note
+
+
+type TrackSelector = int | str
+type Scalar = bool | int | float | str
+type ValueCheck = Callable[[Scalar], bool]
+type PreparedWrite = Callable[[], None]
+type LaunchGrid = Literal["bar", "inherit", "other"]
+type StructureAction = Literal["create", "duplicate", "delete"]
+
+
+class SlotRef(NamedTuple):
+    """Zero-based track and scene positions in the observed Set order."""
+
+    track: int
+    scene: int
+
+
+class ClipRegion(TypedDict):
+    start_marker: float
+    end_marker: float
+    loop_start: float
+    loop_end: float
+    looping: bool
+
+
+class DeviceParameter(TypedDict):
+    name: str
+    value: float
+    min: float
+    max: float
+    is_quantized: bool | int
+
+
+class ArrangementClip(NamedTuple):
+    name: str
+    start_beat: float
+    length_beats: float
+
+
+class Locator(NamedTuple):
+    name: str
+    beat: float
+
+
+class Selection(NamedTuple):
+    positions: tuple[int, ...] | None = None
+    unavailable: str | None = None
+
+
+class BackendTarget(TypedDict):
+    live_version: str
+    edition: str
+    platform: str
+    backend: str
+    pinned_revision: str
+
+
+class HostEvidence(TypedDict):
+    live_version: str
+    record: str
+    checkout: NotRequired[str]
+    date: NotRequired[str]
+
+
+def is_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def is_flag(value):
+    return type(value) in (bool, int) and value in (0, 1)
+
+
+def text_value(value):
+    return isinstance(value, str)
+
+
+class Backend(Protocol):
+    """Reads return observations. Mutations dispatch once and may require separate verification.
+
+    A prepared write validates the complete payload without editing the Set. Calling it
+    dispatches that operation once. Session owns the ordering of writes and observations.
+    """
+
+    name: str
+    observation_timeout: float
+
+    def probe(self) -> None: ...
+    def track_names(self) -> tuple[str, ...]: ...
+    def scene_names(self) -> tuple[str, ...]: ...
+    def scene_count(self) -> int: ...
+    def selection(self, resource: str) -> Selection: ...
+    def edit_structure(self, resource: Literal["track", "scene"], action: StructureAction,
+                       position: int, kind: str | None = None) -> None: ...
+
+    def song_property(self, field: str, valid: ValueCheck = is_number) -> Scalar: ...
+    def set_song_property(self, field: str, value: Scalar) -> None: ...
+    def track_property(self, track: int, field: str, valid: ValueCheck = is_number) -> Scalar: ...
+    def set_track_property(self, track: int, field: str, value: Scalar) -> None: ...
+    def scene_property(self, scene: int, field: str, valid: ValueCheck = is_number) -> Scalar: ...
+    def set_scene_property(self, scene: int, field: str, value: Scalar) -> None: ...
+    def clip_property(self, slot: SlotRef, field: str, valid: ValueCheck = is_number) -> Scalar: ...
+    def set_clip_property(self, slot: SlotRef, field: str, value: Scalar) -> None: ...
+    def send_level(self, track: int, send: int, valid: ValueCheck = is_number) -> float: ...
+    def set_send_level(self, track: int, send: int, value: float) -> None: ...
+    def routing_choices(self, track: int, field: str) -> tuple[str, ...]: ...
+    def device_names(self, track: int) -> tuple[str, ...]: ...
+    def device_parameters(self, track: int, device: int) -> tuple[DeviceParameter, ...]: ...
+    def parameter_names(self, track: int, device: int) -> tuple[str, ...]: ...
+    def parameter_value(self, track: int, device: int, parameter: int) -> float: ...
+    def set_parameter_value(self, track: int, device: int, parameter: int, value: float) -> None: ...
+    def arrangement_clips(self, track: int) -> tuple[ArrangementClip, ...]: ...
+    def locators(self) -> tuple[Locator, ...]: ...
+
+    def restore_automation(self) -> None: ...
+    def capture_midi(self) -> None: ...
+    def set_transport_playing(self, playing: bool) -> None: ...
+    def launch_scene(self, scene: int) -> None: ...
+    def stop_track_clips(self, track: int) -> None: ...
+    def global_launch_grid(self) -> LaunchGrid: ...
+    def clip_launch_grid(self, slot: SlotRef) -> LaunchGrid: ...
+    def launch_clip(self, slot: SlotRef) -> None: ...
+    def stop_clip(self, slot: SlotRef) -> None: ...
+
+    def slot_occupied(self, slot: SlotRef) -> bool: ...
+    def track_slot_flags(self, track: int) -> tuple[bool, ...]: ...
+    def clip_region(self, slot: SlotRef) -> ClipRegion: ...
+    def read_midi(self, slot: SlotRef) -> Clip: ...
+    def normalize_region_beat(self, field: str, beat: float) -> float: ...
+    def normalize_note_onset(self, beat: float) -> float: ...
+    def prepare_create_clip(self, slot: SlotRef, length: float) -> PreparedWrite: ...
+    def prepare_add_notes(self, slot: SlotRef, notes: tuple[Note, ...]) -> PreparedWrite: ...
+    def prepare_remove_notes(self, slot: SlotRef, length: float, selected: tuple[Note, ...],
+                             untouched: tuple[Note, ...]) -> PreparedWrite: ...
+    def copy_clip(self, source: SlotRef, target: SlotRef) -> None: ...
+    def clear_clip(self, slot: SlotRef) -> None: ...
+
+
+type BackendFactory = Callable[[float], AbstractContextManager[Backend]]

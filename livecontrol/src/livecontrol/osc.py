@@ -6,17 +6,12 @@ import socket
 import struct
 import time
 
+from .errors import LiveControlError as LiveControlError
+
 HOST = "127.0.0.1"
 COMMAND_PORT = int(os.environ.get("LIVECONTROL_COMMAND_PORT", "11000"))
 REPLY_PORT = int(os.environ.get("LIVECONTROL_REPLY_PORT", "11001"))
 MAX_DATAGRAM = 65507
-
-
-class LiveControlError(Exception):
-    def __init__(self, code, message, **details):
-        super().__init__(message)
-        self.code = code
-        self.details = details
 
 
 def _encode_string(value):

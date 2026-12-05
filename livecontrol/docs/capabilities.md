@@ -4,6 +4,8 @@ The goal is to let a musician describe an edit to a Live Set and let Codex assem
 
 Run `livecontrol capabilities --json` for current implementation status and the scope of recorded host checks. The workflows below remain the acceptance targets for each milestone. [CLI examples](../README.md#capability-workflows) · [Verification records](verification.md)
 
+The offline report joins the CLI command inventory with the AbletonOSC target, fidelity limits, and operation-specific host evidence. The typed backend contract is exercised by isolated tests. Host checks apply to the recorded Live build and AbletonOSC setup. [Architecture plan](architecture-update-plan.md)
+
 ## Starting point
 
 The current CLI connects, inspects Session tracks and slots, reads and creates MIDI clips, compares notes, shifts notes, edits playback and loop bounds, launches and stops clips, reads playback status, and auditions two clips on one track. Its MIDI representation covers pitch, start, duration, velocity and mute. The current shift rebuilds notes. Preserving note identity, probability and per-note expression across edits is a priority for a richer backend. [CLI reference](../README.md)

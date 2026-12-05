@@ -8,7 +8,7 @@ import random
 import struct
 from typing import NamedTuple
 
-from .osc import LiveControlError
+from .errors import LiveControlError
 
 
 class Note(NamedTuple):

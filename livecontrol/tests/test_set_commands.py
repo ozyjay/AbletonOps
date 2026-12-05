@@ -62,7 +62,8 @@ class SetCommands(CLIHarness):
                     self.assertEqual(self.call("inspect"), before)
                     # A local send failure is distinct from a successfully dispatched command with unknown delivery.
                     out, err = StringIO(), StringIO()
-                    with patch("livecontrol.cli.Connection") as connect, redirect_stdout(out), redirect_stderr(err):
+                    with patch("livecontrol.backends.abletonosc.Connection") as connect, \
+                            redirect_stdout(out), redirect_stderr(err):
                         send = connect.return_value.__enter__.return_value.send
                         send.side_effect = LiveControlError("osc_io", "scripted send failed")
                         self.assertEqual(main(["song", action, "--json"]), 1)

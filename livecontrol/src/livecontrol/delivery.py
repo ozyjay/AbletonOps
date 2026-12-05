@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import wave
 
-from .osc import LiveControlError
+from .errors import LiveControlError
 
 
 def _midi_delta(value):

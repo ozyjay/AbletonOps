@@ -58,3 +58,25 @@ The generated `scratch-v1` PCM sample matched the recipe's exact onset and tail 
 The wheel's installed executable passed `doctor --json` and `inspect --json` against Live 12.4.16 Suite. The project targets AbletonOSC revision `0ca68214bd62c9b5cb641ca34006cfd70ba94430`. The installed revision was unavailable. The open Set was titled `Untitled*` at 120 BPM with four tracks, eight scenes and zero occupied Session slots. No disposable copy of `scratch-v1` was open. Live edits, agent prompts in Live, and render qualification remain pending. The read-only run left the open Set and its unsaved changes in place. Prior host observations retain their original scope.
 
 After the switch to Python 3.15 only, both the checkout and the rebuilt wheel passed 71/71 tests on Python 3.15.2 and met their coverage baselines. The new wheel SHA-256 is `357907bf9e5026940785b1ce404f4c0d55b9c919d47df9f0cc69fd37416c085c`. The local reports are under `livecontrol/.venv/evidence/python315-only-checkout` and `livecontrol/.venv/evidence/python315-only-installed`.
+
+## 5 December 2026 backend boundary refactor
+
+The pre-refactor baseline was `e5d3068ef9cc2b923df50f15d83506291cf35989`. Both modes ran independently on Python 3.15.2 using coverage 7.18.0. The baseline wheel SHA-256 was `1cd6a15d669795a79e2570a3347b2e80feb7f8ed9cfe750b923ce5d6b79f0818`. The rebuilt `abletonops_livecontrol-0.1.0-py3-none-any.whl` has SHA-256 `075732f4bf814669dcd584ecf2cd0110cdb1dae22a6043ce2cceac97ccfe8ed2`. Its 13 packaged Python files matched the refactored checkout byte for byte.
+
+| Source | Mode | Tests | Statements | Branches | Local report directory under `livecontrol/.venv/evidence` |
+|---|---|---:|---:|---:|---|
+| Baseline | Checkout | 71/71 | 94.48% | 89.97% | `architecture-baseline-checkout` |
+| Baseline | Installed | 71/71 | 94.33% | 89.97% | `architecture-baseline-installed` |
+| Refactor | Checkout | 85/85 | 95.74% | 91.67% | `architecture-final-checkout` |
+| Refactor | Installed | 85/85 | 95.60% | 91.67% | `architecture-final-installed` |
+
+All 63 command-matrix entries passed their positive and negative cases in each final run. Each run accounted for 438 CLI subprocesses and the test runner. The shared contract suite exercised both backend implementations for preflight, stale targets, duplicate notes, lost writes and observations, copy before clear, partial marker updates, interrupted mix recall, and audition timing.
+
+The two wheels produced identical stdout, stderr, exit statuses and 298 ordered OSC messages across 23 representative subprocess invocations. The comparison included the offline capability report, doctor, inspect, empty and occupied errors, clip preview and apply, note insertion loss, shift, region changes, move, seek, a mixer edit and scene creation. The paired local transcripts are `architecture-baseline-transcript.jsonl` and `architecture-final-transcript.jsonl`.
+
+The rebuilt wheel was installed in the repository environment and exercised on Windows with Live 12.4.16 Suite. The configured AbletonOSC pin remains `0ca68214bd62c9b5cb641ca34006cfd70ba94430`. The installed backend revision was unavailable. The read-only transcript is `architecture-host-read-only.jsonl`.
+
+- Doctor connected. Inspect observed the open `Untitled*` Set at 120 BPM with four tracks, eight scenes and zero occupied Session slots. Song read returned a 4/4 meter. Transport was stopped at beat 0.
+- Scene, mixer, routing and send reads returned values. Device and Arrangement inventories and the locator list were empty. Song selection reported the unselected device as unavailable.
+- The first empty slot was track 1, scene 1. Reading it returned `empty_slot` with exit 1.
+- The `scratch-v1` manifest, MIDI payloads and PCM signal were regenerated under `architecture-scratch-v1`. Live had an unsaved Set open and a disposable run was unavailable. Host writes, live playback and audition, agent workflow rehearsals, and render qualification remain pending. The open Set required no cleanup.

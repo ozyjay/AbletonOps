@@ -11,7 +11,10 @@ from unittest.mock import patch
 import wave
 
 from livecontrol import osc, session
+from livecontrol.backend import SlotRef, is_number
+from livecontrol.backends.abletonosc import AbletonOSC
 from livecontrol.notes import Clip, Note, load_clip, same_notes, transform
+from memory_backend import MemoryBackend
 from support import AbletonOSCDouble, CLIHarness
 
 
@@ -141,8 +144,9 @@ class MusicalCLI(CLIHarness):
             server.scenes = tuple(f"Generated {seed}" for seed in CASES)
             server.clips.clear()
             path = Path(folder) / "round-trip.json"
-            with patch.multiple(osc, COMMAND_PORT=self.listener.getsockname()[1], REPLY_PORT=0), osc.Connection(0.25) as connection:
-                client = session.Session(connection)
+            with patch.multiple(osc, COMMAND_PORT=self.listener.getsockname()[1], REPLY_PORT=0), \
+                    AbletonOSC.connect(0.25) as backend:
+                client = session.Session(backend)
                 for seed in CASES:
                     with self.subTest(seed=seed):
                         original = generated_clip(seed)
@@ -312,29 +316,27 @@ class MusicalCLI(CLIHarness):
             def sleep(self, seconds):
                 self.elapsed += seconds
 
-        class Playback:
-            timeout = 0.25
-
+        class Playback(MemoryBackend):
             def __init__(self, beats, interrupt):
+                super().__init__()
                 self.positions = iter(beats)
                 self.last = beats[0]
                 self.interrupt = interrupt
-                self.fires = []
-                self.tempo = 120
+                self.song.update(tempo=120, signature_numerator=6, signature_denominator=8)
+                for slot in (SlotRef(0, 0), SlotRef(0, 1)):
+                    self.seed_clip(slot, Clip(8, ()))
 
-            def send(self, packet):
-                self.fires.append(osc.decode(packet))
-
-            def request(self, address, *args, echo=()):
-                field = address.rsplit("/", 1)[-1]
+            def song_property(self, field, valid=is_number):
                 if field == "current_song_time":
                     self.last = next(self.positions, self.last)
-                    self.tempo = 90  # Song tempo changes after launch; the queue decision uses song position.
-                    return (self.last,)
-                return ({"track_names": "Drums", "num_scenes": 2, "signature_numerator": 6,
-                         "signature_denominator": 8, "tempo": self.tempo, "has_clip": True,
-                         "launch_quantization": 5, "clip_trigger_quantization": 4, "is_triggered": False,
-                         "is_playing": args == (0, 0) and (self.last == 12 or not self.interrupt)}[field],)
+                    self.song["tempo"] = 90  # The queue decision uses song position after launch.
+                    return self.last
+                return super().song_property(field, valid)
+
+            def clip_property(self, slot, field, valid=is_number):
+                if field == "is_playing":
+                    return slot == SlotRef(0, 0) and (self.last == 12 or not self.interrupt)
+                return super().clip_property(slot, field, valid)
 
         for positions, interrupt, code, queue in (((12, 12), False, "timeout", False), ((12, 11), False, "timing", False),
                                                    ((12, 18), False, "timing", False), ((12, 13), True, "interrupted", False),
@@ -345,5 +347,8 @@ class MusicalCLI(CLIHarness):
                     with self.assertRaises(osc.LiveControlError) as error:
                         session.Session(backend).audition("Drums", 1, 2, 2)
                 self.assertEqual(error.exception.code, code)
-                self.assertEqual(backend.fires, [("/live/clip/fire", (0, 0))] + ([("/live/clip/fire", (0, 1))] if queue else []))
+                expected = [("launch_clip", (SlotRef(0, 0),))]
+                if queue:
+                    expected.append(("launch_clip", (SlotRef(0, 1),)))
+                self.assertEqual(backend.writes, expected)
                 self.assertLess(clock.elapsed, 8)

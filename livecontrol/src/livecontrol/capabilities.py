@@ -1,6 +1,6 @@
 """Available CLI operations and their verification evidence."""
 
-PINNED_REVISION = "0ca68214bd62c9b5cb641ca34006cfd70ba94430"
+from .backends.abletonosc_metadata import HOST_EVIDENCE, LIMITATIONS, TARGET
 
 
 def report():
@@ -29,26 +29,10 @@ def report():
         {"area": area, "command": command, "status": "implemented"}
         for area, *commands in groups for command in commands
     ]
-    historical = {"inspect", "clip read", "clip create"}
-    scratch_checks = {
-        "song read", "transport status", "transport seek", "track create", "track duplicate",
-        "track delete", "track set", "scene create", "scene duplicate", "scene delete", "scene read",
-        "scene set", "clip find-empty", "clip duplicate", "clip clear", "clip move", "clip settings",
-        "clip diff", "clip diagnose", "clip select", "clip audition", "clip status",
-        "track read", "track set panning", "track send",
-        "track routing", "mix snapshot", "mix diff", "mix recall", "device list", "arrangement list",
-        "arrangement locators",
-    }
     for operation in operations:
-        if operation["command"] in historical:
-            operation["host_evidence"] = {
-                "live_version": "12.4.16", "checkout": "847eaf3",
-                "record": "docs/archive/v0.1.0-plan.md",
-            }
-        elif operation["command"] in scratch_checks:
-            operation["host_evidence"] = {
-                "live_version": "12.4.16", "date": "2026-12-05", "record": "docs/verification.md",
-            }
+        evidence = HOST_EVIDENCE.get(operation["command"])
+        if evidence is not None:
+            operation["host_evidence"] = evidence.copy()
     pending = {
         "set": "tuning, active view and scoped snapshot/diff",
         "structure": "reorder, group membership, return and master addressing",
@@ -62,10 +46,8 @@ def report():
         "delivery": "automated Set lifecycle, assets, freeze/flatten and rendering",
     }
     return {
-        "target": {"live_version": "12.4.16", "edition": "Suite", "platform": "Windows",
-                   "backend": "AbletonOSC", "pinned_revision": PINNED_REVISION},
+        "target": TARGET.copy(),
         "operations": operations,
         "pending": [{"area": area, "scope": scope} for area, scope in pending.items()],
-        "limitations": {"clip shift": "Rebuilds selected notes using five MIDI fields.",
-                        "clip duplicate": "Verifies MIDI notes or audio path and playback bounds."},
+        "limitations": LIMITATIONS.copy(),
     }
