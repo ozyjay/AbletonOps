@@ -5,11 +5,19 @@ Compare bass attacks that reinforce the start of each bar with the same attacks 
 ## Setup and design
 
 - Use two bars of 4/4 at 124 BPM and an A minor harmony or pedal for this example. For an existing session, read the meter, confirm the harmonic context and use the session tempo.
-- Keep a four-on-the-floor kick at beat offsets `0, 1, 2, 3, 4, 5, 6, 7`. Use your own loop or the [LiveControl drum example](../../../livecontrol/examples/groove.json) on a separate MIDI track with a rack mapped to kick `36`, clap `39` and hat `42`. Check the actual pad mapping.
+- Keep a four-on-the-floor kick. On a separate MIDI track use your own loop or the [one-bar drum pattern](../../../examples/music/modern-house-bass/straight-drums.json). It uses kick `36` on every beat, clap `39` on beats 2 and 4, and closed hat `42` on the offbeats. Check the rack's actual pad mapping.
 - Use the same bass track, patch, gain, effects and drum loop in both passes. Start with a short release and no clip groove on the test bass clips. The files use scale pitches A, C and E, spelled as MIDI pitches 33, 36 and 40. Bass is monophonic and every note stays inside the eight-beat loop.
 - [A: Downbeat](../../../examples/music/modern-house-bass/downbeat.json) places two root attacks at beats 0 and 4. [B: Delayed answer](../../../examples/music/modern-house-bass/delayed-answer.json) places those attacks at 0.25 and 4.25. Keep all eight pitches, note lengths, velocities and mute values identical. This is a change of sixteenth-note placement.
 
 For a variation of an existing phrase, read the bass and kick MIDI and inspect the source playback region. Use actual kick positions, omit muted events when checking intended audible onsets, and preserve the motif and relevant harmony. For audio kicks, mark the heard or visible transients in Live. Compare both attacks and tails. Bass MIDI duration alone cannot establish how long the instrument rings. Chord tones are a starting point for harmonic anchors. Decide on passing tones, gate length and octave changes in later comparisons.
+
+## Reusable 124 BPM scratch template
+
+The local `AbletonOps Bass A-B Template.als` uses 124 BPM, 4/4 and one-bar global launch quantization. The `Drums` track has the stock 909 Core Kit and the four-beat drum loop in scene 1. The `Bass` track has Drift's Deep Bass preset with Env 1 attack at 0.10 ms and release at 40.9 ms. Its first two slots are empty. Scene 1 is **A - Downbeat** and scene 2 is **B - Delayed answer**.
+
+Open the template and save a new Set using **Save Live Set As** before applying the commands below. The local `AbletonOps Bass A-B Audition.als` already contains both bass clips. In that Set, skip creation and start at playback. Switch with the individual clips on the Bass track so the drum loop keeps playing.
+
+To rebuild the template, load both stock instruments in Live, name the tracks `Drums` and `Bass`, and set the global tempo, meter and launch quantization as above. Use `clip create --track Drums --scene 1 --notes .\examples\music\modern-house-bass\straight-drums.json --dry-run --json` to check the drum destination, then apply and read back the four-beat loop. The repository carries the recipe and note files. The saved Sets and stock instrument assets are local.
 
 ## Create and compare in Session View
 
@@ -37,6 +45,7 @@ livecontrol clip diff --track Bass --from-scene 1 --to-scene 2 --json
 Expect six matching notes, with two removals and two additions for the shifted roots. For A/B playback, launch the drum clip once and leave it looping. Switch between the bass clips only so the kick remains fixed. With effective one-bar launch quantization on both bass clips and a forward-moving transport, the CLI can switch bass clips after two bars. The second clip stays playing. Use Live's clip launch controls if you need a manual comparison.
 
 ```powershell
+livecontrol clip launch --track Drums --scene 1 --json
 livecontrol clip audition --track Bass --from-scene 1 --to-scene 2 --bars 2 --json
 livecontrol clip status --track Bass --scene 2 --json
 ```
@@ -53,4 +62,4 @@ The [source review](../sources.md) explains the evidence behind keeping a baseli
 
 On 5 December 2026, the checkout CLI previewed, created and read back both examples against the isolated AbletonOSC test backend. The read-back matched all five note fields and both eight-beat loops. The diff matched the expected six unchanged notes and two shifts. Independent inspection of both exported MIDI files confirmed the intended note-on and note-off events and the eight-beat end of track.
 
-Prior Live 12.4.16 records cover separate eight-beat creation and read-back, a note diff, and a same-track audition. The installed CLI received no AbletonOSC reply during this recipe's check. See the [LiveControl verification record](../../../livecontrol/docs/verification.md) for the prior host checks and the [music roadmap](../roadmap.md) for this pair's pending Live playback and listening acceptance.
+In a subsequent run on 5 December 2026, the installed CLI connected to Live 12.4.16 Suite through AbletonOSC and created both eight-beat bass loops in the audition copy. The Live read-back matched the two expected onset changes from beats 0 and 4 to 0.25 and 4.25. The CLI switched from A to B after two bars and reported B and the drum clip playing. Live showed signal on the Drums, Bass and Main meters. The listener's preference is open. [LiveControl host verification record](../../../livecontrol/docs/verification.md)
