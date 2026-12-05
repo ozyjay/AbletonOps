@@ -1,4 +1,4 @@
-name: LiveControl release
+name: AbletonOps release
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing LiveControl draft release tag to re-verify and attach assets to
+        description: Existing LiveControl or LiveOps draft tag to re-verify and attach assets to
         type: string
         required: false
 
@@ -26,32 +26,46 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      livecontrol_tag: ${{ steps.tags.outputs.livecontrol_tag }}
+      liveops_tag: ${{ steps.tags.outputs.liveops_tag }}
     steps:
       - name: Update release PR or create draft release
         if: inputs.release_tag == ''
         id: release_please
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-      - name: Select release tag
-        id: tag
+      - name: Select release tags
+        id: tags
         env:
           RETRY_TAG: ${{ inputs.release_tag }}
-          CREATED_TAG: ${{ steps.release_please.outputs['livecontrol--tag_name'] }}
+          LIVECONTROL_TAG: ${{ steps.release_please.outputs['livecontrol--tag_name'] }}
+          LIVEOPS_TAG: ${{ steps.release_please.outputs['liveops--tag_name'] }}
         run: |
-          tag="${RETRY_TAG:-$CREATED_TAG}"
-          if [[ -z "$tag" ]]; then exit 0; fi
-          if [[ ! "$tag" =~ ^livecontrol-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a LiveControl tag such as livecontrol-v0.2.0." >&2
-            exit 1
+          emit_tag() {
+            local component="$1" tag="$2"
+            if [[ -z "$tag" ]]; then return 0; fi
+            if [[ ! "$tag" =~ ^${component}-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Expected a tag such as ${component}-v0.1.0." >&2
+              exit 1
+            fi
+            echo "${component}_tag=$tag" >> "$GITHUB_OUTPUT"
+          }
+          if [[ -n "$RETRY_TAG" ]]; then
+            case "$RETRY_TAG" in
+              livecontrol-v*) emit_tag livecontrol "$RETRY_TAG" ;;
+              liveops-v*) emit_tag liveops "$RETRY_TAG" ;;
+              *) echo "Expected a livecontrol-v or liveops-v release tag." >&2; exit 1 ;;
+            esac
+          else
+            emit_tag livecontrol "$LIVECONTROL_TAG"
+            emit_tag liveops "$LIVEOPS_TAG"
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: release
-    if: needs.release.outputs.tag != ''
+    if: needs.release.outputs.livecontrol_tag != ''
     uses: ./.github/workflows/livecontrol-tests.yml
     with:
-      release_tag: ${{ needs.release.outputs.tag }}
+      release_tag: ${{ needs.release.outputs.livecontrol_tag }}
 
   attach:
     needs: [release, verify]
@@ -67,7 +81,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          RELEASE_TAG: ${{ needs.release.outputs.livecontrol_tag }}
+        run: |
+          if [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" != true ]]; then
+            echo "Expected a draft release for $RELEASE_TAG." >&2
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" dist/*.whl dist/wheel-sha256.txt --clobber
+
+  verify-liveops:
+    needs: release
+    if: needs.release.outputs.liveops_tag != ''
+    uses: ./.github/workflows/liveops-tests.yml
+    with:
+      release_tag: ${{ needs.release.outputs.liveops_tag }}
+
+  attach-liveops:
+    needs: [release, verify-liveops]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: liveops-wheel
+          path: dist/
+      - name: Attach verified wheel and checksum to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release.outputs.liveops_tag }}
         run: |
           if [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" != true ]]; then
             echo "Expected a draft release for $RELEASE_TAG." >&2

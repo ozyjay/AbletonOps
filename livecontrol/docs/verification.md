@@ -34,7 +34,7 @@ Before release, verify the installed CLI against a disposable Set using the scra
 
 After the release PR merges, the [release workflow](../../.github/workflows/livecontrol-release.yml) creates a tag and a draft GitHub release. It builds and tests the tagged checkout with the existing Windows jobs. The installed check compares the CLI version, wheel metadata and tag. After both jobs pass, the workflow attaches the tested wheel and SHA-256 to the draft. Verify the draft wheel against the disposable Set, record the evidence, and publish the draft when qualification is complete.
 
-If verification or upload fails, rerun **LiveControl release** from `main` with the existing draft tag in `release_tag`. That run verifies the tagged source again and refreshes the draft assets. GitHub must allow Actions to create pull requests for Release Please to open its PR. If GitHub marks the checks as awaiting approval on a bot-created PR, approve the workflow run from the PR. [GitHub Actions workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+If verification or upload fails, rerun **AbletonOps release** from `main` with the existing draft tag in `release_tag`. That run verifies the tagged source again and refreshes the draft assets. GitHub must allow Actions to create pull requests for Release Please to open its PR. If GitHub marks the checks as awaiting approval on a bot-created PR, approve the workflow run from the PR. [GitHub Actions workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 
 ## 5 December 2026 capability increment
 

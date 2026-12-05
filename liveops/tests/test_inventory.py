@@ -1,5 +1,6 @@
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stdout
 from datetime import UTC, datetime
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from liveops import __version__
+from liveops.cli import main
 from liveops.inventory import scan
 
 
@@ -36,6 +39,15 @@ class InventoryTests(unittest.TestCase):
             cwd=self.parent, capture_output=True, text=True, encoding="utf-8", timeout=15,
         )
         return process, json.loads(process.stdout)
+
+    def test_version_prints_package_version_without_scanning(self):
+        stdout = StringIO()
+        with patch("liveops.cli.scan") as scan_root, redirect_stdout(stdout):
+            with self.assertRaises(SystemExit) as exit_status:
+                main(["--version"])
+        self.assertEqual(exit_status.exception.code, 0)
+        self.assertEqual(stdout.getvalue(), f"liveops {__version__}\n")
+        scan_root.assert_not_called()
 
     def test_projects_and_loose_sets_are_distinct_and_scan_is_read_only(self):
         project = self.project("Groove Project")

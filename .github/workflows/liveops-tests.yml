@@ -1,0 +1,61 @@
+name: LiveOps tests
+
+on:
+  pull_request:
+    paths:
+      - 'liveops/**'
+      - '.github/workflows/liveops-tests.yml'
+      - '.github/workflows/livecontrol-release.yml'
+      - 'release-please-config.json'
+      - '.release-please-manifest.json'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: LiveOps tag to build and verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify-wheel:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - name: Build and install wheel
+        run: |
+          python -m pip wheel --no-deps ./liveops --wheel-dir dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m venv .test-env
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $wheel = Get-ChildItem dist/*.whl
+          ./.test-env/Scripts/python -m pip install --no-deps $wheel.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($wheel.Name)" | Set-Content dist/wheel-sha256.txt
+      - name: Check version and run installed tests
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $version = ./.test-env/Scripts/python -c "from importlib.metadata import version; print(version('abletonops-liveops'))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $cliVersion = ./.test-env/Scripts/liveops.exe --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($cliVersion -cne "liveops $version") { throw "CLI version differs from wheel metadata." }
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "liveops-v$version") {
+            throw "Release tag differs from wheel metadata."
+          }
+          ./.test-env/Scripts/python -m unittest discover -s liveops/tests -v
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liveops-wheel
+          path: dist/

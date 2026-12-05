@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 
+from . import __version__
 from .inventory import scan
 
 
@@ -20,6 +21,7 @@ class Parser(argparse.ArgumentParser):
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = Parser(prog="liveops", description="Inventory saved Ableton Live Projects and Sets.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     list_sets = commands.add_parser("list-sets", help="Scan a folder for saved Sets.")
     list_sets.add_argument("--root", action="append", required=True, type=Path, help="Folder to scan.")

@@ -2,12 +2,17 @@
 
 LiveOps inventories saved Ableton Live Projects and Sets from disk. It runs offline on Windows with Python 3.15 and has no runtime dependencies.
 
-From the AbletonOps repository root in PowerShell, install it into your Python environment and choose a folder to scan.
+From the AbletonOps repository root in PowerShell, install LiveOps into its repository virtual environment and choose a folder to scan.
 
 ```powershell
-python -m pip install ./liveops
+py -3.15 -m venv .\liveops\.venv
+.\liveops\.venv\Scripts\python.exe -m pip install .\liveops
+.\liveops\path.ps1
+liveops --version
 liveops list-sets --root 'E:\Data\AbletonProjects' --json
 ```
+
+The [PATH script](path.ps1) applies to the current PowerShell session and its child processes. Run it again in a fresh terminal. Use `./liveops/path.ps1 Status` to check which command PowerShell finds and `./liveops/path.ps1 Remove` to remove this checkout's LiveOps entry.
 
 Omit `--json` for indented JSON. Pass `--include-backups` to list Sets from each Project's top-level `Backup` folder.
 
@@ -30,5 +35,11 @@ Exit status `0` indicates a complete scan. Exit status `1` indicates a partial s
 Run the Windows tests from the repository root after installing LiveOps.
 
 ```powershell
-python -m unittest discover -s liveops/tests -v
+.\liveops\.venv\Scripts\python.exe -m unittest discover -s liveops/tests -v
 ```
+
+## Releases
+
+Release Please tracks LiveOps separately, starting with `liveops-v0.1.0`. Use Conventional Commits such as `fix(liveops): handle a missing folder`. The release PR maintains the changelog and updates the version used by both `liveops --version` and the wheel metadata.
+
+After a release PR merges, **AbletonOps release** verifies the tagged wheel on Windows and attaches it and its SHA-256 checksum to the draft. To retry verification or upload, run the workflow from `main` with the existing LiveOps draft tag as `release_tag`.

@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.6.0/schemas/config.json",
+  "separate-pull-requests": true,
   "packages": {
     "livecontrol": {
       "release-type": "python",
@@ -10,6 +11,16 @@
       "draft": true,
       "force-tag-creation": true,
       "extra-files": ["src/livecontrol/__init__.py"]
+    },
+    "liveops": {
+      "release-type": "python",
+      "package-name": "abletonops-liveops",
+      "component": "liveops",
+      "include-component-in-tag": true,
+      "bump-minor-pre-major": true,
+      "draft": true,
+      "force-tag-creation": true,
+      "extra-files": ["src/liveops/__init__.py"]
     }
   }
 }
