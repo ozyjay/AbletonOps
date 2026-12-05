@@ -1,6 +1,6 @@
 # livecontrol
 
-`livecontrol` is a Windows CLI for inspecting an open Ableton Live Set, reading a Session MIDI clip and creating a verified MIDI clip in an empty slot. The first release targets Ableton Live 12.4.16 Suite and uses AbletonOSC.
+`livecontrol` is a Windows CLI for inspecting and editing an open Ableton Live Set. It targets Ableton Live 12.4.16 Suite with AbletonOSC. Run `livecontrol capabilities --json` for the command inventory, recorded host evidence, and remaining backend gaps.
 
 ## Install on Windows
 
@@ -104,6 +104,25 @@ Open a scratch Set in Session View. Name a MIDI track `Drums`, put a known drum 
 > Use the LiveControl CLI to inspect my scratch Set and read the MIDI clip on Drums in scene 1. Create an eight-beat variation in the next empty slot on that track. Show a dry run, then apply and verify it. Report the destination scene and what changed in the notes.
 
 Open the new clip in Live’s MIDI editor and compare its length and notes against the returned `clip`. Repeat the create against that scene to confirm the CLI rejects the occupied slot. See the [archived v0.1.0 plan](docs/archive/v0.1.0-plan.md) for the original verification results and the [capability roadmap](docs/capabilities.md) for upcoming work.
+
+## Capability workflows
+
+Most track commands accept an exact name with `--track` or a one-based position with `--track-index`. Resolve positions again after moving tracks or switching Sets. Use `--help` on each command for its options.
+
+| Task | Commands |
+|---|---|
+| Recover a MIDI phrase | Run `clip diagnose --track Piano --scene 1` for onset, final release, and playback bounds. Preview any marker edits with `clip playback-region --dry-run` before applying. |
+| Inspect or vary a clip | Use `clip find-empty --track Drums`, then `clip duplicate --track Drums --from-scene 1 --to-scene 2 --dry-run`. Use `clip select --track Drums --scene 2 --pitch 42` to inspect matching notes. `clip move` verifies its copy before clearing the source. |
+| Preview note changes | Run `transform velocity --notes examples/groove.json --amount -5 --pitch 42 --json` from the `livecontrol` directory. The result contains a diff and a reusable `clip` object. Quantize uses `--amount` as strength and requires `--grid` in beats. Humanize requires `--seed` and uses `--amount` as the maximum timing offset. Previews operate on the portable five-field payload. |
+| Inspect the Set and timeline | Try `song read`, `song selection`, `transport status`, `arrangement locators`, and `arrangement list --track-index 1`. Seek requires stopped transport. Scene launch reports dispatch and uses Live's launch quantization. |
+| Save and recall a mix | Write the `snapshot` object from `mix snapshot --json` to a JSON file. Run `mix diff --snapshot mix.json` and `mix recall --snapshot mix.json --dry-run`. Recall covers volume, panning, mute and solo and requires matching unique track names in order. Use `track routing`, `track send`, and `device parameters` for additional controls. |
+| Inspect audio | Run `clip audio --track-index 1 --scene 1` on an audio clip. Use `clip audio-set --property gain --value 0.75 --dry-run` with a track and scene to preview an edit. |
+
+### Deliver stems from Live
+
+1. Use **File > Save Live Set As** to create a delivery copy. Use **Collect All and Save** when the copy needs to carry its media. Export an individual MIDI clip with Live's **Export MIDI Clip** command, or use `livecontrol delivery export-midi --notes groove.json --output groove.mid` with a portable note file. The CLI creates a new file at 960 ticks per beat, omits muted notes, and rejects ambiguous same-pitch overlaps.
+2. In Arrangement View, choose a common start and a render length that includes the tail. In **Export Audio/Video**, choose **All Individual Tracks** or **Selected Tracks Only**. Record the selected tracks, render range, return and Main effects setting, sample rate and bit depth. Export as integer PCM WAV.
+3. Check the WAVs with `livecontrol delivery inspect-stems .\Drums.wav .\Bass.wav --sample-rate 48000 --channels 2 --json`. Pass `--frames` if the expected sample count is known. The command checks the file headers, last frame, sample rate and frame count. Confirm the rendered start, audible tail and return treatment in Live using the recorded export settings. [Ableton's stem export guide](https://help.ableton.com/hc/en-us/articles/360000843404-Importing-and-exporting-stems)
 
 ## Run the automated checks
 

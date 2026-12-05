@@ -4,6 +4,7 @@ from decimal import Decimal, DecimalException
 import json
 import math
 from pathlib import Path
+import random
 import struct
 from typing import NamedTuple
 
@@ -25,6 +26,66 @@ class Clip:
 
     def musical_payload(self):
         return {"length_beats": self.length_beats, "notes": [note._asdict() for note in self.notes]}
+
+
+def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=None, seed=None):
+    """Preview a transform of a portable five-field payload."""
+    if (any(value is not None and not math.isfinite(value) for value in (amount, start, end, grid))
+            or (pitch is not None and not 0 <= pitch <= 127)
+            or (start is not None and end is not None and start >= end)):
+        raise LiveControlError("usage", "Invalid transform amount or selection.")
+    if operation in ("transpose", "velocity") and not amount.is_integer():
+        raise LiveControlError("usage", "Transpose and velocity offsets must be whole numbers.")
+    if operation in ("stretch", "trim") and amount <= 0:
+        raise LiveControlError("usage", "Stretch factor and maximum duration must be positive.")
+    if operation == "quantize" and (grid is None or grid <= 0 or not 0 <= amount <= 1):
+        raise LiveControlError("usage", "Quantization needs a positive grid and strength from 0 to 1.")
+    if operation == "humanize" and (seed is None or amount < 0):
+        raise LiveControlError("usage", "Humanization needs a seed and a nonnegative beat range.")
+
+    rng = random.Random(seed)
+    changed = []
+    notes = []
+    for index, original in enumerate(clip.notes, 1):
+        note = original
+        if ((pitch is None or original.pitch == pitch)
+                and (start is None or original.start >= start)
+                and (end is None or original.start < end)):
+            if operation == "transpose":
+                note = note._replace(pitch=note.pitch + int(amount))
+            elif operation == "shift":
+                note = note._replace(start=note.start + amount)
+            elif operation == "stretch":
+                anchor = start if start is not None else 0
+                note = note._replace(start=anchor + (note.start - anchor) * amount,
+                                     duration=note.duration * amount)
+            elif operation == "trim":
+                note = note._replace(duration=min(note.duration, amount))
+            elif operation == "velocity":
+                note = note._replace(velocity=max(0, min(127, note.velocity + amount)))
+            elif operation == "humanize":
+                note = note._replace(start=note.start + rng.uniform(-amount, amount))
+            elif operation == "quantize":
+                try:
+                    position = math.floor(note.start / grid + 0.5) * grid
+                except OverflowError as error:
+                    raise LiveControlError("usage", "The quantization grid is too small.") from error
+                note = note._replace(start=note.start + (position - note.start) * amount)
+        try:
+            note = note._replace(start=float32(note.start), duration=float32(note.duration))
+            fits = (0 <= note.pitch <= 127 and 0 <= note.start < clip.length_beats and note.duration > 0
+                    and float32(note.start + note.duration) <= clip.length_beats)
+        except (OverflowError, struct.error):
+            fits = False
+        if not fits:
+            raise LiveControlError("transform_out_of_range",
+                                   f"Note {index} would exceed the pitch or clip bounds.", note=index)
+        if original != note:
+            changed.append({"note": index, "before": original._asdict(), "after": note._asdict()})
+        notes.append(note)
+    return {"status": "preview", "time_basis": "clip_beats", "operation": operation,
+            "changes": changed, "clip": Clip(clip.length_beats, tuple(notes)).musical_payload(),
+            "note_fields": list(Note._fields)}
 
 
 def float32(value):

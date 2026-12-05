@@ -1,6 +1,8 @@
 # livecontrol capability roadmap
 
-The goal is to let a musician describe an edit to a Live Set and let Codex assemble it from small, inspectable operations. The first target is Live 12.4.16 Suite on Windows with the pinned AbletonOSC Control Surface. This is a design inventory. A command becomes available once its implementation and host check pass.
+The goal is to let a musician describe an edit to a Live Set and let Codex assemble it from small, inspectable operations. The first target is Live 12.4.16 Suite on Windows with the pinned AbletonOSC Control Surface. This is a design inventory. The implementation and host checks for each operation are tracked separately.
+
+Run `livecontrol capabilities --json` for current implementation status and the scope of recorded host checks. The workflows below remain the acceptance targets for each milestone. [CLI examples](../README.md#capability-workflows) · [Verification records](verification.md)
 
 ## Starting point
 

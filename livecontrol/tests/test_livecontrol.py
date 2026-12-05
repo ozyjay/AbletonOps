@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import wave
 
 from livecontrol.notes import Note, same_notes
 from livecontrol.osc import HOST, decode, encode
@@ -31,6 +32,9 @@ class AbletonOSCDouble:
         self.drop_creation_reply = False
         self.drop_insertion_reply = False
         self.corrupt_insertion = False
+        self.corrupt_duplicate = False
+        self.song_time = 0.0
+        self.pending_song_time = None
         self.error = None
 
     def __enter__(self):
@@ -74,6 +78,22 @@ class AbletonOSCDouble:
             return (4,)
         if address == "/live/song/get/num_scenes":
             return (len(self.scenes),)
+        if address == "/live/song/get/scenes/name":
+            return self.scenes
+        if address == "/live/song/get/is_playing":
+            return (False,)
+        if address == "/live/song/get/current_song_time":
+            previous = self.song_time
+            if self.pending_song_time is not None:
+                self.song_time = self.pending_song_time
+                self.pending_song_time = None
+            return (previous,)
+        if address == "/live/song/set/current_song_time":
+            self.pending_song_time, = args
+            self.writes.append((address, args))
+            return None
+        if address == "/live/song/get/cue_points":
+            return ("Intro", 0.0, "Break", 32.0)
         if address == "/live/scene/get/name":
             index, = args
             self.reply(address, (99, "Unrelated scene"))
@@ -93,6 +113,12 @@ class AbletonOSCDouble:
             length, notes = self.clips[slot]
             self.clips[target] = (length, list(notes) if notes is not None else None)
             self.regions[target] = self.regions[slot].copy()
+            if self.corrupt_duplicate:
+                self.clips[target][1].clear()
+            self.writes.append((address, args))
+            return None
+        if address == "/live/clip_slot/delete_clip":
+            del self.clips[slot]
             self.writes.append((address, args))
             return None
         if address in ("/live/clip/get/is_triggered", "/live/clip/get/is_playing"):
@@ -124,6 +150,8 @@ class AbletonOSCDouble:
             return (*slot, region[field])
         if address == "/live/clip/get/is_midi_clip":
             return (*slot, notes is not None)
+        if address == "/live/clip/get/file_path":
+            return (*slot, "sample.wav")
         if address == "/live/clip/get/length":
             return (*slot, length)
         if address == NOTES:
@@ -218,6 +246,95 @@ class CLI(unittest.TestCase):
             self.call("clip", "audition", "--track", "Drums", "--from-scene", "1",
                       "--to-scene", "1", code="usage")
             self.assertEqual(server.writes, [])
+
+    def test_capabilities_are_available_without_live(self):
+        result = self.call("capabilities")
+        operations = {item["command"]: item for item in result["operations"]}
+        self.assertIn("host_evidence", operations["clip create"])
+        self.assertIn("host_evidence", operations["clip move"])
+        self.assertNotIn("host_evidence", operations["clip audio-set"])
+
+    def test_find_diagnose_and_select_are_read_only(self):
+        with AbletonOSCDouble(self.listener) as server:
+            track = ("--track-index", "1")
+            source = (*track, "--scene", "1")
+            self.assertEqual(self.call("clip", "find-empty", *track)["ref"]["scene"], 2)
+            self.call("clip", "find-empty", *track, "--from-scene", "4", code="no_empty_slot")
+            diagnosis = self.call("clip", "diagnose", *source)
+            self.assertEqual(diagnosis["first_note_beat"], -0.25)
+            self.assertEqual(diagnosis["last_release_beat"], -0.125)
+            self.assertEqual(diagnosis["notes_starting_before_region"], 1)
+            self.assertEqual(len(self.call("clip", "select", *source, "--pitch", "127", "--muted")["notes"]), 1)
+            self.assertEqual(self.call("clip", "select", *source, "--before-beat", "-0.25")["notes"], [])
+            self.assertEqual(server.writes, [])
+
+    def test_move_clears_only_after_destination_verification(self):
+        args = ("clip", "move", "--track", "Drums", "--from-scene", "1", "--to-scene")
+        with AbletonOSCDouble(self.listener) as server:
+            self.assertEqual(self.call(*args, "2", "--dry-run")["status"], "dry_run")
+            self.assertEqual(server.writes, [])
+            server.corrupt_duplicate = True
+            self.call(*args, "2", code="duplicate_unverified")
+            self.assertIn((0, 0), server.clips)
+            self.assertEqual(len(server.writes), 1)
+            server.corrupt_duplicate = False
+            original = server.clips[0, 0]
+            self.assertEqual(self.call(*args, "3")["status"], "verified")
+            self.assertEqual(server.clips[0, 2], original)
+            self.assertNotIn((0, 0), server.clips)
+
+    def test_seek_readback_and_locator_units(self):
+        with AbletonOSCDouble(self.listener) as server:
+            seek = ("transport", "seek", "--beat", "17.25")
+            self.assertEqual(self.call(*seek, "--dry-run")["status"], "dry_run")
+            self.assertEqual(server.writes, [])
+            self.assertEqual(self.call(*seek)["observed"], 17.25)
+            self.assertEqual(len(server.writes), 1)
+            locators = self.call("arrangement", "locators")
+            self.assertEqual(locators["time_basis"], "song_beats")
+            self.assertEqual(locators["locators"][1], {"name": "Break", "beat": 32.0})
+
+    def test_transform_previews_only_selected_notes_and_repeats_seed(self):
+        args = ("--notes", str(SAMPLE), "--pitch", "42", "--from-beat", "0.25")
+        preview = self.call("transform", "velocity", *args, "--amount", "-3")
+        self.assertTrue(preview["changes"])
+        self.assertTrue(all(change["before"]["pitch"] == 42
+                            and change["before"]["velocity"] - change["after"]["velocity"] == 3
+                            for change in preview["changes"]))
+        humanize = ("transform", "humanize", *args, "--amount", "0.01", "--seed", "13")
+        self.assertEqual(self.call(*humanize), self.call(*humanize))
+        self.call("transform", "transpose", *args, "--amount", "100", code="transform_out_of_range")
+
+    def test_inspect_stems_reports_pcm_metadata_and_rejects_misaligned_lengths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("drums.wav", "bass.wav")]
+            for path, frames in zip(paths, (480, 240)):
+                with wave.open(str(path), "wb") as output:
+                    output.setparams((2, 2, 48000, frames, "NONE", "not compressed"))
+                    output.writeframes(bytes(frames * 4))
+            args = ("delivery", "inspect-stems")
+            result = self.call(*args, str(paths[0]), "--frames", "480", "--channels", "2")
+            self.assertEqual(result["stems"][0]["duration_seconds"], 0.01)
+            failure = self.call(*args, *map(str, paths), code="stem_mismatch")
+            self.assertEqual(failure["error"]["mismatches"][0]["observed"], 240)
+
+    def test_midi_export_writes_note_events_and_preserves_existing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "clip.json"
+            source.write_text(json.dumps({"length_beats": 1, "notes": [
+                {"pitch": 60, "start": 0, "duration": 0.125, "velocity": 90, "mute": False},
+                {"pitch": 64, "start": 0, "duration": 0.125, "velocity": 90, "mute": True},
+            ]}))
+            output = Path(directory) / "clip.mid"
+            args = ("delivery", "export-midi", "--notes", str(source), "--output", str(output))
+            result = self.call(*args)
+            self.assertEqual(result["muted_notes_omitted"], 1)
+            self.assertEqual(result["duration_ticks"], 960)
+            expected = bytes.fromhex("4d546864000000060000000103c04d54726b0000000d"
+                                     "00903c5a78803c008648ff2f00")
+            self.assertEqual(output.read_bytes(), expected)
+            self.call(*args, code="io_error")
+            self.assertEqual(output.read_bytes(), expected)
 
     def test_duplicate_uses_native_copy_once_per_empty_slot(self):
         with AbletonOSCDouble(self.listener) as server:
