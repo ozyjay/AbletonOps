@@ -14,7 +14,7 @@ class DialogError(Exception):
         self.uncertain = uncertain
 
 
-class WindowsRenderDialog:
+class WindowsLiveDialog:
     def _run(self, action, title, *, stage=None, evidence=None):
         if sys.platform != "win32":
             raise DialogError("Windows UI Automation requires an interactive Windows desktop.")
@@ -28,7 +28,8 @@ class WindowsRenderDialog:
                 result = subprocess.run(
                     [str(compiler), "/nologo", f"/out:{helper}",
                      *(f"/r:{framework / library}" for library in (
-                         "WPF/UIAutomationClient.dll", "WPF/UIAutomationTypes.dll", "System.Web.Extensions.dll")),
+                         "WPF/UIAutomationClient.dll", "WPF/UIAutomationTypes.dll", "System.Web.Extensions.dll",
+                         "System.Windows.Forms.dll")),
                      str(Path(__file__).with_name("render_dialog.cs"))],
                     capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
                 )
@@ -60,3 +61,24 @@ class WindowsRenderDialog:
 
     def dispatch(self, title, evidence, stage):
         self._run("apply", title, stage=stage, evidence=evidence)
+
+    def observe_open(self, title):
+        return self._run("open-observe", title)
+
+    def dispatch_open(self, title, evidence, target):
+        self._run("open-apply", title, stage=target, evidence=evidence)
+
+    def observe_save_as(self, title):
+        return self._run("save-as-observe", title)
+
+    def prepare_save_as(self, title):
+        return self._run("save-as-prepare", title)
+
+    def dispatch_save_as(self, title, evidence, target):
+        self._run("save-as-apply", title, stage=target, evidence=evidence)
+
+    def active_saved_set(self, title):
+        return self._run("save-as-active", title)
+
+
+WindowsRenderDialog = WindowsLiveDialog

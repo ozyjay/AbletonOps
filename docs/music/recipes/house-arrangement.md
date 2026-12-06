@@ -12,6 +12,8 @@ Build a 16-bar sketch at 124 BPM in 4/4 from the [house drum and bass loops](mod
 
 In a saved working copy, audition the layers in Session View. Copy the clips into the corresponding Arrangement tracks at the section starts, then extend their loops to the section boundaries. Add locators at bars 1, 5, 9, 13 and 17. Return playback to Arrangement and listen across each transition. Check that the kick keeps the same pulse, that the four-bar layers end on the grid, and that the final bar has the intended tail. Inspect the Arrangement inventory and locator positions where the host supports those reads.
 
+The local import fixture `.local-checks/house-arrangement-midi/House Arrangement 124 BPM.mid` combines the straight drums, downbeat bass, close chord voicings and rising motif. The MIDI check verified all four tracks' note onsets, the 64-beat end and the five section markers. The file carries MIDI events and tempo. Assign the documented kit and patches in Live, then check the Arrangement positions and locators after import. The Live import and listening pass remain pending.
+
 ## Release comparison
 
 Loop bars 5–9 and use identical MIDI, drum routing and bass effects for both passes. On the documented Drift patch, use the existing release as A and try a longer release as B. Read the patch's actual starting value and allowed range before setting it. If the same parameter cannot be identified in LiveControl, use the device UI. Keep attack and note gates fixed.

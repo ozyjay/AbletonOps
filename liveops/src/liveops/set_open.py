@@ -12,11 +12,14 @@ from tempfile import gettempdir
 from time import monotonic, sleep
 
 from .filesystem import is_link, linked_directory_component
+from .render_windows import DialogError, WindowsLiveDialog
 
 
 EXE = "Ableton Live 12 Suite.exe"
 MAX_LOG_DELTA = 4 * 1024 * 1024
 LOADING = re.compile(r'Loading document "(.+\.als)"$', re.IGNORECASE)
+DOCUMENT_TRANSITIONS = ("Default App: Open document:", "Default App: Begin OnNew",
+                        "Default App: Begin OnQuit", "Default App: Begin InitApplication")
 
 
 class SetOpenError(Exception):
@@ -61,20 +64,22 @@ def _fresh_lines(log, cursor):
         data = stream.read(MAX_LOG_DELTA + 1)
     if len(data) > MAX_LOG_DELTA:
         raise SetOpenError("The open attempt exceeded the log observation window.")
-    start = 0 if cursor["line_boundary"] else data.find(b"\n") + 1
-    complete = data[start:data.rfind(b"\n") + 1]
-    return complete.decode("utf-8", errors="replace").splitlines()
+    lines = data.split(b"\n")
+    for index, raw in enumerate(lines[:-1]):
+        offset += len(raw) + 1
+        if index or cursor["line_boundary"]:
+            yield offset, raw.rstrip(b"\r").decode("utf-8", errors="replace")
 
 
 def _opened_file(lines):
     candidate = completed = None
     loaded = exchanging = False
-    for line in lines:
+    for offset, line in lines:
         _, marker, event = line.partition(": info: ")
         if not marker:
             continue
         match = LOADING.fullmatch(event)
-        if match or event.startswith(("Default App: Open document:", "Default App: Begin OnQuit")):
+        if match or event.startswith(DOCUMENT_TRANSITIONS):
             candidate = Path(match[1]) if match else None
             completed = None
             loaded = exchanging = False
@@ -84,26 +89,32 @@ def _opened_file(lines):
             completed = None
             exchanging = loaded
         elif event == "Default App: End ExchangeDocument":
-            completed = candidate if exchanging else None
+            completed = (candidate, offset, line) if exchanging else None
             candidate = None
             loaded = exchanging = False
     return completed
 
 
-def plan_set_open(root, path, log):
+def plan_set_open(root, path, log, *, from_set=None):
     root, path, identity = _saved_set(root, path)
     log = log.resolve(strict=True)
     plan = {"status": "open_plan", "root": str(root), "set": str(path), "set_identity": identity,
             "log": str(log), "cursor": _cursor(log)}
+    if from_set is not None:
+        if not from_set.strip() or from_set.endswith("*"):
+            raise SetOpenError("Resolve unsaved changes and provide the current Set title.")
+        plan["prepared_dialog"] = {"from_set": from_set, "observation": WindowsLiveDialog().observe_open(from_set)}
     return plan | {"id": _fingerprint(plan)}
 
 
-def _load_plan(plan_path):
+def _load_plan(plan_path, expected_plan_id=None):
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
         identifier = plan.pop("id")
         if plan["status"] != "open_plan" or identifier != _fingerprint(plan):
             raise SetOpenError("The Set open plan changed. Preview it again.")
+        if expected_plan_id is not None and identifier != expected_plan_id:
+            raise SetOpenError("The Set open plan differs from the approved plan ID.")
         _, target, identity = _saved_set(plan["root"], plan["set"])
         if identity != plan["set_identity"]:
             raise SetOpenError("The target Set changed. Preview it again.")
@@ -115,13 +126,14 @@ def _load_plan(plan_path):
 def _observe_open(log, cursor, target):
     result = {"status": "open_unverified", "set": str(target), "evidence": "live_log"}
     observed = _opened_file(_fresh_lines(log, cursor))
-    if observed == target:
-        return result | {"status": "open_observed"}
+    if observed is not None and observed[0] == target:
+        return result | {"status": "open_observed", "observation_id": _fingerprint(
+            (str(log), cursor["device"], cursor["inode"], observed[1], observed[2], str(target)))}
     return result
 
 
-def verify_set_open(plan_path):
-    plan, target = _load_plan(plan_path)
+def verify_set_open(plan_path, *, expected_plan_id=None):
+    plan, target = _load_plan(plan_path, expected_plan_id)
     return _observe_open(Path(plan["log"]), plan["cursor"], target)
 
 
@@ -136,7 +148,7 @@ def _cold_launch_lock():
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError as error:
-            raise SetOpenError("Another LiveOps cold open is in progress.") from error
+            raise SetOpenError("Another LiveOps Set open is in progress.") from error
         try:
             yield
         finally:
@@ -160,8 +172,14 @@ def _require_live_closed():
         raise SetOpenError("Close Live before using automatic open. With Live open, use the guided Open dialog.")
 
 
-def apply_set_open(plan_path, executable):
-    plan, target = _load_plan(plan_path)
+def apply_set_open(plan_path, executable, *, expected_plan_id=None):
+    plan, target = _load_plan(plan_path, expected_plan_id)
+    if "prepared_dialog" in plan:
+        if executable is not None:
+            raise SetOpenError("The prepared Open dialog plan does not use --live-executable.")
+        return _apply_prepared_dialog(plan, target)
+    if executable is None:
+        raise SetOpenError("Supply --live-executable for an open plan without a prepared dialog.")
     executable = executable.resolve(strict=True)
     if executable.name != EXE or not executable.is_file():
         raise SetOpenError(f"Choose the installed {EXE}.")
@@ -179,9 +197,41 @@ def apply_set_open(plan_path, executable):
         result = {"status": "open_unverified", "set": str(target), "evidence": "live_log"}
         try:
             while process.poll() is None and monotonic() < deadline:
-                if _observe_open(log, cursor, target)["status"] == "open_observed":
-                    return result | {"status": "open_observed", "process_id": process.pid}
+                observed = _observe_open(log, cursor, target)
+                if observed["status"] == "open_observed":
+                    return observed | {"process_id": process.pid}
                 sleep(0.25)
         except (SetOpenError, OSError, KeyboardInterrupt) as error:
             return result | {"process_id": process.pid, "message": str(error)}
         return result | {"process_id": process.pid, "message": "Live did not confirm the open. Inspect Live before retrying."}
+
+
+def _apply_prepared_dialog(plan, target):
+    prepared = plan["prepared_dialog"]
+    title, expected = prepared["from_set"], prepared["observation"]
+    dialog = WindowsLiveDialog()
+    log = Path(plan["log"])
+    unverified = {"status": "open_unverified", "set": str(target), "evidence": "live_log"}
+    with _cold_launch_lock():
+        if dialog.observe_open(title) != expected:
+            raise SetOpenError("Live Set or Open dialog evidence changed since planning.")
+        _, _, identity = _saved_set(plan["root"], target)
+        if identity != plan["set_identity"]:
+            raise SetOpenError("The target Set changed before Open. Preview it again.")
+        cursor = _cursor(log)
+        try:
+            dialog.dispatch_open(title, expected, target)
+        except DialogError as error:
+            if not error.uncertain:
+                raise
+            return unverified | {"message": str(error)}
+        deadline = monotonic() + 30
+        try:
+            while monotonic() < deadline:
+                observed = _observe_open(log, cursor, target)
+                if observed["status"] == "open_observed":
+                    return observed
+                sleep(0.25)
+        except (OSError, SetOpenError, KeyboardInterrupt) as error:
+            return unverified | {"message": str(error) or "Open interrupted. Check Live before retrying."}
+    return unverified | {"message": "Live did not confirm the open. Check for a save prompt before retrying."}

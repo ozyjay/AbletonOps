@@ -7,9 +7,12 @@ def report() -> dict:
         ("library refresh", "index"),
         ("library search", "read"),
         ("archive dependencies", "supplied_references"),
+        ("archive dependencies --set", "saved_file_references"),
         ("archive snapshot", "preview_and_apply"),
         ("archive restore", "preview_and_apply"),
         ("archive retire", "preview_and_apply"),
+        ("set plan-save-as", "preview"),
+        ("set verify-save-as", "read_back"),
     ]
     operations = [{"command": command, "adapter": "filesystem", "mode": mode} for command, mode in offline]
     operations.extend(
@@ -24,7 +27,17 @@ def report() -> dict:
     operations.extend((
         {"command": "set plan-open", "adapter": "live_log", "mode": "preview"},
         {"command": "set verify-open", "adapter": "live_log", "mode": "read_back"},
-        {"command": "set apply-open", "adapter": "windows_process", "mode": "cold_open"},
+        {"command": "set apply-open", "adapter": "windows_process", "mode": "cold_open",
+         "host_evidence": {"live_version": "12.4.16", "edition": "Suite", "locale": "English",
+                           "record": "docs/development/liveops-proposal.md#project-and-set-lifecycle"}},
+        {"command": "set apply-open", "adapter": "windows-uia", "mode": "prepared_dialog_open",
+         "host_evidence": {"live_version": "12.4.16", "edition": "Suite", "locale": "English",
+                           "record": "docs/development/liveops-proposal.md#project-and-set-lifecycle"}},
+        {"command": "set apply-save-as", "adapter": "windows-uia", "mode": "prepared_dialog_save_as"},
+        {"command": "library stage-sample-bridge", "adapter": "filesystem", "mode": "stage_setup"},
+        {"command": "library plan-sample-load", "adapter": "abletonosc_sample_bridge", "mode": "preview"},
+        {"command": "library apply-sample-load", "adapter": "abletonosc_sample_bridge", "mode": "dispatch_and_verify"},
+        {"command": "library verify-sample-load", "adapter": "abletonosc_sample_bridge", "mode": "read_back"},
         {"command": "render plan", "adapter": "guided_live_ui", "mode": "offline_preview"},
         {"command": "render apply", "adapter": "guided_live_ui", "mode": "handoff"},
         {"command": "render plan", "adapter": "windows-uia", "mode": "preview"},

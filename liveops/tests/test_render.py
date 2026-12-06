@@ -146,6 +146,19 @@ class RenderTests(unittest.TestCase):
         with wave.open(str(self.output), "rb") as existing:
             self.assertEqual(existing.readframes(1), b"\x01\x00\x00\x00\x00\x00")
 
+        digest = recovered["wav"]["sha256"]
+        args = ("recover", "--plan", str(self.plan_path), "--sha256")
+        blocked = self.cli(*args, digest, expected=1)
+        self.assertIn("occupied", blocked["error"]["message"])
+        self.output.rename(self.root / "existing.wav")
+        mismatch = self.cli(*args, "0" * 64, expected=1)
+        self.assertIn("approved SHA-256", mismatch["error"]["message"])
+        self.assertFalse(self.output.exists())
+        published = self.cli(*args, digest)
+        self.assertEqual(published["status"], "verified_output")
+        self.assertEqual(published["wav"]["sha256"], digest)
+        self.assertEqual(self.cli("verify", "--plan", str(self.plan_path)), published)
+
     def test_uncertain_dispatch_cannot_use_an_unrelated_output(self):
         self.plan()
 

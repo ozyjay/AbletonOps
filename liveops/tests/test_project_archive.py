@@ -1,5 +1,6 @@
 from contextlib import redirect_stdout
 import errno
+import gzip
 from io import StringIO
 import json
 import os
@@ -8,6 +9,7 @@ from shutil import copy2
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from xml.sax.saxutils import quoteattr
 
 from liveops.cli import main
 from liveops.project_archive import _manifest
@@ -208,3 +210,31 @@ class ProjectArchiveTests(unittest.TestCase):
         self.assertEqual(result["coverage"], "supplied_references")
         self.assertEqual([item["status"] for item in result["media"]], ["internal", "external", "missing", "unknown"])
         self.assertEqual([item["status"] for item in result["runtime_requirements"]], ["unknown", "unknown"])
+
+    def test_saved_media_checks_collected_path_and_fallback_independently(self):
+        (self.project / "Samples" / "Kick.wav").write_bytes(b"collected")
+        fallback = self.root / "Former location" / "Kick.wav"
+        recorded = f"""
+            <FileRef><RelativePathType Value="3"/><RelativePath Value="Samples/Kick.wav"/>
+                <Path Value={quoteattr(str(fallback))}/></FileRef>
+        """
+        contents = f"""
+            <Ableton><LiveSet>{recorded}{recorded}
+                <FileRef><RelativePathType Value="2"/><RelativePath Value="Other/Kick.wav"/></FileRef>
+            </LiveSet></Ableton>
+        """
+        (self.project / "First.als").write_bytes(gzip.compress(contents.encode()))
+        output = StringIO()
+        with redirect_stdout(output):
+            code = main(["archive", "dependencies", "--project", str(self.project),
+                         "--set", "First.als", "--set", "Second.als", "--json"])
+        self.assertEqual(code, 1)
+        observed, unavailable = json.loads(output.getvalue())["saved_sets"]
+        self.assertEqual(observed["status"], "observed")
+        unknown, collected = observed["references"]
+        self.assertEqual(unknown["relative"]["status"], "unknown")
+        self.assertEqual(collected["relative"]["status"], "internal")
+        self.assertEqual(collected["relative"]["reference"], "Samples/Kick.wav")
+        self.assertEqual(collected["absolute"]["status"], "missing")
+        self.assertEqual(collected["absolute"]["path"], str(fallback))
+        self.assertEqual(unavailable["status"], "unavailable")

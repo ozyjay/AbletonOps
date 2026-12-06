@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from liveops.cli import main
+from liveops.render_windows import DialogError
 from liveops.set_open import EXE, SetOpenError
 
 
@@ -53,8 +54,34 @@ class SetOpenTests(unittest.TestCase):
                     "Default App: Begin ExchangeDocument")
         self.assertEqual(self.call("verify-open", "--plan", self.plan, expected=1)["status"], "open_unverified")
         self.append("Default App: End ExchangeDocument")
-        self.assertEqual(self.call("verify-open", "--plan", self.plan)["status"], "open_observed")
+        opened = self.call("verify-open", "--plan", self.plan)
+        self.assertEqual(opened["status"], "open_observed")
+        self.append("Unrelated log entry")
+        self.assertEqual(self.call("verify-open", "--plan", self.plan)["observation_id"], opened["observation_id"])
+        self.complete_open(self.target)
+        reopened = self.call("verify-open", "--plan", self.plan)
+        self.assertNotEqual(reopened["observation_id"], opened["observation_id"])
         self.append("Default App: Begin OnQuit")
+        self.assertEqual(self.call("verify-open", "--plan", self.plan, expected=1)["status"], "open_unverified")
+
+    def test_observation_id_identifies_the_exchange_across_checkpoints(self):
+        self.preview()
+        early_plan = self.plan.read_text(encoding="utf-8")
+        self.append("An unrelated entry with Unicode \u266b")
+        self.preview()
+        self.complete_open(self.target)
+        later = self.call("verify-open", "--plan", self.plan)
+        rejected = self.call("verify-open", "--plan", self.plan, "--expected-plan-id",
+                             json.loads(early_plan)["id"], expected=1)
+        self.assertIn("approved plan ID", rejected["error"]["message"])
+        self.plan.write_text(early_plan, encoding="utf-8")
+        self.assertEqual(self.call("verify-open", "--plan", self.plan), later)
+
+    def test_new_invalidates_the_open_before_the_document_exchange(self):
+        self.preview()
+        self.complete_open(self.target)
+        self.assertEqual(self.call("verify-open", "--plan", self.plan)["status"], "open_observed")
+        self.append("Default App: Begin OnNew")
         self.assertEqual(self.call("verify-open", "--plan", self.plan, expected=1)["status"], "open_unverified")
 
     def test_verify_rejects_log_truncation_or_changed_target(self):
@@ -83,6 +110,44 @@ class SetOpenTests(unittest.TestCase):
                 return Mock(pid=42, **{"poll.return_value": None})
 
             run.side_effect = launch
+            self.append("Unrelated entry between preview and launch")
             with patch("liveops.set_open._require_live_closed"):
-                self.assertEqual(self.call(*args)["status"], "open_observed")
+                opened = self.call(*args)
+            self.assertEqual(opened["status"], "open_observed")
+            self.assertEqual(self.call("verify-open", "--plan", self.plan)["observation_id"],
+                             opened["observation_id"])
             run.assert_called_once()
+
+    def test_prepared_open_rejects_changed_dialog_and_verifies_exact_exchange(self):
+        state = {"title": "Previous - Ableton Live 12 Suite", "dialog": "42"}
+        plan_args = ("plan-open", "--root", self.root, "--set", self.target, "--log", self.log, "--from-set")
+        with (
+            patch("liveops.set_open.WindowsLiveDialog") as dialog_class,
+            patch("liveops.set_open._cold_launch_lock", nullcontext),
+        ):
+            dialog = dialog_class.return_value
+            dialog.observe_open.return_value = state
+            dirty = self.call(*plan_args, "Previous*", expected=1)
+            self.assertIn("unsaved changes", dirty["error"]["message"])
+            plan = self.call(*plan_args, "Previous")
+            self.plan.write_text(json.dumps(plan), encoding="utf-8")
+            apply = ("apply-open", "--plan", self.plan)
+            dialog.observe_open.return_value = state | {"dialog": "other"}
+            self.assertEqual(self.call(*apply, expected=1)["status"], "rejected")
+            dialog.dispatch_open.assert_not_called()
+            dialog.observe_open.return_value = state
+            wrong = self.call(*apply, "--expected-plan-id", "wrong", expected=1)
+            self.assertIn("approved plan ID", wrong["error"]["message"])
+            dialog.dispatch_open.assert_not_called()
+            dialog.dispatch_open.side_effect = lambda *_: self.complete_open(self.target)
+            self.append("Unrelated entry between preview and Open")
+            opened = self.call(*apply, "--expected-plan-id", plan["id"])
+            self.assertEqual(opened["status"], "open_observed")
+            self.assertEqual(self.call("verify-open", "--plan", self.plan)["observation_id"],
+                             opened["observation_id"])
+            dialog.dispatch_open.assert_called_once_with("Previous", state, self.target)
+
+            dialog.dispatch_open.reset_mock()
+            dialog.dispatch_open.side_effect = DialogError("Lost Open result.", uncertain=True)
+            self.assertEqual(self.call(*apply, expected=1)["status"], "open_unverified")
+            dialog.dispatch_open.assert_called_once_with("Previous", state, self.target)

@@ -19,7 +19,10 @@ from .load_plan import (
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import render_command
+from .render_windows import DialogError
 from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_open
+from .set_save import save_as_command
+from .sample_load import apply_sample_load, plan_sample_load, stage_sample_bridge, verify_automated_sample_load
 
 
 class UsageError(Exception):
@@ -63,6 +66,24 @@ def _library_parser(commands) -> None:
     plan.add_argument("--scene", type=_integer("Scene", 1), help="One-based empty Session slot for a sample.")
     plan.add_argument("--inspection", type=Path, help="Current JSON from livecontrol inspect --json.")
     plan.add_argument("--observed-set-title", help="Set title observed in Live when taking the inspection.")
+    sample = actions.add_parser("plan-sample-load", help="Preview automated audio import through the sample bridge.")
+    sample.add_argument("--config", type=Path)
+    sample.add_argument("--root", required=True)
+    sample.add_argument("--set-open-plan", type=Path, required=True)
+    sample.add_argument("--track", required=True)
+    sample.add_argument("--scene", type=_integer("Scene", 1), required=True)
+    sample.add_argument("relative_path")
+    sample.add_argument("--json", action="store_true")
+    for name, help_text in (("apply-sample-load", "Import and read back the approved sample."),
+                            ("verify-sample-load", "Read back an automated sample plan without dispatch.")):
+        command = actions.add_parser(name, help=help_text)
+        command.add_argument("--plan", type=Path, required=True)
+        command.add_argument("--expected-plan-id", required=True)
+        command.add_argument("--json", action="store_true")
+    sample_stage = actions.add_parser("stage-sample-bridge", help="Stage a separate AbletonOSC copy with audio import.")
+    sample_stage.add_argument("--abletonosc", type=Path, required=True)
+    sample_stage.add_argument("--output", type=Path, required=True)
+    sample_stage.add_argument("--json", action="store_true")
     native = actions.add_parser("plan-native-device", help="Preview an append of a native Live Browser device.")
     native.add_argument("name", help="Exact native device name observed in Live's Browser.")
     native.add_argument("--category", choices=NATIVE_DEVICE_CATEGORIES, required=True)
@@ -123,13 +144,30 @@ def _set_parser(commands):
     plan = actions.add_parser("plan-open", help="Preview the target and record a fresh Live log checkpoint.")
     for name in ("root", "set", "log"):
         plan.add_argument(f"--{name}", type=Path, required=True)
+    plan.add_argument("--from-set", help="Current Set title with Live's Open dialog already prepared.")
     plan.add_argument("--json", action="store_true")
+    save_as = actions.add_parser("plan-save-as", help="Preview a guided Save As beside the source Set.")
+    for name in ("root", "source", "destination"):
+        save_as.add_argument(f"--{name}", type=Path, required=True)
+    save_as.add_argument("--track-name", required=True, help="Exact track name expected in the new Set.")
+    save_as.add_argument("--set-open-plan", type=Path, help="Verified source Set open plan for automated Save As.")
+    save_as.add_argument("--from-set", help="Current Live window title before the edition suffix, with its dirty marker.")
+    save_as.add_argument("--open-dialog", action="store_true", help="Open Save As in the foreground Live window.")
+    save_as.add_argument("--json", action="store_true")
+    apply_save = actions.add_parser("apply-save-as", help="Submit a prepared Save As dialog and verify the output.")
+    apply_save.add_argument("--plan", type=Path, required=True)
+    apply_save.add_argument("--expected-plan-id", required=True)
+    apply_save.add_argument("--json", action="store_true")
+    verify_save = actions.add_parser("verify-save-as", help="Check the saved output and source preservation.")
+    verify_save.add_argument("--plan", type=Path, required=True)
+    verify_save.add_argument("--json", action="store_true")
     for name in ("verify-open", "apply-open"):
         action = actions.add_parser(name)
         action.add_argument("--plan", type=Path, required=True)
         action.add_argument("--json", action="store_true")
+        action.add_argument("--expected-plan-id", help="Require the exact previously reviewed plan ID.")
         if name == "apply-open":
-            action.add_argument("--live-executable", type=Path, required=True)
+            action.add_argument("--live-executable", type=Path, help="Installed Live executable for a cold open.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -163,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
     dependencies = archive_actions.add_parser("dependencies", help="Classify references collected from Live.")
     dependencies.add_argument("--project", type=Path, required=True)
     dependencies.add_argument("--media", type=Path, action="append", default=[])
+    dependencies.add_argument("--set", dest="saved_sets", type=Path, action="append", default=[],
+                              help="Read recorded file paths in this saved Set within the Project.")
     dependencies.add_argument("--requires", type=_runtime_requirement, action="append", default=[])
     dependencies.add_argument("--json", action="store_true")
     try:
@@ -171,15 +211,17 @@ def main(argv: list[str] | None = None) -> int:
             result, exit_status = report(), 0
         elif args.command == "render":
             result, exit_status = render_command(args)
+        elif args.command == "set" and args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
+            result, exit_status = save_as_command(args)
         elif args.command == "set":
             try:
                 if args.action == "plan-open":
-                    result = plan_set_open(args.root, args.set, args.log)
+                    result = plan_set_open(args.root, args.set, args.log, from_set=args.from_set)
                 elif args.action == "apply-open":
-                    result = apply_set_open(args.plan, args.live_executable)
+                    result = apply_set_open(args.plan, args.live_executable, expected_plan_id=args.expected_plan_id)
                 else:
-                    result = verify_set_open(args.plan)
-            except (OSError, SetOpenError) as error:
+                    result = verify_set_open(args.plan, expected_plan_id=args.expected_plan_id)
+            except (OSError, SetOpenError, DialogError) as error:
                 result = {"status": "rejected", "error": {"code": "set_open_unavailable", "message": str(error)}}
             exit_status = int(result["status"] in {"open_unverified", "rejected"})
         elif args.command == "list-sets":
@@ -190,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "archive":
             try:
                 if args.action == "dependencies":
-                    result = report_dependencies(args.project, args.media, args.requires)
+                    result = report_dependencies(args.project, args.media, args.requires, args.saved_sets)
                 elif args.action == "retire":
                     result = retire_project(args.root, args.source, args.destination, args.archive, args.restored,
                                             expected=args.apply, reviewed=args.confirm_reviewed)
@@ -198,10 +240,17 @@ def main(argv: list[str] | None = None) -> int:
                     result = project_archive(args.action, args.root, args.source, args.destination, expected=args.apply)
             except OSError as error:
                 raise ArchiveError(str(error)) from error
-            exit_status = 0
+            exit_status = int(any(item["status"] == "unavailable" for item in result.get("saved_sets", [])))
         elif args.action == "verify-load":
             result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
             exit_status = 0
+        elif args.action == "stage-sample-bridge":
+            result, exit_status = stage_sample_bridge(args.abletonosc, args.output), 0
+        elif args.action == "apply-sample-load":
+            result = apply_sample_load(args.plan, args.expected_plan_id)
+            exit_status = int(result["status"] == "dispatch_unknown")
+        elif args.action == "verify-sample-load":
+            result, exit_status = verify_automated_sample_load(args.plan, args.expected_plan_id), 0
         elif args.action == "verify-device-load":
             result = verify_device_load(args.plan, args.before, args.after, args.before_chain,
                                         args.after_chain, args.observed_set_title, args.device_name)
@@ -223,6 +272,10 @@ def main(argv: list[str] | None = None) -> int:
                     result["target_observation"] = inspect_destination(
                         args.inspection, args.observed_set_title, result["destination"])
                 exit_status = 0
+            elif args.action == "plan-sample-load":
+                result = plan_sample_load(config, roots[0], args.relative_path, args.track, args.scene,
+                                          args.set_open_plan)
+                exit_status = 0
             else:
                 result = search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
                                       owner=config.filename)
@@ -235,7 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"liveops: {error}", file=sys.stderr)
         return 2
     except LoadPlanError as error:
-        code = "load_plan_unavailable" if args.action in {"plan-load", "plan-native-device"} else "load_unverified"
+        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-sample-load",
+                                                          "stage-sample-bridge"} else "load_unverified")
         _print_json({"error": {"code": code, "message": str(error)}}, args.json)
         return 1
     except ArchiveError as error:

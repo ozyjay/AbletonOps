@@ -63,6 +63,14 @@ def inspect_destination(inspection: Path, observed_set_title: str, destination: 
 def verify_sample_load(plan: Path, before: Path, after: Path, clip: Path | None, observed_set_title: str) -> dict:
     try:
         preview, initial, final = map(_read_json, (plan, before, after))
+        observed = _read_json(clip) if clip is not None else None
+    except (OSError, ValueError, TypeError, KeyError, IndexError) as error:
+        raise LoadPlanError("Supply the preview, both LiveControl inspections, and clip audio read-back.") from error
+    return verify_sample_observation(preview, initial, final, observed, observed_set_title)
+
+
+def verify_sample_observation(preview, initial, final, observed, observed_set_title):
+    try:
         asset, destination = preview["asset"], preview["destination"]
         if preview["status"] != "preview" or asset["type"] != "sample" or destination["placement"] != "empty_session_slot":
             raise LoadPlanError("Verification requires a sample load preview for an empty Session slot.")
@@ -80,14 +88,14 @@ def verify_sample_load(plan: Path, before: Path, after: Path, clip: Path | None,
             raise LoadPlanError("The destination track name is ambiguous after load.")
 
         # Live may name a previously empty audio track after the first imported sample.
-        initial["tracks"][index]["name"] = final_name
-        slot = next(slot for slot in initial["tracks"][index]["slots"] if slot["scene"] == scene)
-        slot["has_clip"] = True
-        if initial != final:
+        original = initial["tracks"][index]
+        slots = [slot | {"has_clip": True} if slot["scene"] == scene else slot for slot in original["slots"]]
+        expected_tracks = initial["tracks"][:]
+        expected_tracks[index] = original | {"name": final_name, "slots": slots}
+        if initial | {"tracks": expected_tracks} != final:
             raise LoadPlanError("The Session inventory changed outside the intended load.")
-        if clip is None:
+        if observed is None:
             raise LoadPlanError("The destination is occupied. Supply clip audio read-back to identify its source.")
-        observed = _read_json(clip)
         if (type(observed["scene"]) is not int or observed["scene"] != scene
                 or type(observed["track"]) not in (int, str) or observed["track"] not in (index + 1, final_name)):
             raise LoadPlanError("The audio read-back addresses a different slot.")

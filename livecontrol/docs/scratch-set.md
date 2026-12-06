@@ -35,6 +35,16 @@ python livecontrol/tests/fixtures/verify_scratch_render.py --single-dry single-d
 
 The checker expects 192,000 frames per export. The dry signal occupies frames 12,000–83,999, plus frames 108,000–179,999 in the two-clip export. It compares the dry clip PCM byte for byte, then checks that the return-enabled export starts at frame 12,000 and contains signal in the gap between the dry cutoff and the second clip’s expected onset. In the JSON report, each signal range includes the starting frame and excludes the ending frame. Keep the result with the exports and the `delivery inspect-stems` evidence.
 
+## Verify a bounded Arrangement automation edit
+
+Start from a disposable copy with a constant 120 BPM tempo. Use one continuous parameter on `LC Audio`, such as Utility Gain. Record its device position, parameter name, legal range and baseline. Add visible automation points before, inside and after the eight-beat region under test. Save a baseline copy and retain the envelope view. Use song beats for Arrangement positions.
+
+1. On a fresh copy, change the envelope only inside the named range. Inspect the same lane afterward and compare the outside points and boundary values with the baseline. Keep the range and intended values in the evidence.
+2. Play across the region and capture live parameter read-back before, inside and after it. If the read-back cadence cannot resolve the points, compare aligned Main WAVs over the same range and preserve the exact render settings.
+3. During playback on the disposable copy, override the same control with a verified parameter write. Dispatch `song restore-automation --json` once and read the parameter again as the envelope plays. Save the dispatch result and playback observations separately.
+
+The pinned AbletonOSC revision exposes the global restore operation and lacks Arrangement envelope point read and write handlers. The first host check can use Live's automation editor for the bounded edit. A future adapter must identify the exact lane and verify point preservation on both sides before advertising automated editing. [Live automation overview](https://docs.cycling74.com/userguide/m4l/live_automation/)
+
 ## Session skill prompts
 
 Rehearse these with the [Session skill](../.agents/skills/livecontrol-session/SKILL.md) and the isolated [workflow scenarios](../tests/test_session_workflows.py). Then use the same prompts on freshly opened disposable copies. Record each CLI command, result and final report. Count previews as zero writes and count each attempted apply once, even when a reply is lost.

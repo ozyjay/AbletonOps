@@ -8,11 +8,14 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Automation;
+using System.Windows.Forms;
 
 internal static class RenderDialog
 {
     private const string ExportName = "Export Audio/Video";
     private const string SaveName = "Save Audio File As:";
+    private const string OpenName = "Open Document:";
+    private static readonly string[] SetSaveAsNames = { "Save Live Set As:", "Save Live Set As", "Save Document As:" };
     private const string SuiteSuffix = " - Ableton Live 12 Suite";
     private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     private static bool submitted;
@@ -77,6 +80,29 @@ internal static class RenderDialog
         return dialog;
     }
 
+    private static AutomationElement ActiveDocumentDialog(AutomationElement owner, bool save)
+    {
+        if (!save) return ActiveDialog(owner, OpenName);
+        string title = AutomationElement.FromHandle(GetForegroundWindow()).Current.Name;
+        if (!SetSaveAsNames.Contains(title)) throw new InvalidOperationException("Expected Live's Save As dialog.");
+        return ActiveDialog(owner, title);
+    }
+
+    private static void OpenSaveAs(AutomationElement window)
+    {
+        if (!window.Current.IsEnabled ||
+            !Automation.Compare(window, AutomationElement.FromHandle(GetForegroundWindow())))
+            throw new InvalidOperationException("Bring the reviewed Live Set window to the foreground.");
+        SendKeys.SendWait("^+s");
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < 5)
+        {
+            if (SetSaveAsNames.Contains(AutomationElement.FromHandle(GetForegroundWindow()).Current.Name)) return;
+            Thread.Sleep(75);
+        }
+        throw new InvalidOperationException("Live did not show the expected Save As dialog.");
+    }
+
     private static Dictionary<string, string> Observe(AutomationElement window, AutomationElement dialog)
     {
         var evidence = new Dictionary<string, string>();
@@ -111,6 +137,71 @@ internal static class RenderDialog
     private static void Invoke(AutomationElement item)
     {
         ((InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+    }
+
+    private static AutomationElement DocumentFilename(AutomationElement dialog)
+    {
+        var fields = dialog.FindAll(TreeScope.Descendants, new AndCondition(
+            new OrCondition(
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "1148"),
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "1001")),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+            new PropertyCondition(AutomationElement.NameProperty, "File name:")));
+        if (fields.Count != 1) throw new InvalidOperationException("Expected one editable File name field.");
+        return fields[0];
+    }
+
+    private static Dictionary<string, string> ObserveDocumentDialog(AutomationElement window, AutomationElement dialog)
+    {
+        var state = new Dictionary<string, string>();
+        state["title"] = window.Current.Name;
+        state["process"] = window.Current.ProcessId.ToString();
+        using (var process = Process.GetProcessById(window.Current.ProcessId))
+            state["process_started"] = process.StartTime.ToUniversalTime().Ticks.ToString();
+        state["window"] = window.Current.NativeWindowHandle.ToString();
+        state["dialog"] = dialog.Current.NativeWindowHandle.ToString();
+        state["filename"] = Value(DocumentFilename(dialog));
+        return state;
+    }
+
+    private static bool SameEvidence(Dictionary<string, string> actual, Dictionary<string, string> expected)
+    {
+        return expected != null && actual.Count == expected.Count &&
+            actual.All(entry => expected.ContainsKey(entry.Key) && expected[entry.Key] == entry.Value);
+    }
+
+    private static void RunDocumentDialog(string[] args, AutomationElement window, bool save)
+    {
+        if (!save && args[1].EndsWith("*", StringComparison.Ordinal))
+            throw new InvalidOperationException("Resolve unsaved changes in Live before applying an Open plan.");
+        string buttonName = save ? "Save" : "Open";
+        if (args[0] == "save-as-prepare") OpenSaveAs(window);
+        var dialog = ActiveDocumentDialog(window, save);
+        var state = ObserveDocumentDialog(window, dialog);
+        if (args[0].EndsWith("-apply", StringComparison.Ordinal))
+        {
+            var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
+            if (!SameEvidence(state, expected))
+                throw new InvalidOperationException("Live Set or document dialog evidence changed.");
+            var filename = (ValuePattern)DocumentFilename(dialog).GetCurrentPattern(ValuePattern.Pattern);
+            var button = dialog.FindFirst(TreeScope.Descendants, new AndCondition(
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "1"),
+                new PropertyCondition(AutomationElement.NameProperty, buttonName),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
+            if (button == null) throw new InvalidOperationException("Expected the " + buttonName + " button.");
+            var target = args[2];
+            if (!Path.IsPathRooted(target) || (save ? File.Exists(target) || Directory.Exists(target) : !File.Exists(target)) ||
+                !Automation.Compare(dialog, ActiveDocumentDialog(window, save)))
+                throw new InvalidOperationException("The planned destination or Live dialog changed.");
+            filename.SetValue(target);
+            if (filename.Current.Value != target || window.Current.Name != state["title"] ||
+                (save && (File.Exists(target) || Directory.Exists(target))) ||
+                !Automation.Compare(dialog, ActiveDocumentDialog(window, save)))
+                throw new InvalidOperationException("The file selection or Live dialog changed.");
+            submitted = true;
+            Invoke(button);
+        }
+        Console.WriteLine(Json.Serialize(state));
     }
 
     private static AutomationElement WaitForSave(AutomationElement window)
@@ -161,13 +252,34 @@ internal static class RenderDialog
     private static void Run(string[] args)
     {
         var window = MainWindow(args[1]);
+        if (args[0] == "open-observe" || args[0] == "open-apply")
+        {
+            RunDocumentDialog(args, window, false);
+            return;
+        }
+        if (args[0] == "save-as-observe" || args[0] == "save-as-apply" || args[0] == "save-as-prepare")
+        {
+            RunDocumentDialog(args, window, true);
+            return;
+        }
+        if (args[0] == "save-as-active")
+        {
+            using (var process = Process.GetProcessById(window.Current.ProcessId))
+            {
+                Console.WriteLine(Json.Serialize(new Dictionary<string, string> {
+                    {"process", window.Current.ProcessId.ToString()},
+                    {"process_started", process.StartTime.ToUniversalTime().Ticks.ToString()},
+                    {"enabled", window.Current.IsEnabled.ToString()},
+                }));
+            }
+            return;
+        }
         var dialog = ActiveDialog(window, ExportName);
         var state = Observe(window, dialog);
         if (args[0] == "apply")
         {
             var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
-            if (state.Count != expected.Count || state.Any(entry =>
-                !expected.ContainsKey(entry.Key) || expected[entry.Key] != entry.Value) ||
+            if (!SameEvidence(state, expected) ||
                 !Automation.Compare(dialog, ActiveDialog(window, ExportName)))
                 throw new InvalidOperationException("Live Set or Export dialog evidence changed.");
             Dispatch(window, dialog, args[2]);
@@ -187,7 +299,7 @@ internal static class RenderDialog
                 bool acquired;
                 try { acquired = gate.WaitOne(0); }
                 catch (AbandonedMutexException) { acquired = true; }
-                if (!acquired) throw new InvalidOperationException("Another LiveOps render owns the Export dialog.");
+                if (!acquired) throw new InvalidOperationException("Another LiveOps operation owns the Live dialog.");
                 try { Run(args); }
                 finally { gate.ReleaseMutex(); }
             }

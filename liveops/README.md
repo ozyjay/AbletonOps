@@ -121,6 +121,27 @@ liveops library plan-native-device 'CC Control' --category 'MIDI Effects' `
 
 Save the output as the plan for `verify-device-load` and omit `--device-name` to use the name recorded in the plan.
 
+### Load a sample through LiveOps
+
+Install LiveControl in the same Python environment as LiveOps. Stock AbletonOSC lacks the Session audio import endpoint. Stage a separate copy of the pinned AbletonOSC Remote Script with the LiveOps extension.
+
+```powershell
+liveops library stage-sample-bridge --abletonosc 'E:\Live User Library\Remote Scripts\AbletonOSC' --output '.local-checks\sample-bridge\AbletonOSC' --json
+```
+
+Keep the original script outside the Remote Scripts directory as a backup. With Live closed, install the staged folder as `AbletonOSC` in Remote Scripts, then reopen Live with AbletonOSC selected in Settings. The staged version listens on `127.0.0.1` only and requires Live's Remote Script API to expose the active Set path and audio clip creation. Restore the original folder and restart Live to roll back.
+
+Refresh the index and identify the sample's root and relative path. Open or verify the target Set with a [Set open plan](#open-a-saved-set), then preview an empty slot on an audio track and apply the returned ID.
+
+```powershell
+liveops library plan-sample-load --config library.toml --root samples --set-open-plan open.json --track '4-Audio' --scene 1 --json -- 'Kick.wav' |
+    Set-Content -Encoding utf8 sample.json
+$sampleId = (Get-Content -Raw sample.json | ConvertFrom-Json).id
+liveops library apply-sample-load --plan sample.json --expected-plan-id $sampleId --json
+```
+
+LiveOps rechecks the indexed file and live inventory. The Remote Script checks the exact saved Set path and empty destination in Live before importing. LiveOps then verifies the clip audio path and Session inventory. After an uncertain result, use `library verify-sample-load --plan sample.json --expected-plan-id $sampleId --json` to read the slot without another import.
+
 ## Snapshot and restore a saved Project
 
 Use a saved Project folder with an `Ableton Project Info` directory. Put the source and destinations under one explicit root. Review the preview before applying it. Both destination directories must be new, with existing parents.
@@ -144,6 +165,14 @@ Record the references observed in Live with `archive dependencies`. Relative med
 liveops archive dependencies --project $restored --media 'Samples/Kick.wav' --media 'E:\Samples\Bass.wav' --requires 'plugin:Example Synth' --json
 ```
 
+Repeat `--set` to inspect the saved file references in specific Sets within the Project. The report checks collected project-relative paths and recorded absolute paths independently. When testing portability, use it to identify the exact external path to make unavailable before reopening the restored copy.
+
+```powershell
+liveops archive dependencies --project $restored --set 'Song.als' --set 'Song v2.als' --json
+```
+
+Saved-path checks cover project-relative references observed in Live 12.4.16 and local absolute paths. Other saved path forms report `unknown`. A Set that cannot be read returns a nonzero exit status and preserves findings for the other requested Sets. Keep checking plug-ins, Packs and Max for Live devices in Live.
+
 The report classifies supplied media as internal, external, missing, or unknown. Runtime requirements accept `plugin:NAME`, `pack:NAME`, and `max_for_live:NAME`, with availability reported as unknown. The supplied-reference report describes the inspected paths. Use Live's File Manager across all Sets for dependency coverage before moving or retiring a Project.
 
 ## Open a saved Set
@@ -158,7 +187,32 @@ liveops set plan-open --root 'D:\Music' --set 'D:\Music\Demo Project\Demo.als' -
 liveops set apply-open --plan .\open-plan.json --live-executable $live --json
 ```
 
-Use the actual installed executable path. Automatic open requires Live to be closed. If Live is already open, use the fresh plan, choose Open in Live and handle any Save or Cancel prompt there, then run `liveops set verify-open --plan .\open-plan.json --json`. An incomplete or different open returns `open_unverified`. If the log rotates, capture a fresh plan before the next attempt.
+Use the actual installed executable path and an interactive Windows session with access to Live’s normal profile. The executable route requires Live to be closed. If Live is already open, use the fresh plan, choose Open in Live and handle any Save or Cancel prompt there, then run `liveops set verify-open --plan .\open-plan.json --json`. An incomplete or different open returns `open_unverified`. If the log rotates, capture a fresh plan before the next attempt.
+
+The prepared-dialog adapter targets English Live 12.4.16 Suite. Resolve any unsaved changes first, then open Live's Open Document dialog. Add `--from-set 'Current Set Title'` to `plan-open` and omit `--live-executable` when applying. LiveOps rechecks that exact dialog, submits the full path, and waits for the log to confirm the exchange. Handle any unexpected prompt directly in Live. Qualification of this route in Live is pending.
+
+## Verify a guided Save As
+
+With the source Set active in Live, preview a fresh version beside it. Choose an exact track name that should appear in the saved output. A track name added or changed during the edit gives the check a way to distinguish the new version.
+
+```powershell
+liveops set plan-save-as --root E:\Projects --source 'E:\Projects\Song Project\Song.als' --destination 'E:\Projects\Song Project\Song v2.als' --track-name 'Bass Edit' --json |
+    Set-Content -Encoding utf8 save-as.json
+liveops set verify-save-as --plan save-as.json --json
+```
+
+Between those commands, use **Save Live Set As** in Live and confirm the planned destination. Cancel if Live reports a collision. Verification reads the complete compressed Set, checks the expected track, confirms the source SHA-256 is unchanged, and reports the new file's SHA-256. Confirm the active title in Live and reopen the new file by full path when the next operation requires a fresh Set observation ID.
+
+On Windows with Live 12.4.16 Suite in English, LiveOps can fill and submit the Save As dialog. Use the verified open plan for the source Set and pass the exact current Set title before the edition suffix, including `*` when Live shows unsaved changes. Add `--open-dialog` to open the dialog when Live is foreground, or open the dialog first and omit that flag.
+
+```powershell
+liveops set plan-save-as --root E:\Projects --source 'E:\Projects\Song Project\Song.als' --destination 'E:\Projects\Song Project\Song v2.als' --track-name 'Bass Edit' --set-open-plan open.json --from-set 'Song*' --json |
+    Set-Content -Encoding utf8 save-as.json
+$saveId = (Get-Content -Raw save-as.json | ConvertFrom-Json).id
+liveops set apply-save-as --plan save-as.json --expected-plan-id $saveId --json
+```
+
+Apply rechecks the dialog and source hash, submits the new file path and verifies the saved file and active title in the same Live process. The adapter stops at a collision prompt. If dispatch is uncertain, inspect Live and use `verify-save-as` with the same plan. Reopen the version you want to edit before reusing Set-scoped selectors.
 
 ## Render a Main WAV
 
@@ -181,7 +235,7 @@ liveops render verify --plan .\render-plan.json --json
 
 Use the exact Set title from Live, including an unsaved-change asterisk when displayed. Beats are zero-based quarter-note beats in sixteenth-note increments. The translation assumes 4/4 throughout the range. `--constant-tempo` asserts constant tempo across the export range. LiveOps checks the displayed tempo and signature. For this example the dialog shows start `3.1.1`, length `2.0.0`, and the plan expects 192,000 frames. Confirm musical playback, routing and automation in Live before planning.
 
-Apply rechecks the window and dialog, invokes Export and Save, waits up to 120 seconds, verifies the staged WAV, and publishes with a no-overwrite rename. For `dispatch_unknown`, inspect Live's dialog and run verify with the original plan. A complete staging file returns `verified_staged_wav`, including when a different file occupies the destination. The WAV can be recovered from staging after Live finishes. A new automated plan verifies the final output against the digest recorded in staging before publication. Older plan files can report WAV metadata with `provenance: "unrecorded"`. Keep the plan and staging directory for recovery.
+Apply rechecks the window and dialog, invokes Export and Save, waits up to 120 seconds, verifies the staged WAV, and publishes with a no-overwrite rename. For `dispatch_unknown`, inspect Live's dialog and run verify with the original plan. A complete staging file returns `verified_staged_wav`, including when a different file occupies the destination. Once Live finishes and the destination is clear, run `liveops render recover --plan <plan.json> --sha256 <verified digest> --json` with the `wav.sha256` from verify. This publishes the staged WAV without calling Live again. A new automated plan verifies the final output against the digest recorded in staging before publication. Older plan files can report WAV metadata with `provenance: "unrecorded"`. Keep the plan and staging directory for recovery.
 
 With `--adapter guided`, plan works offline, apply prints the export handoff, and verify reads the file after a manual export. Omit `--constant-tempo` in guided mode when the expected frame count is unknown. [Host verification](../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)
 

@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from abletonops_mcp import serve
+from abletonops_mcp import _clip_plan_id, serve
 from bridge_lock import BridgeBusy, live_bridge_lock
 
 
@@ -18,12 +19,20 @@ def request(request_id, method, **params):
 
 
 class BridgeTests(unittest.TestCase):
-    def exchange(self, *requests, approved_render=None):
+    def setUp(self):
+        state_directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("bridge_lock.gettempdir", return_value=state_directory))
+
+    def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None):
         incoming = io.BytesIO(b"".join((json.dumps(item) + "\n").encode() for item in requests))
         outgoing = io.BytesIO()
         plan, plan_id = approved_render or (None, None)
+        open_id, executable = approved_open or (None, None)
+        clip_plan, clip_id = approved_clip or (None, None)
         options = SimpleNamespace(liveops="ops.exe", livecontrol="control.exe", config="library.toml",
-                                  approved_render_plan=plan, approved_render_id=plan_id)
+                                  approved_render_plan=plan, approved_render_id=plan_id, set_open_plan=set_open_plan,
+                                  approved_set_open_id=open_id, live_executable=executable,
+                                  clip_create_plan=clip_plan, approved_clip_create_id=clip_id)
         serve(options, incoming, outgoing)
         return [json.loads(line) for line in outgoing.getvalue().splitlines()]
 
@@ -107,6 +116,288 @@ class BridgeTests(unittest.TestCase):
             result = self.exchange(init, ready, apply, approved_render=(plan, plan_id))[-1]["result"]
         cli.assert_not_called()
         self.assertEqual(result["structuredContent"]["error"]["code"], "bridge_busy")
+
+    def test_bound_inspect_rejects_stale_observation_and_switch_during_read(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        current = {"status": "open_observed", "set": "Example.als", "observation_id": "first"}
+        reopened = current | {"observation_id": "second"}
+
+        def response(data):
+            return subprocess.CompletedProcess([], 0, json.dumps(data).encode())
+
+        with patch("abletonops_mcp.subprocess.run", side_effect=[
+            response(current), response({"tracks": []}), response(current),
+            response(reopened),
+            response(reopened), response({"tracks": []}), response(current),
+        ]) as run:
+            outputs = self.exchange(init, ready,
+                                    request(2, "tools/call", name="livecontrol_inspect"),
+                                    request(3, "tools/call", name="livecontrol_inspect",
+                                            arguments={"observation_id": "first"}),
+                                    request(4, "tools/call", name="livecontrol_inspect",
+                                            arguments={"observation_id": "second"}),
+                                    set_open_plan="open-plan.json", approved_open=("a" * 64, None))
+        self.assertEqual(outputs[1]["result"]["structuredContent"],
+                         {"tracks": [], "set_path": "Example.als", "observation_id": "first"})
+        for output in outputs[2:]:
+            self.assertEqual(output["result"]["structuredContent"]["error"]["code"], "set_changed")
+        self.assertEqual([call.args[0][0] for call in run.call_args_list],
+                         ["ops.exe", "control.exe", "ops.exe", "ops.exe", "ops.exe", "control.exe", "ops.exe"])
+        for call in run.call_args_list:
+            if call.args[0][0] == "ops.exe":
+                self.assertEqual(call.args[0][-2:], ["--expected-plan-id", "a" * 64])
+
+    def test_approved_open_holds_bridge_lock_until_liveops_returns(self):
+        plan, plan_id = "approved-open.json", "a" * 64
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        apply = request(4, "tools/call", name="liveops_set_open", arguments={"plan_id": plan_id})
+        self.assertEqual(self.exchange(init, ready, apply, set_open_plan=plan)[-1]["error"]["code"], -32602)
+        inside = False
+
+        @contextmanager
+        def lock():
+            nonlocal inside
+            inside = True
+            try:
+                yield
+            finally:
+                inside = False
+
+        def run(command, **options):
+            self.assertTrue(inside)
+            self.assertEqual(command, ["ops.exe", "set", "apply-open", "--plan", plan,
+                                       "--expected-plan-id", plan_id, "--json", "--live-executable", "Live.exe"])
+            self.assertIsNone(options["timeout"])
+            return subprocess.CompletedProcess(command, 0, b'{"status":"open_observed"}')
+
+        with patch("abletonops_mcp.live_bridge_lock", lock), patch("abletonops_mcp.subprocess.run", side_effect=run) as cli:
+            responses = self.exchange(init, ready, request(2, "tools/list"),
+                                      request(3, "tools/call", name="liveops_set_open",
+                                              arguments={"plan_id": "different"}), apply,
+                                      set_open_plan=plan, approved_open=(plan_id, "Live.exe"))
+        self.assertFalse(inside)
+        cli.assert_called_once()
+        self.assertEqual(responses[1]["result"]["tools"][-1]["name"], "liveops_set_open")
+        self.assertEqual(responses[2]["error"]["code"], -32602)
+        self.assertEqual(responses[3]["result"]["structuredContent"]["status"], "open_observed")
+
+    def test_clip_status_requires_a_current_set_scoped_selector(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        selector = {"observation_id": "current", "track_index": 3, "scene": 1}
+        status = request(4, "tools/call", name="livecontrol_clip_status", arguments=selector)
+        self.assertEqual(self.exchange(init, ready, status)[-1]["error"]["code"], -32602)
+
+        def response(data):
+            return subprocess.CompletedProcess([], 0, json.dumps(data).encode())
+
+        opened = response({"status": "open_observed", "set": "Fixture.als", "observation_id": "current"})
+        with patch("abletonops_mcp.subprocess.run", side_effect=[
+            opened, opened, response({"clip": {"name": "Audio"}}), opened,
+        ]) as run:
+            results = self.exchange(
+                init, ready, request(2, "tools/list"),
+                status | {"params": status["params"] | {"arguments": selector | {"observation_id": "previous"}}},
+                status | {"id": 5, "params": status["params"] | {"arguments": selector | {"track_index": True}}},
+                status, set_open_plan="open-plan.json",
+            )
+        self.assertIn("livecontrol_clip_status", {tool["name"] for tool in results[1]["result"]["tools"]})
+        self.assertEqual(results[2]["result"]["structuredContent"]["error"]["code"], "set_changed")
+        self.assertEqual(results[3]["error"]["code"], -32602)
+        self.assertEqual(results[4]["result"]["structuredContent"],
+                         {"clip": {"name": "Audio"}, "set_path": "Fixture.als", "observation_id": "current"})
+        self.assertEqual([call.args[0] for call in run.call_args_list if call.args[0][0] == "control.exe"], [
+            ["control.exe", "clip", "status", "--track-index", "3", "--scene", "1", "--json"],
+        ])
+
+    def test_sample_plan_uses_fresh_inspection_within_the_set_scope(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        params = {"observation_id": "current", "root": "Samples", "relative_path": "--kick.wav",
+                  "track": "Audio", "scene": 2}
+        plan = request(3, "tools/call", name="liveops_plan_sample_load", arguments=params)
+        self.assertEqual(self.exchange(init, ready, plan)[-1]["error"]["code"], -32602)
+        before = {"tracks": [{"name": "Audio"}]}
+        verified = {"status": "open_observed", "set": "Fixture.als", "observation_id": "current"}
+        returned = iter([verified, verified, before, {"status": "preview"}, verified,
+                         verified, before, {"status": "preview"}, verified | {"observation_id": "new"}])
+
+        def run(command, **_options):
+            if command[1:3] == ["library", "plan-load"]:
+                inspection = command[command.index("--inspection") + 1]
+                self.assertEqual(json.loads(inspection.read_text()), before)
+                self.assertIn("--set-title=Fixture", command)
+                self.assertEqual(command[-2:], ["--", "--kick.wav"])
+            return subprocess.CompletedProcess([], 0, json.dumps(next(returned)).encode())
+
+        stale = request(2, "tools/call", name="liveops_plan_sample_load",
+                        arguments=params | {"observation_id": "previous"})
+        with (patch("abletonops_mcp.subprocess.run", side_effect=run) as cli,
+              patch("abletonops_mcp.token_hex", return_value="preview-id")):
+            results = self.exchange(init, ready, stale, plan, plan | {"id": 4}, set_open_plan="open-plan.json")
+        self.assertEqual(results[1]["result"]["structuredContent"]["error"]["code"], "set_changed")
+        self.assertEqual(results[2]["result"]["structuredContent"],
+                         {"status": "preview", "before": before, "set_path": "Fixture.als",
+                          "observation_id": "current", "plan_id": "preview-id"})
+        self.assertEqual(results[3]["result"]["structuredContent"]["error"]["code"], "set_changed")
+        self.assertEqual(cli.call_count, 9)
+
+    def test_sample_verification_uses_server_preview_and_reads_without_dispatch(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        verified = {"status": "open_observed", "set": "Fixture.als", "observation_id": "current"}
+        before, after = {"tracks": [{"name": "Audio"}]}, {"tracks": [{"name": "Kick"}]}
+        preview = {"status": "preview", "destination": {"set_title": "Fixture", "scene": 2},
+                   "target_observation": {"track_index": 3}}
+        clip = {"properties": {"file_path": "Kick.wav"}}
+        outputs = iter([
+            verified, before, preview, verified,
+            verified, before, {"error": {"code": "load_unverified"}}, verified,
+            verified, after, clip, {"status": "verified"}, verified,
+            verified | {"observation_id": "next"},
+        ])
+
+        def run(command, **_options):
+            data = next(outputs)
+            if command[1:3] == ["clip", "audio"]:
+                self.assertEqual(command, ["control.exe", "clip", "audio", "--track-index", "3", "--scene", "2", "--json"])
+            if command[1:3] == ["library", "verify-load"]:
+                records = {key: json.loads(command[command.index(key) + 1].read_text())
+                           for key in ("--plan", "--before", "--after")}
+                self.assertEqual(records["--plan"]["plan_id"], "approved-preview")
+                self.assertEqual(records["--before"], before)
+                if "--clip" in command:
+                    self.assertEqual(records["--after"], after)
+                    self.assertEqual(json.loads(command[command.index("--clip") + 1].read_text()), clip)
+                else:
+                    self.assertEqual(records["--after"], before)
+            return subprocess.CompletedProcess([], int("error" in data), json.dumps(data).encode())
+
+        plan = request(2, "tools/call", name="liveops_plan_sample_load",
+                       arguments={"observation_id": "current", "root": "Samples", "relative_path": "Kick.wav",
+                                  "track": "Audio", "scene": 2})
+        verify = request(4, "tools/call", name="liveops_verify_sample_load", arguments={"plan_id": "approved-preview"})
+        with (patch("abletonops_mcp.subprocess.run", side_effect=run) as cli,
+              patch("abletonops_mcp.token_hex", return_value="approved-preview")):
+            results = self.exchange(
+                init, ready, plan,
+                request(3, "tools/call", name="liveops_verify_sample_load", arguments={"plan_id": "other-preview"}),
+                verify, verify | {"id": 5}, verify | {"id": 6}, set_open_plan="open-plan.json")
+        self.assertEqual(results[2]["error"]["code"], -32602)
+        self.assertEqual(results[3]["result"]["structuredContent"]["error"]["code"], "load_unverified")
+        self.assertEqual(results[4]["result"]["structuredContent"]["status"], "verified")
+        self.assertEqual(results[5]["result"]["structuredContent"]["error"]["code"], "set_changed")
+        self.assertEqual(cli.call_count, 14)
+
+    def test_clip_preview_apply_checks_exact_payload_and_keeps_unknown_dispatch(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        opened = {"status": "open_observed", "set": "Fixture.als", "observation_id": "current"}
+        before = {"tracks": [{"name": "MIDI"}], "scenes": [{"scene": 1}]}
+        clip = {"length_beats": 4, "notes": []}
+        selection = {"observation_id": "current", "track": "MIDI", "scene": 1, "clip": clip}
+        preview_request = request(2, "tools/call", name="livecontrol_preview_clip_create", arguments=selection)
+        dry = {"status": "dry_run", "track": "MIDI", "scene": 1, "length_beats": 4, "note_count": 0}
+
+        def check_notes(command, dry_run):
+            self.assertEqual(command[0:4], ["control.exe", "clip", "create", "--track=MIDI"])
+            self.assertEqual("--dry-run" in command, dry_run)
+            self.assertEqual(json.loads(command[command.index("--notes") + 1].read_text()), clip)
+
+        results = iter([opened, before, dry, opened])
+
+        def preview_cli(command, **_options):
+            if command[1:3] == ["clip", "create"]:
+                check_notes(command, True)
+            return subprocess.CompletedProcess([], 0, json.dumps(next(results)).encode())
+
+        with patch("abletonops_mcp.subprocess.run", side_effect=preview_cli):
+            preview = self.exchange(init, ready, preview_request, set_open_plan="open-plan.json")[-1]
+        preview = preview["result"]["structuredContent"]
+        expected = dry | {"set_path": "Fixture.als", "observation_id": "current", "clip": clip, "before": before}
+        self.assertEqual(preview, expected | {"plan_id": _clip_plan_id(expected)})
+        apply = request(5, "tools/call", name="livecontrol_apply_clip_create", arguments={"plan_id": preview["plan_id"]})
+        self.assertEqual(self.exchange(init, ready, apply, set_open_plan="open-plan.json")[-1]["error"]["code"], -32602)
+
+        path = Path(self.enterContext(TemporaryDirectory())) / "clip.json"
+        path.write_text(json.dumps(preview | {"scene": 2}))
+        approval = (path, preview["plan_id"])
+        with patch("abletonops_mcp.subprocess.run") as cli:
+            rejected = self.exchange(init, ready, apply, set_open_plan="open-plan.json", approved_clip=approval)[-1]
+        cli.assert_not_called()
+        self.assertEqual(rejected["error"]["code"], -32602)
+        path.write_text(json.dumps(preview))
+
+        results = iter([opened, {"tracks": []}, opened, before, opened, {"status": "verified"},
+                        opened | {"observation_id": "next"}])
+
+        def apply_cli(command, **options):
+            if command[1:3] == ["clip", "create"]:
+                check_notes(command, False)
+                self.assertIsNone(options["timeout"])
+            return subprocess.CompletedProcess([], 0, json.dumps(next(results)).encode())
+
+        with patch("abletonops_mcp.subprocess.run", side_effect=apply_cli) as cli:
+            outputs = self.exchange(init, ready, apply | {"id": 4}, apply, apply | {"id": 6},
+                                    set_open_plan="open-plan.json", approved_clip=approval)
+        self.assertEqual(outputs[1]["result"]["structuredContent"]["error"]["code"], "set_changed")
+        self.assertEqual(outputs[2]["result"]["structuredContent"]["status"], "dispatch_unknown")
+        self.assertEqual(outputs[3]["error"]["code"], -32602)
+        self.assertEqual(sum(call.args[0][1:3] == ["clip", "create"] for call in cli.call_args_list), 1)
+
+    def test_save_as_handoff_retires_the_old_scope_and_verifies_saved_files(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        source = "Fixture.als"
+        opened = {"status": "open_observed", "set": source, "observation_id": "current"}
+        before = {"tracks": [{"name": "Bass edit"}]}
+        plan = {"status": "save_as_plan", "id": "reviewed-plan", "source": source, "destination": "Fixture v2.als"}
+        checked = {"status": "save_as_output_verified"}
+        outputs = iter([opened, before, plan, opened, {"status": "rejected"}, checked])
+
+        def run(command, **_options):
+            if command[1:3] == ["set", "plan-save-as"]:
+                self.assertIn("--track-name=Bass edit", command)
+                self.assertEqual(command[command.index("--destination") + 1], Path("Fixture v2.als"))
+            if command[1:3] == ["set", "verify-save-as"]:
+                self.assertEqual(json.loads(command[command.index("--plan") + 1].read_text()), plan)
+            result = next(outputs)
+            return subprocess.CompletedProcess([], int(result["status"] == "rejected") if "status" in result else 0,
+                                               json.dumps(result).encode())
+
+        target = {"observation_id": "current", "destination_name": "Fixture v2.als", "track_name": "Bass edit"}
+        prepare = request(3, "tools/call", name="liveops_prepare_save_as", arguments=target)
+        verify = request(6, "tools/call", name="liveops_verify_save_as", arguments={"plan_id": plan["id"]})
+        with patch("abletonops_mcp.subprocess.run", side_effect=run) as cli:
+            responses = self.exchange(
+                init, ready,
+                request(2, "tools/call", name="liveops_prepare_save_as",
+                        arguments=target | {"destination_name": "../Elsewhere.als"}),
+                prepare, request(4, "tools/call", name="livecontrol_inspect"),
+                request(5, "tools/call", name="liveops_verify_save_as", arguments={"plan_id": "other"}),
+                verify, verify | {"id": 7}, set_open_plan="open-plan.json")
+        self.assertEqual(responses[1]["error"]["code"], -32602)
+        self.assertEqual(responses[2]["result"]["structuredContent"]["plan"], plan)
+        self.assertEqual(responses[3]["result"]["structuredContent"]["error"]["code"], "set_scope_retired")
+        self.assertEqual(responses[4]["error"]["code"], -32602)
+        self.assertTrue(responses[5]["result"]["isError"])
+        self.assertEqual(responses[6]["result"]["structuredContent"], checked)
+        self.assertEqual([call.args[0][0] for call in cli.call_args_list],
+                         ["ops.exe", "control.exe", "ops.exe", "ops.exe", "ops.exe", "ops.exe"])
+
+        fresh = opened | {"observation_id": "reopened"}
+        with patch("abletonops_mcp.subprocess.run", side_effect=[
+            subprocess.CompletedProcess([], 0, json.dumps(item).encode()) for item in (opened, fresh, before, fresh)
+        ]) as cli:
+            responses = self.exchange(init, ready, request(2, "tools/call", name="livecontrol_inspect"),
+                                      request(3, "tools/call", name="livecontrol_inspect"),
+                                      set_open_plan="open-plan.json")
+        self.assertEqual(responses[1]["result"]["structuredContent"]["error"]["code"], "set_scope_retired")
+        self.assertEqual(responses[2]["result"]["structuredContent"]["observation_id"], "reopened")
+        self.assertEqual([call.args[0][0] for call in cli.call_args_list],
+                         ["ops.exe", "ops.exe", "control.exe", "ops.exe"])
 
     @unittest.skipUnless(sys.platform == "win32", "Windows named mutex")
     def test_bridge_lock_is_shared_across_processes_and_released(self):

@@ -3,6 +3,9 @@
 from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
+from hashlib import sha256
+from pathlib import Path
+from tempfile import gettempdir
 
 
 MUTEX_NAME = r"Local\AbletonOps.AbletonOSC"
@@ -13,6 +16,27 @@ WAIT_TIMEOUT = 0x00000102
 
 class BridgeBusy(Exception):
     pass
+
+
+def _retirement_path(observation_id):
+    filename = sha256(observation_id.encode("utf-8")).hexdigest()
+    return Path(gettempdir()) / "abletonops-retired-set-observations" / filename
+
+
+def set_observation_retired(observation_id):
+    try:
+        _retirement_path(observation_id).lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def retire_set_observation(observation_id):
+    """Record retirement while the caller holds the Live bridge lock."""
+    path = _retirement_path(observation_id)
+    path.parent.mkdir(exist_ok=True)
+    with path.open("xb"):
+        pass
 
 
 @contextmanager

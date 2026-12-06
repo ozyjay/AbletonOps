@@ -6,7 +6,7 @@ Keep compositional guidance and examples in AbletonOps. Run portable note transf
 | --- | --- | --- |
 | 1 | Audition the [modern house bass and hat comparisons](recipes/modern-house-bass.md). | The bass A/B was verified in Live at 124 BPM with 909 Core Kit and Drift. The alternate hat pattern preserves the kick and changes four velocities. Both listening preferences are open. |
 | 2 | Audition the [harmony and motif comparisons](recipes/harmony-motif.md). | Original two-bar examples and their chord spellings and contour are documented. Confirm which changes the listener hears. |
-| 3 | Run the [Session-to-Arrangement exercise](recipes/house-arrangement.md). | The 16-bar section map and level-matched release procedure are documented. Place the layers in Live, verify the locators and record the listening result. |
+| 3 | Run the [Session-to-Arrangement exercise](recipes/house-arrangement.md). | The 16-bar section map, level-matched release procedure and validated four-track MIDI fixture are ready. Place the layers in Live, verify the locators and record the listening result. |
 | 4 | Audition the [deterministic two-bar house prototype](../../sdk/experiments/README.md). | Offline checks covered 28 events, timing and velocity bounds, two-voice polyphony, pad mapping, and a seed change. Compare the straight and swung examples in Live. |
 | 5 | Audition the [UK garage two-step comparison](recipes/uk-garage-two-step.md). | The second-style recipe, recording references, original drum, bass and chord files, and offline MIDI verification are available. Record the hat timing preference after audition. |
 

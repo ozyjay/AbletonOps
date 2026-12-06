@@ -2,13 +2,16 @@
 
 import argparse
 from contextlib import nullcontext
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from secrets import token_hex
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
-from bridge_lock import BridgeBusy, live_bridge_lock
+from bridge_lock import BridgeBusy, live_bridge_lock, retire_set_observation, set_observation_retired
 
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -46,6 +49,81 @@ RENDER_TOOL = {
                     "required": ["plan_id"], "additionalProperties": False},
     "annotations": {"readOnlyHint": False, "destructiveHint": False},
 }
+OPEN_TOOL = RENDER_TOOL | {
+    "name": "liveops_set_open",
+    "description": "Open the saved Set from the plan explicitly approved in this MCP server's launch options.",
+}
+CLIP_STATUS_TOOL = {
+    "name": "livecontrol_clip_status",
+    "description": "Read a Session clip slot using an observation ID from livecontrol_inspect.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {"observation_id": {"type": "string"}, "track_index": {"type": "integer", "minimum": 1},
+                       "scene": {"type": "integer", "minimum": 1}},
+        "required": ["observation_id", "track_index", "scene"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": True},
+}
+SAMPLE_LOAD_TOOL = {
+    "name": "liveops_plan_sample_load",
+    "description": "Preview a guided sample load into an empty audio slot in the observed Set.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "observation_id": {"type": "string"}, "root": {"type": "string"},
+            "relative_path": {"type": "string"}, "track": {"type": "string"},
+            "scene": {"type": "integer", "minimum": 1},
+        },
+        "required": ["observation_id", "root", "relative_path", "track", "scene"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": True},
+}
+VERIFY_SAMPLE_TOOL = {
+    "name": "liveops_verify_sample_load",
+    "description": "Check the latest sample preview from this MCP session against the current Set.",
+    "inputSchema": {"type": "object", "properties": {"plan_id": {"type": "string"}},
+                    "required": ["plan_id"], "additionalProperties": False},
+    "annotations": {"readOnlyHint": True},
+}
+CLIP_CREATE_PREVIEW_TOOL = {
+    "name": "livecontrol_preview_clip_create",
+    "description": "Dry-run creation of a MIDI clip in an empty slot in the observed Set.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "observation_id": {"type": "string"}, "track": {"type": "string"},
+            "scene": {"type": "integer", "minimum": 1},
+            "clip": {"type": "object", "properties": {"length_beats": {"type": "number"},
+                                                     "notes": {"type": "array"}},
+                     "required": ["length_beats", "notes"], "additionalProperties": False},
+        },
+        "required": ["observation_id", "track", "scene", "clip"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": True},
+}
+CLIP_CREATE_APPLY_TOOL = RENDER_TOOL | {
+    "name": "livecontrol_apply_clip_create",
+    "description": "Create the MIDI clip from the exact preview approved at server launch.",
+}
+SAVE_AS_TOOL = {
+    "name": "liveops_prepare_save_as",
+    "description": "Prepare a guided Save As and retire this session's old Set scope.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {"observation_id": {"type": "string"}, "destination_name": {"type": "string"},
+                       "track_name": {"type": "string"}},
+        "required": ["observation_id", "destination_name", "track_name"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": True},
+}
+VERIFY_SAVE_AS_TOOL = VERIFY_SAMPLE_TOOL | {
+    "name": "liveops_verify_save_as",
+    "description": "Check the saved destination and original contents against this session's Save As handoff.",
+}
 
 
 class RequestError(Exception):
@@ -54,12 +132,249 @@ class RequestError(Exception):
         self.code = code
 
 
-def call_tool(options, params):
+class SetObservationError(Exception):
+    pass
+
+
+class SetScopeRetired(Exception):
+    pass
+
+
+def _read_set_observation(options):
+    command = [options.liveops, "set", "verify-open", "--plan", options.set_open_plan, "--json"]
+    if options.approved_set_open_id is not None:
+        command.extend(["--expected-plan-id", options.approved_set_open_id])
+    process = subprocess.run(command, capture_output=True, timeout=20, check=False)
+    result = json.loads(process.stdout)
+    if (process.returncode or not isinstance(result, dict) or result.get("status") != "open_observed"
+            or not isinstance(result.get("observation_id"), str) or not isinstance(result.get("set"), str)):
+        raise SetObservationError("LiveOps has no current completed open for the configured Set plan.")
+    if set_observation_retired(result["observation_id"]):
+        raise SetScopeRetired("This Set observation was retired for Save As. Reopen the intended Set for a fresh ID.")
+    return result["set"], result["observation_id"]
+
+
+def _clip_status_command(options, arguments):
+    if (arguments.keys() != {"observation_id", "track_index", "scene"}
+            or not isinstance(arguments["observation_id"], str)
+            or any(type(arguments[key]) is not int or arguments[key] < 1 for key in ("track_index", "scene"))):
+        raise RequestError(-32602, "Supply an observation ID and one-based track_index and scene.")
+    return [options.livecontrol, "clip", "status", "--track-index", str(arguments["track_index"]),
+            "--scene", str(arguments["scene"]), "--json"]
+
+
+def _in_observed_set(options, expected_observation, read):
+    opened_set, observation_id = _read_set_observation(options)
+    if expected_observation is not None and expected_observation != observation_id:
+        raise SetObservationError("The Set was switched or reopened. Request a fresh inspection.")
+    process, evidence = read(opened_set)
+    if _read_set_observation(options) != (opened_set, observation_id):
+        raise SetObservationError("The Set changed during inspection. Request a fresh inspection.")
+    return process, evidence | {"set_path": opened_set, "observation_id": observation_id}
+
+
+def _inspect_session(options):
+    process = subprocess.run([options.livecontrol, "inspect", "--json"],
+                             capture_output=True, timeout=20, check=False)
+    if process.returncode:
+        return process, None
+    inventory = json.loads(process.stdout)
+    if not isinstance(inventory, dict):
+        raise ValueError("Expected a Session inspection.")
+    return process, inventory
+
+
+def _run_clip_create(options, track, scene, notes, *, dry_run):
+    with TemporaryDirectory(prefix="abletonops-clip-") as temporary:
+        path = Path(temporary) / "notes.json"
+        path.write_text(json.dumps(notes, sort_keys=True, allow_nan=False), encoding="utf-8")
+        command = [options.livecontrol, "clip", "create", f"--track={track}", "--scene", str(scene),
+                   "--notes", path, "--json"]
+        if dry_run:
+            command.append("--dry-run")
+        return subprocess.run(command, capture_output=True, timeout=20 if dry_run else None, check=False)
+
+
+def _clip_create_preview_reader(options, arguments):
+    if (arguments.keys() != CLIP_CREATE_PREVIEW_TOOL["inputSchema"]["properties"].keys()
+            or any(not isinstance(arguments[key], str) or not arguments[key].strip() or "\x00" in arguments[key]
+                   for key in ("observation_id", "track"))
+            or type(arguments["scene"]) is not int or arguments["scene"] < 1
+            or not isinstance(arguments["clip"], dict)):
+        raise RequestError(-32602, "Supply an observation ID, exact track name, one-based scene and MIDI clip.")
+    try:
+        json.dumps(arguments["clip"], allow_nan=False)
+    except ValueError as error:
+        raise RequestError(-32602, "Supply a finite JSON note payload.") from error
+
+    def read(_opened_set):
+        inspected, inventory = _inspect_session(options)
+        if inventory is None:
+            return inspected, {}
+        preview = _run_clip_create(options, arguments["track"], arguments["scene"], arguments["clip"], dry_run=True)
+        return preview, {"clip": arguments["clip"], "before": inventory}
+
+    return read
+
+
+def _clip_plan_id(plan):
+    content = json.dumps(plan, sort_keys=True, allow_nan=False).encode("utf-8")
+    return sha256(content).hexdigest()
+
+
+def _load_approved_clip_plan(options):
+    try:
+        plan = json.loads(options.clip_create_plan.read_text(encoding="utf-8-sig"))
+        plan_id = plan.pop("plan_id")
+        if (_clip_plan_id(plan) != plan_id or plan_id != options.approved_clip_create_id
+                or plan["status"] != "dry_run" or not isinstance(plan["track"], str)
+                or type(plan["scene"]) is not int or plan["scene"] < 1
+                or not isinstance(plan["clip"], dict) or not isinstance(plan["before"], dict)
+                or not isinstance(plan["observation_id"], str) or not isinstance(plan["set_path"], str)):
+            raise ValueError
+    except (OSError, AttributeError, KeyError, TypeError, ValueError) as error:
+        raise RequestError(-32602, "The clip create plan differs from the preview approved for this server.") from error
+    return plan
+
+
+def _clip_create_apply_reader(options, plan, state):
+    def read(opened_set):
+        if opened_set != plan["set_path"]:
+            raise SetObservationError("The verified Set path differs from the clip preview.")
+        inspected, inventory = _inspect_session(options)
+        if inventory is None:
+            return inspected, {}
+        if inventory != plan["before"]:
+            raise SetObservationError("The Session inventory changed after the clip preview.")
+        if _read_set_observation(options) != (opened_set, plan["observation_id"]):
+            raise SetObservationError("The Set changed before clip creation.")
+        state["clip_create_attempted"] = True
+        process = _run_clip_create(options, plan["track"], plan["scene"], plan["clip"], dry_run=False)
+        return process, {"plan_id": options.approved_clip_create_id}
+
+    return read
+
+
+def _sample_load_reader(options, arguments):
+    text_fields = ("observation_id", "root", "relative_path", "track")
+    if (arguments.keys() != SAMPLE_LOAD_TOOL["inputSchema"]["properties"].keys()
+            or any(not isinstance(arguments[key], str) or not arguments[key].strip() or "\x00" in arguments[key]
+                   for key in text_fields)
+            or type(arguments["scene"]) is not int or arguments["scene"] < 1):
+        raise RequestError(-32602, "Supply an observation ID, library root, relative path, track and one-based scene.")
+
+    def read(opened_set):
+        inspected, before = _inspect_session(options)
+        if before is None:
+            return inspected, {}
+        title = Path(opened_set).stem
+        with TemporaryDirectory(prefix="abletonops-load-") as temporary:
+            inspection = Path(temporary) / "inspection.json"
+            inspection.write_bytes(inspected.stdout)
+            command = [options.liveops, "library", "plan-load", "--config", options.config,
+                       f"--root={arguments['root']}", f"--set-title={title}", f"--observed-set-title={title}",
+                       f"--track={arguments['track']}", "--scene", str(arguments["scene"]),
+                       "--inspection", inspection, "--json", "--", arguments["relative_path"]]
+            plan = subprocess.run(command, capture_output=True, timeout=20, check=False)
+        return plan, {"before": before}
+
+    return read
+
+
+def _sample_verification_reader(options, preview):
+    def read(_opened_set):
+        inspected, after = _inspect_session(options)
+        if after is None:
+            return inspected, {}
+        before = preview["before"]
+        destination = preview["destination"]
+        with TemporaryDirectory(prefix="abletonops-load-") as temporary:
+            directory = Path(temporary)
+            command = [options.liveops, "library", "verify-load",
+                       f"--observed-set-title={destination['set_title']}", "--json"]
+            for name, record in (("plan", preview), ("before", before), ("after", after)):
+                path = directory / (name + ".json")
+                path.write_text(json.dumps(record), encoding="utf-8")
+                command.extend([f"--{name}", path])
+            if after != before:
+                audio = subprocess.run(
+                    [options.livecontrol, "clip", "audio", "--track-index",
+                     str(preview["target_observation"]["track_index"]), "--scene", str(destination["scene"]), "--json"],
+                    capture_output=True, timeout=20, check=False)
+                if not audio.returncode:
+                    clip = directory / "clip.json"
+                    clip.write_bytes(audio.stdout)
+                    command.extend(["--clip", clip])
+            return subprocess.run(command, capture_output=True, timeout=20, check=False), {}
+
+    return read
+
+
+def _save_as_reader(options, arguments):
+    keys = SAVE_AS_TOOL["inputSchema"]["properties"].keys()
+    if (arguments.keys() != keys
+            or any(not isinstance(arguments[key], str) or not arguments[key].strip() or "\x00" in arguments[key]
+                   for key in keys)
+            or any(separator in arguments["destination_name"] for separator in ("/", "\\", ":"))
+            or Path(arguments["destination_name"]).suffix.casefold() != ".als"):
+        raise RequestError(-32602, "Supply an observation ID, a sibling .als filename, and the expected track name.")
+
+    def read(opened_set):
+        inspected, inventory = _inspect_session(options)
+        if inventory is None:
+            return inspected, {}
+        track_name = arguments["track_name"]
+        tracks = inventory.get("tracks")
+        if not isinstance(tracks, list) or not all(isinstance(track, dict) for track in tracks):
+            raise ValueError("Expected a list of Session tracks.")
+        if not any(track.get("name") == track_name for track in tracks):
+            raise RequestError(-32602, "The expected track is absent from the current Set inventory.")
+        source = Path(opened_set)
+        command = [options.liveops, "set", "plan-save-as", "--root", source.parent, "--source", source,
+                   "--destination", source.with_name(arguments["destination_name"]), f"--track-name={track_name}",
+                   "--json"]
+        return subprocess.run(command, capture_output=True, timeout=20, check=False), {}
+
+    return read
+
+
+def _save_as_verifier(options, plan):
+    def read(_opened_set):
+        with TemporaryDirectory(prefix="abletonops-save-as-") as temporary:
+            path = Path(temporary) / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            command = [options.liveops, "set", "verify-save-as", "--plan", path, "--json"]
+            return subprocess.run(command, capture_output=True, timeout=20, check=False), {}
+
+    return read
+
+
+def _tool_response(data, failed):
+    return {"content": [{"type": "text", "text": json.dumps(data)}], "structuredContent": data, "isError": failed}
+
+
+def _finish_save_as(state, plan, observation_id):
+    if plan.get("status") != "save_as_plan" or not isinstance(plan.get("id"), str):
+        raise ValueError("Expected a Save As plan.")
+    try:
+        retire_set_observation(observation_id)
+    except FileExistsError as error:
+        raise SetScopeRetired("Another client already retired this Set observation.") from error
+    except OSError as error:
+        raise SetObservationError("Could not record the Save As handoff for cooperating MCP clients.") from error
+    state["save_as_plan"] = plan
+    return {"status": "guided_save_as", "plan_id": plan["id"], "plan": plan}
+
+
+def call_tool(options, params, state):
     name = params.get("name")
     arguments = params.get("arguments", {})
     if not isinstance(arguments, dict):
         raise RequestError(-32602, "Tool arguments must be an object.")
     timeout = 20
+    check_set = False
+    read = None
+    expected_observation = arguments.get("observation_id")
     if name == RENDER_TOOL["name"] and options.approved_render_plan is not None:
         if arguments != {"plan_id": options.approved_render_id}:
             raise RequestError(-32602, "Supply the exact plan ID approved for this server.")
@@ -68,13 +383,64 @@ def call_tool(options, params):
         lock = live_bridge_lock()
         # LiveOps owns the adapter deadlines and can preserve an uncertain render's staging state.
         timeout = None
+    elif name == OPEN_TOOL["name"] and options.approved_set_open_id is not None:
+        if arguments != {"plan_id": options.approved_set_open_id}:
+            raise RequestError(-32602, "Supply the exact Set open plan ID approved for this server.")
+        command = [options.liveops, "set", "apply-open", "--plan", options.set_open_plan,
+                   "--expected-plan-id", options.approved_set_open_id, "--json"]
+        if options.live_executable is not None:
+            command.extend(["--live-executable", options.live_executable])
+        lock = live_bridge_lock()
+        timeout = None
     elif name in ("liveops_capabilities", "livecontrol_capabilities") and not arguments:
         executable = options.liveops if name == "liveops_capabilities" else options.livecontrol
         command = [executable, "capabilities", "--json"]
         lock = nullcontext()
-    elif name == "livecontrol_inspect" and not arguments:
+    elif name == "livecontrol_inspect" and (
+        not arguments or (options.set_open_plan is not None and arguments.keys() == {"observation_id"}
+                          and isinstance(arguments["observation_id"], str))
+    ):
         command = [options.livecontrol, "inspect", "--json"]
         lock = live_bridge_lock()
+        check_set = options.set_open_plan is not None
+    elif name == CLIP_STATUS_TOOL["name"] and options.set_open_plan is not None:
+        command = _clip_status_command(options, arguments)
+        lock = live_bridge_lock()
+        check_set = True
+    elif name == CLIP_CREATE_PREVIEW_TOOL["name"] and options.set_open_plan is not None:
+        read = _clip_create_preview_reader(options, arguments)
+        lock = live_bridge_lock()
+        check_set = True
+    elif name == CLIP_CREATE_APPLY_TOOL["name"] and options.approved_clip_create_id is not None:
+        if arguments != {"plan_id": options.approved_clip_create_id} or state.get("clip_create_attempted"):
+            raise RequestError(-32602, "Supply the approved clip preview ID before its first dispatch attempt.")
+        clip_plan = _load_approved_clip_plan(options)
+        expected_observation = clip_plan["observation_id"]
+        read = _clip_create_apply_reader(options, clip_plan, state)
+        lock = live_bridge_lock()
+        check_set = True
+    elif name == SAMPLE_LOAD_TOOL["name"] and options.set_open_plan is not None:
+        read = _sample_load_reader(options, arguments)
+        lock = live_bridge_lock()
+        check_set = True
+    elif name == VERIFY_SAMPLE_TOOL["name"] and options.set_open_plan is not None:
+        preview = state.get("sample_load_preview")
+        if preview is None or arguments != {"plan_id": preview["plan_id"]}:
+            raise RequestError(-32602, "Supply the latest sample preview ID from this session.")
+        expected_observation = preview["observation_id"]
+        read = _sample_verification_reader(options, preview)
+        lock = live_bridge_lock()
+        check_set = True
+    elif name == SAVE_AS_TOOL["name"] and options.set_open_plan is not None:
+        read = _save_as_reader(options, arguments)
+        lock = live_bridge_lock()
+        check_set = True
+    elif name == VERIFY_SAVE_AS_TOOL["name"] and options.set_open_plan is not None:
+        plan = state.get("save_as_plan")
+        if plan is None or arguments != {"plan_id": plan["id"]}:
+            raise RequestError(-32602, "Supply the Save As plan ID from this session.")
+        read = _save_as_verifier(options, plan)
+        lock = nullcontext()
     elif name == "liveops_search_library" and arguments.keys() <= {"query"}:
         query = arguments.get("query", "")
         if not isinstance(query, str) or "\x00" in query:
@@ -84,20 +450,52 @@ def call_tool(options, params):
     else:
         raise RequestError(-32602, "Unknown tool or unsupported arguments.")
 
+    if state.get("save_as_plan") is not None and (check_set or name in {RENDER_TOOL["name"], OPEN_TOOL["name"]}):
+        return _tool_response(
+            {"error": {"code": "set_scope_retired",
+                       "message": "A Save As handoff retired this Set scope. Verify the saved output here."}},
+            True)
     try:
+        if read is None:
+            def read(_opened_set):
+                return subprocess.run(command, capture_output=True, timeout=timeout, check=False), {}
+
+        evidence = {}
         with lock:
-            process = subprocess.run(command, capture_output=True, timeout=timeout, check=False)
-        data = json.loads(process.stdout)
-        if not isinstance(data, dict):
-            raise ValueError("Expected a JSON object.")
-        failed = process.returncode != 0
+            if check_set:
+                process, evidence = _in_observed_set(options, expected_observation, read)
+            else:
+                process, _ = read(None)
+            data = json.loads(process.stdout)
+            if not isinstance(data, dict):
+                raise ValueError("Expected a JSON object.")
+            failed = process.returncode != 0
+            if not failed and name == SAVE_AS_TOOL["name"]:
+                data = _finish_save_as(state, data, evidence["observation_id"])
+        if not failed:
+            data = data | evidence
+            if name == CLIP_CREATE_PREVIEW_TOOL["name"]:
+                data = data | {"plan_id": _clip_plan_id(data)}
+            if name == SAMPLE_LOAD_TOOL["name"]:
+                data = data | {"plan_id": token_hex(16)}
+                state["sample_load_preview"] = data
     except subprocess.TimeoutExpired:
         data, failed = {"error": {"code": "cli_timeout", "message": "The CLI exceeded 20 seconds."}}, True
     except BridgeBusy as error:
         data, failed = {"error": {"code": "bridge_busy", "message": str(error)}}, True
+    except SetObservationError as error:
+        data, failed = {"error": {"code": "set_changed", "message": str(error)}}, True
+    except SetScopeRetired as error:
+        data, failed = {"error": {"code": "set_scope_retired", "message": str(error)}}, True
     except (OSError, ValueError):
         data, failed = {"error": {"code": "cli_unavailable", "message": "The CLI produced no usable JSON."}}, True
-    return {"content": [{"type": "text", "text": json.dumps(data)}], "structuredContent": data, "isError": failed}
+    if (name == CLIP_CREATE_APPLY_TOOL["name"] and state.get("clip_create_attempted") and failed
+            and data.get("error", {}).get("code") in {"cli_timeout", "cli_unavailable", "set_changed",
+                                                     "set_scope_retired"}):
+        data = {"status": "dispatch_unknown", "error": {"code": "dispatch_unknown",
+                "message": "Clip creation was attempted. Inspect the destination in Live before retrying.",
+                "cause": data["error"]["code"]}}
+    return _tool_response(data, failed)
 
 
 def dispatch(options, request, state):
@@ -122,9 +520,23 @@ def dispatch(options, request, state):
     if state["phase"] != "ready":
         raise RequestError(-32002, "The MCP session is not initialized.")
     if method == "tools/list":
-        return {"tools": TOOLS if options.approved_render_plan is None else [*TOOLS, RENDER_TOOL]}
+        discovered = TOOLS
+        if options.set_open_plan is not None:
+            discovered = [tool if tool["name"] != "livecontrol_inspect" else tool | {
+                "inputSchema": {"type": "object", "properties": {"observation_id": {"type": "string"}},
+                                "additionalProperties": False},
+            } for tool in discovered]
+            discovered.extend((CLIP_STATUS_TOOL, CLIP_CREATE_PREVIEW_TOOL, SAMPLE_LOAD_TOOL, VERIFY_SAMPLE_TOOL,
+                               SAVE_AS_TOOL, VERIFY_SAVE_AS_TOOL))
+        if options.approved_render_plan is not None:
+            discovered = [*discovered, RENDER_TOOL]
+        if options.approved_set_open_id is not None:
+            discovered = [*discovered, OPEN_TOOL]
+        if options.approved_clip_create_id is not None:
+            discovered = [*discovered, CLIP_CREATE_APPLY_TOOL]
+        return {"tools": discovered}
     if method == "tools/call":
-        return call_tool(options, params)
+        return call_tool(options, params, state)
     raise RequestError(-32601, "Method not supported.")
 
 
@@ -155,6 +567,11 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--approved-render-plan", type=Path, help="Enable render apply for this reviewed file.")
     parser.add_argument("--approved-render-id", help="ID from the reviewed render plan.")
+    parser.add_argument("--set-open-plan", type=Path, help="Bind Live inspection to a verified Set open plan.")
+    parser.add_argument("--approved-set-open-id", help="Enable open for this reviewed Set plan ID.")
+    parser.add_argument("--live-executable", type=Path, help="Installed Live executable for approved cold opens.")
+    parser.add_argument("--clip-create-plan", type=Path, help="Enable clip creation for this reviewed preview.")
+    parser.add_argument("--approved-clip-create-id", help="ID from the reviewed clip creation preview.")
     options = parser.parse_args()
     for name in ("liveops", "livecontrol", "config"):
         path = getattr(options, name)
@@ -170,6 +587,24 @@ def main():
                 or not re.fullmatch(r"[0-9a-f]{64}", options.approved_render_id)):
             parser.error("Provide an existing render plan and its 64-character lowercase SHA-256 ID.")
         options.approved_render_plan = options.approved_render_plan.resolve()
+    if options.set_open_plan is not None:
+        if not options.set_open_plan.is_file():
+            parser.error("--set-open-plan must refer to an existing Set open plan.")
+        options.set_open_plan = options.set_open_plan.resolve()
+    if options.approved_set_open_id is not None:
+        if options.set_open_plan is None or not re.fullmatch(r"[0-9a-f]{64}", options.approved_set_open_id):
+            parser.error("Provide --set-open-plan and its 64-character lowercase SHA-256 ID.")
+    if options.live_executable is not None:
+        if options.approved_set_open_id is None or not options.live_executable.is_file():
+            parser.error("--live-executable requires an approved Set open plan and an existing executable.")
+        options.live_executable = options.live_executable.resolve()
+    if (options.clip_create_plan is None) != (options.approved_clip_create_id is None):
+        parser.error("Supply --clip-create-plan and --approved-clip-create-id together.")
+    if options.clip_create_plan is not None:
+        if (options.set_open_plan is None or not options.clip_create_plan.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", options.approved_clip_create_id)):
+            parser.error("Provide a Set open plan, the reviewed clip preview and its 64-character SHA-256 ID.")
+        options.clip_create_plan = options.clip_create_plan.resolve()
     serve(options, sys.stdin.buffer, sys.stdout.buffer)
 
 

@@ -1,0 +1,100 @@
+from contextlib import redirect_stdout
+import gzip
+from hashlib import sha256
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from liveops.cli import main
+from liveops.render_windows import DialogError
+
+
+class SaveAsTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.source = self.root / "Song.als"
+        self.destination = self.root / "Song v2.als"
+        self.plan = self.root / "save-as.json"
+        self.source.write_bytes(b"original")
+        self.args = ("plan-save-as", "--root", self.root, "--source", self.source,
+                     "--destination", self.destination, "--track-name", "Edit Marker")
+
+    def call(self, *args, expected=0):
+        output = StringIO()
+        with redirect_stdout(output):
+            status = main(["set", *map(str, args), "--json"])
+        result = json.loads(output.getvalue())
+        self.assertEqual(status, expected, result)
+        return result
+
+    def preview(self):
+        self.plan.write_text(json.dumps(self.call(*self.args)), encoding="utf-8")
+
+    def write_destination(self, track_name):
+        data = f"""<Ableton><LiveSet><Tracks><MidiTrack><Name><EffectiveName Value="{track_name}"/>
+            </Name></MidiTrack></Tracks></LiveSet></Ableton>"""
+        self.destination.write_bytes(gzip.compress(data.encode()))
+
+    def test_save_as_verifies_expected_track_and_original_content(self):
+        self.preview()
+        verify = ("verify-save-as", "--plan", self.plan)
+        self.destination.write_bytes(b"incomplete")
+        self.assertIn("complete saved", self.call(*verify, expected=1)["error"]["message"])
+        self.write_destination("Other Track")
+        self.assertIn("expected track", self.call(*verify, expected=1)["error"]["message"])
+        self.write_destination("Edit Marker")
+        result = self.call(*verify)
+        self.assertEqual(result["status"], "save_as_output_verified")
+        self.assertEqual(result["destination_sha256"], sha256(self.destination.read_bytes()).hexdigest())
+        self.source.write_bytes(b"replaced")
+        self.assertIn("contents changed", self.call(*verify, expected=1)["error"]["message"])
+
+    def test_save_as_rejects_collision_and_altered_plan(self):
+        self.preview()
+        self.destination.write_bytes(b"occupied")
+        self.assertIn("occupied", self.call(*self.args, expected=1)["error"]["message"])
+        altered = json.loads(self.plan.read_text(encoding="utf-8"))
+        altered["destination"] = str(self.root / "Other.als")
+        self.plan.write_text(json.dumps(altered), encoding="utf-8")
+        self.assertIn("plan changed", self.call("verify-save-as", "--plan", self.plan, expected=1)["error"]["message"])
+        self.assertEqual(self.destination.read_bytes(), b"occupied")
+
+    def test_apply_prepared_save_as_verifies_the_output_and_active_process(self):
+        open_plan = self.root / "open.json"
+        open_plan.touch()
+        dialog = {"process": "42", "process_started": "17", "filename": ""}
+        with (patch("liveops.set_save.verify_set_open", return_value={
+                "status": "open_observed", "set": str(self.source), "observation_id": "first"}),
+              patch("liveops.set_save.WindowsLiveDialog") as adapter):
+            adapter.return_value.observe_save_as.return_value = dialog
+            result = self.call(*self.args, "--set-open-plan", open_plan, "--from-set", "Song*")
+            self.plan.write_text(json.dumps(result), encoding="utf-8")
+            apply = ("apply-save-as", "--plan", self.plan, "--expected-plan-id")
+            self.assertIn("approved plan", self.call(*apply, "different", expected=1)["error"]["message"])
+            self.destination.touch()
+            self.assertEqual(self.call(*apply, result["id"], expected=1)["status"], "rejected")
+            adapter.return_value.dispatch_save_as.assert_not_called()
+            self.destination.unlink()
+            adapter.return_value.dispatch_save_as.side_effect = lambda *_: self.write_destination("Edit Marker")
+            adapter.return_value.active_saved_set.return_value = dialog | {"enabled": "True"}
+            verified = self.call(*apply, result["id"])
+            self.assertEqual(verified["active_title"], "Song v2")
+            adapter.return_value.dispatch_save_as.assert_called_once_with("Song*", dialog, self.destination)
+
+    def test_uncertain_save_as_cannot_submit_the_same_plan_twice(self):
+        open_plan = self.root / "open.json"
+        open_plan.touch()
+        with (patch("liveops.set_save.verify_set_open", return_value={
+                "status": "open_observed", "set": str(self.source), "observation_id": "first"}),
+              patch("liveops.set_save.WindowsLiveDialog") as adapter):
+            adapter.return_value.observe_save_as.return_value = {}
+            plan = self.call(*self.args, "--set-open-plan", open_plan, "--from-set", "Song")
+            self.plan.write_text(json.dumps(plan), encoding="utf-8")
+            adapter.return_value.dispatch_save_as.side_effect = DialogError("Lost reply.", uncertain=True)
+            apply = ("apply-save-as", "--plan", self.plan, "--expected-plan-id", plan["id"])
+            self.assertEqual(self.call(*apply, expected=1)["status"], "dispatch_unknown")
+            self.assertIn("already attempted", self.call(*apply, expected=1)["error"]["message"])
+            adapter.return_value.dispatch_save_as.assert_called_once()
