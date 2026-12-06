@@ -32,9 +32,11 @@ Prioritize findings that can cause wrong output, data loss, or unsafe Live edits
 
 ## Recurring review
 
-The [Design smells workflow](../../.github/workflows/design-smells.yml) runs on relevant pull requests, on manual dispatch, and weekly on Monday at 08:23 Brisbane time (Sunday at 22:23 UTC). It scans LiveControl and LiveOps production Python plus the Articulation Stepper build script. Ruff flags cyclomatic complexity over 10, more than 12 branches, and more than 50 statements per function. The run summary lists candidates with file locations. Findings are advisory. Tool and configuration errors fail the scan. [Ruff rule reference](https://docs.astral.sh/ruff/rules/)
+The [Design smells workflow](../../.github/workflows/design-smells.yml) scans on relevant pull requests, on manual dispatch, and when a push to `main` crosses a multiple of three commits in its history. It compares the commit counts before and after each push, so a batch that crosses several thresholds produces one report for the new tip. A push that rewrites history also triggers a scan.
 
-Use the [design-review skill](skills/design-review/SKILL.md) to inspect relevant findings before merging a change and triage the latest scheduled report during weekly maintenance. Review adjacent code and tests for changes to module boundaries, duplicated rules, and state handling. Review Max JavaScript, editable patchers, and release or PowerShell logic through the same checklist when they change. Use the [Articulation Stepper verification procedure](../../sdk/max-for-live/articulation-stepper/VERIFICATION.md) for host and device behavior.
+It scans LiveControl and LiveOps production Python plus the Articulation Stepper build script. Ruff flags cyclomatic complexity over 10, more than 12 branches, and more than 50 statements per function. The run summary lists candidates with file locations. Findings are advisory. Tool and configuration errors fail the scan. [Ruff rule reference](https://docs.astral.sh/ruff/rules/)
+
+Use the [design-review skill](skills/design-review/SKILL.md) to inspect relevant findings before merging a change and triage reports from `main`. Review adjacent code and tests for changes to module boundaries, duplicated rules, and state handling. Review Max JavaScript, editable patchers, and release or PowerShell logic through the same checklist when they change. Use the [Articulation Stepper verification procedure](../../sdk/max-for-live/articulation-stepper/VERIFICATION.md) for host and device behavior.
 
 Run the same scan locally from the repository root. Use the Ruff version pinned in the workflow.
 
@@ -43,7 +45,7 @@ python -m pip install ruff==0.17.6
 python -m ruff check --config .github/ruff-design-smells.toml --output-format concise --exit-zero livecontrol/src liveops/src sdk/max-for-live/articulation-stepper/build.py
 ```
 
-In GitHub, open **Actions → Design smells** and select a run to see its summary. Use **Run workflow** to request a fresh report. Scheduled runs start once the workflow reaches the default branch. For a public repository, GitHub can disable scheduled runs after 60 days of inactivity. Re-enable the workflow on its Actions page if this happens. [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+In GitHub, open **Actions → Design smells** and select a run to see its summary. Pushes between thresholds show a skip reason. Use **Run workflow** to request a fresh report at any time. [GitHub Actions push trigger](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)
 
 ### Initial triage
 
