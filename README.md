@@ -4,6 +4,26 @@ Personal Ableton knowledge base and workspace for future Live integrations, SDK 
 
 Repository: https://github.com/ozyjay/AbletonOps
 
+## Install the Windows CLI releases
+
+Install [Python 3.15](https://www.python.org/downloads/) and run the [release installer](tools/install-releases.ps1) from the repository root in PowerShell 7.
+
+```powershell
+.\tools\install-releases.ps1
+```
+
+The installer downloads the latest stable LiveControl and LiveOps wheels from [GitHub Releases](https://github.com/ozyjay/AbletonOps/releases), verifies both SHA-256 checksums, and installs the wheels under `%LOCALAPPDATA%\Programs\AbletonOps\.venv`. It adds that environment's `Scripts` directory to your user `PATH` and removes entries for this checkout. Run the same installer to upgrade. Use `-PythonExecutable 'C:\path\to\python.exe'` if your Python 3.15 installation has no `py` launcher.
+
+Open a fresh PowerShell to check both commands.
+
+```powershell
+Get-Command livecontrol, liveops | Select-Object Name, Source
+livecontrol --version
+liveops --version
+```
+
+For the first LiveControl connection, follow the [AbletonOSC setup](livecontrol/README.md#install-on-windows). For saved Sets and library files, see the [LiveOps examples](liveops/README.md).
+
 ## Start here
 
 - [Musical knowledge base and production roadmap](docs/music/README.md)
@@ -51,10 +71,10 @@ sdk/
   max-for-live/      Future Max for Live devices
   experiments/       Future Extensions SDK and other prototypes
 examples/            Original, reproducible musical examples
-tools/               Future utilities and scripts
+tools/               Release installer and supporting scripts
 ```
 
-Articulation Stepper includes editable source, a generated unfrozen Max for Live MIDI Effect, and automated tests. Live/Max host and Axiom hardware acceptance remain pending. Other SDK and tools folders remain reserved; no external SDK bundles are installed.
+Articulation Stepper includes editable source, a generated unfrozen Max for Live MIDI Effect, and automated tests. Live/Max host and Axiom hardware acceptance remain pending. The other SDK folders are reserved for future work.
 
 ## Knowledge conventions
 

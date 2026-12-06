@@ -2,7 +2,7 @@
 
 LiveOps inventories saved Ableton Live Projects and Sets and searches indexed library folders. It runs offline on Windows with Python 3.15 and has no runtime dependencies.
 
-From the AbletonOps repository root in PowerShell, install LiveOps into its repository virtual environment and choose a folder to scan.
+For everyday use, follow the [release installer instructions](../README.md#install-the-windows-cli-releases). To work on LiveOps itself, run these commands from the AbletonOps repository root in PowerShell.
 
 ```powershell
 py -3.15 -m venv .\liveops\.venv

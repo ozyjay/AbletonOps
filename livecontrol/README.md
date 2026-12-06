@@ -6,7 +6,7 @@ Session workflows use a typed Live Set interface. The AbletonOSC adapter handles
 
 ## Install on Windows
 
-LiveControl uses the latest stable Python 3.15 patch release for local development and CI. Install it from [Python.org](https://www.python.org/downloads/), then run these commands from the repository root in PowerShell 7.
+For everyday use, follow the [release installer instructions](../README.md#install-the-windows-cli-releases). For development, install the latest stable Python 3.15 patch release from [Python.org](https://www.python.org/downloads/) and run these commands from the repository root in PowerShell 7.
 
 ```powershell
 py -3.15 -m venv .\livecontrol\.venv
