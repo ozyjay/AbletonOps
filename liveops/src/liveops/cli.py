@@ -18,6 +18,7 @@ from .load_plan import (
 )
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
+from .render import render_command
 
 
 class UsageError(Exception):
@@ -96,6 +97,21 @@ def _runtime_requirement(value: str) -> tuple[str, str]:
     return kind, name.strip()
 
 
+def _render_parser(commands):
+    render = commands.add_parser("render", help="Plan, dispatch or verify a Main WAV export.")
+    actions = render.add_subparsers(dest="action", required=True)
+    plan = actions.add_parser("plan", help="Read a prepared Export dialog or create a guided plan.")
+    for flag in ("--set", "--start-beat", "--length-beats", "--output"):
+        plan.add_argument(flag, required=True)
+    plan.add_argument("--constant-tempo", metavar="BPM", help="Assert constant tempo throughout the render range.")
+    plan.add_argument("--adapter", choices=("windows-uia", "guided"), default="windows-uia")
+    plan.add_argument("--json", action="store_true")
+    for name in ("apply", "verify"):
+        action = actions.add_parser(name)
+        action.add_argument("--plan", type=Path, required=True)
+        action.add_argument("--json", action="store_true")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = Parser(prog="liveops", description="Inventory saved Ableton Live Sets and library files.")
@@ -108,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     list_sets.add_argument("--include-backups", action="store_true", help="Include Project Backup folders.")
     list_sets.add_argument("--json", action="store_true", help="Print compact JSON.")
     _library_parser(commands)
+    _render_parser(commands)
     archive = commands.add_parser("archive", help="Snapshot, restore or retire a saved Project.")
     archive_actions = archive.add_subparsers(dest="action", required=True)
     for action in ("snapshot", "restore", "retire"):
@@ -131,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
         if args.command == "capabilities":
             result, exit_status = report(), 0
+        elif args.command == "render":
+            result, exit_status = render_command(args)
         elif args.command == "list-sets":
             if len(args.root) != 1:
                 raise UsageError("Specify --root exactly once.")
@@ -194,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_json({"error": {"code": "index_unavailable", "message": str(error)}}, args.json)
         return 1
     except KeyboardInterrupt:
-        if args.command not in {"library", "archive"}:
+        if args.command not in {"library", "archive", "render"}:
             raise
         result = {"status": "cancelled"}
         if args.command == "library":

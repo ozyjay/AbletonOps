@@ -62,6 +62,26 @@ The scratch render checker was exercised with test files built by padding and re
 
 The disposable `LC Two Clip Render` Set is prepared at 120 BPM in 4/4, with four-beat clips at song beats 8 and 12 and locators at beats 8 and 16. The saved clips show Warp off and zero-length fades. Live displayed a four-second time selection from bars 3 to 5. The Main export dialog showed start `3.1.1`, length `2.0.0`, stereo 48 kHz, 24-bit PCM, normalization off and no dither. The setup transcripts are under `.local-checks/locator-rename/two-clip-render`.
 
+## 6 December 2026 LiveOps Main WAV render
+
+The installed LiveOps 0.1.0 CLI invoked Live’s native render engine through a prepared English Export Audio/Video dialog on Windows build 26300 with Live 12.4.16 Suite. The read-only plan captured the exact Set title, process and dialog, stopped Arrangement View, displayed 120 BPM and 4/4, and the actual export field values. The range was zero-based beats 8–16, displayed as start `3.1.1` and length `2.0.0`. LiveOps invoked Export, observed the owned Save Audio File As dialog, set and reread the absolute staging filename, invoked Save and waited for Live and the WAV. The dispatch route used Windows UI Automation without the OSC bridge. The documented Live Object Model Application and Song surfaces were checked for an export call. [Application](https://docs.cycling74.com/apiref/lom/application/) · [Song](https://docs.cycling74.com/apiref/lom/song/) · [Live export options](https://www.ableton.com/en/live-manual/12/managing-files-and-sets/#exporting-audio-and-video)
+
+All three fresh exports were Main stereo 48 kHz, 24-bit PCM, with normalization, dither, Render as Loop, analysis files, MP3 and video off. Each contained exactly 192,000 frames. The two dry clip segments matched each other byte for byte, and the two-clip PCM matched the existing hand-exported reference. The frame ranges use exclusive end positions.
+
+| File | Waveform result | SHA-256 |
+| --- | --- | --- |
+| `double-dry.wav` | [12,000, 84,000) and [108,000, 180,000) | `e6d9535a4820d4eed5a50e564b1ac72056fa8a2fce32dfd7c7defcd0ce109928` |
+| `single-dry.wav` | [12,000, 84,000), second clip inactive | `a733b9b2244ab0bf70ff0d1733461a68c3a015864f1747f791101905a2aad7c1` |
+| `single-wet.wav` | Onset at 12,000 and 107,286 nonzero frames after the dry cutoff | `73f5c2fae0174887c3d5deae28638c1c18a460145b501397cf5ab1e107c12106` |
+
+For the wet pass, the fixture’s stock Reverb was enabled on Return A with 2.5 ms predelay and 2,500 ms decay. LiveControl read back Send A at 0.6000000238418579. Main included the return while the Include Return and Main Effects control was unavailable for Main. Send A was restored to 0 and the second clip was reactivated. The fixture edits were unsaved.
+
+The three-export adapter source SHA-256 was `a9ed2e2ec189b961357f3dd5597e42e2bb8d128f8281788fabfdf29fdd4abed1`. The final adapter added serialization among LiveOps dialog clients and the final workflow publishes by Windows no-overwrite rename. The rebuilt wheel repeated the two-clip export as `double-dry-final.wav` with the same SHA-256. Final adapter source SHA-256 is `bfe8861a4c261890def7eadb82325b6d7effc788889da686011381095ee07b0e`, and the wheel SHA-256 is `2c4bca697c62a549f97cf25702b45535c8e928c483137720192fed0ef5aeba32`.
+
+An apply replay rejected the existing output. Adapter-double tests exercised stale Set or dialog evidence, an unexpected save dialog, a destination appearing during publication, cancellation and timeout after dispatch, incomplete output, and read-only recovery without a second dispatch. Fault injection ran in tests. On Python 3.15.2, LiveOps passed 40 checkout and 40 installed-wheel tests, and LiveControl passed 90 checkout tests. Ruff’s advisory design scan reported existing CLI and adjacent findings and no thresholds in the render modules. The host run covered this fixture, English dialog labels and constant 120 BPM in 4/4. The operator establishes constant tempo and checks the intended playback and routing before planning.
+
+Local evidence is under `.local-checks/render-main`, including the plan, apply and verify JSON, `stems.json`, `waveform.json`, send read-back, saved Reverb settings, and the rebuilt wheel. [LiveOps usage](../../liveops/README.md#render-a-main-wav)
+
 ## 6 December 2026 MIDI export and Live reimport
 
 An independent MIDI parser confirmed that `scratch-v1/source.mid` contains three notes and ends at tick 7,680 with 960 ticks per beat. After import into `2-MIDI`, scene 1, Live matched the three exported pitches, onsets, durations and velocities, and set the clip and loop to four beats. The exported file had eight beats including trailing silence. Export omitted the muted source note as reported by the CLI.

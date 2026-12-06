@@ -32,6 +32,8 @@ jobs:
           $wheel = Get-ChildItem dist/*.whl
           ./.test-env/Scripts/python -m pip install --no-deps $wheel.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.test-env/Scripts/python -m pip install --no-deps ./livecontrol
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash = (Get-FileHash $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($wheel.Name)" | Set-Content dist/wheel-sha256.txt
       - name: Check version and run installed tests

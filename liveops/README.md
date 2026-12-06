@@ -146,9 +146,34 @@ liveops archive dependencies --project $restored --media 'Samples/Kick.wav' --me
 
 The report classifies supplied media as internal, external, missing, or unknown. Runtime requirements accept `plugin:NAME`, `pack:NAME`, and `max_for_live:NAME`, with availability reported as unknown. The supplied-reference report describes the inspected paths. Use Live's File Manager across all Sets for dependency coverage before moving or retiring a Project.
 
+## Render a Main WAV
+
+The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.
+
+```powershell
+.\liveops\.venv\Scripts\python.exe -m pip install .\liveops .\livecontrol
+```
+
+Stop transport, show Arrangement View and confirm the intended clips, mixer and routing. Open the export dialog and set Main, the range, stereo PCM WAV, 48000 Hz, 24 bit, and No Dither. Turn off Render as Loop, Normalize, Create Analysis File, MP3 and video. Main includes active returns. If running from a foreground terminal, prefix plan and apply with `Start-Sleep -Seconds 5` and switch focus to the prepared Live dialog during that interval.
+
+```powershell
+New-Item -ItemType Directory -Force .\renders | Out-Null
+liveops render plan --set 'LC Two Clip Render' --start-beat 8 --length-beats 8 `
+    --constant-tempo 120 --output .\renders\double-dry.wav --json |
+    Set-Content -Encoding utf8 .\render-plan.json
+liveops render apply --plan .\render-plan.json --json
+liveops render verify --plan .\render-plan.json --json
+```
+
+Use the exact Set title from Live, including an unsaved-change asterisk when displayed. Beats are zero-based quarter-note beats in sixteenth-note increments. The translation assumes 4/4 throughout the range. `--constant-tempo` asserts constant tempo across the export range. LiveOps checks the displayed tempo and signature. For this example the dialog shows start `3.1.1`, length `2.0.0`, and the plan expects 192,000 frames. Confirm musical playback, routing and automation in Live before planning.
+
+Apply rechecks the window and dialog, invokes Export and Save, waits up to 120 seconds, verifies the staged WAV, and publishes with a no-overwrite rename. For `dispatch_unknown`, inspect Live's dialog and run verify with the original plan. A complete staging file returns `verified_staged_wav` and can be recovered after Live finishes. A missing or incomplete staging file leaves the outcome unknown. LiveOps never resubmits automatically.
+
+With `--adapter guided`, plan works offline, apply prints the export handoff, and verify reads the file after a manual export. Omit `--constant-tempo` in guided mode when the expected frame count is unknown. [Host verification](../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)
+
 ## Tests
 
-Run the Windows tests from the repository root after installing LiveOps.
+Run the Windows tests from the repository root after installing LiveOps and LiveControl into the same environment.
 
 ```powershell
 .\liveops\.venv\Scripts\python.exe -m unittest discover -s liveops/tests -v

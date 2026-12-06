@@ -21,6 +21,15 @@ def report() -> dict:
             ("library verify-device-load", "read_back"),
         )
     )
+    operations.extend((
+        {"command": "render plan", "adapter": "guided_live_ui", "mode": "offline_preview"},
+        {"command": "render apply", "adapter": "guided_live_ui", "mode": "handoff"},
+        {"command": "render plan", "adapter": "windows-uia", "mode": "preview"},
+        {"command": "render apply", "adapter": "windows-uia", "mode": "dispatch_and_verify",
+         "host_evidence": {"live_version": "12.4.16", "edition": "Suite", "locale": "English",
+                           "record": "livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render"}},
+        {"command": "render verify", "adapter": "filesystem", "mode": "read_back"},
+    ))
     return {
         "operations": operations,
         "guided_host_evidence": {
@@ -49,5 +58,6 @@ def report() -> dict:
             "Guided Live operations require observing the active Set, destination and dialogs in Live.",
             "Archive dependency reports classify supplied references and runtime requirements.",
             "Retirement relies on an operator's confirmation of the Live reopen and dependency review.",
+            "Windows render dispatch requires a prepared foreground Export dialog and user-asserted constant tempo.",
         ],
     }

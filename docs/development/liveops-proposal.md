@@ -60,6 +60,37 @@ A separate host retirement fixture uses both collected Sets and the project-loca
 
 Retirement now rechecks the metadata of verified files and directories before the Windows rename. Fault injection changed nested files in the source, snapshot and restore, and changed the saved manifest after hashing. All four cases stopped before the rename. A destination created at rename time left both folders intact. The checkout and rebuilt wheel passed 33 tests each. Keep the three folders closed to concurrent edits through apply.
 
+## Proposed LiveOps render command
+
+**Status** — Main WAV dispatch implemented for a prepared Windows Export dialog, 6 December 2026. LiveOps verifies the dialog, invokes Export and Save, waits for Live and checks the WAV. [Usage](../../liveops/README.md#render-a-main-wav) · [Host evidence](../../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)
+
+The first target is one stereo Main WAV from an explicit Arrangement range in a disposable Set, on Windows with Live 12.4.16 Suite. Use 48 kHz, 24-bit PCM, normalization off, no dither and Render as Loop off. Main includes the Set's active routing, sends, returns and Main effects. LiveOps should observe the intended Arrangement playback state before dispatch. Reserve individual tracks and stems, external hardware rendering and other formats for later qualification. [Ableton Live 12 export reference](https://www.ableton.com/en/live-manual/12/managing-files-and-sets/#exporting-audio-and-video)
+
+### Command and execution contract
+
+Proposed PowerShell usage, with a fresh destination and an existing output directory:
+
+```powershell
+liveops render plan --set 'LC Two Clip Render' --start-beat 8 --length-beats 8 `
+    --constant-tempo 120 --output .\renders\double-dry.wav --json |
+    Set-Content -Encoding utf8 .\render-plan.json
+liveops render apply --plan .\render-plan.json --json
+liveops render verify --plan .\render-plan.json --json
+```
+
+- **Plan** reads the active Set identity, Arrangement state and render capability without changing Live. It records the evidence available, identifies the selected adapter, and binds the request to the intended Set, range, settings and resolved output. CLI beats are zero-based quarter-note song beats. For the initial 120 BPM, 4/4 fixture, the adapter translates start 8 and length 8 to `3.1.1` and `2.0.0`. The expected WAV length is four seconds or 192,000 frames. Make constant-tempo assumptions explicit. A current tempo reading alone cannot establish the duration of an automated range.
+- **Apply** rechecks the Set and request before dispatch and rejects a changed dialog, ambiguous identity, unsupported adapter or existing destination. Use a fresh staging filename for the automated route where supported. Once Live finishes writing, check the WAV and publish it without overwriting an existing file. Keep LiveOps responsible for planning, coordination, recovery and output handling. Keep host-specific execution and read-back in an adapter. Hold the existing shared bridge lock across the live transaction when using that bridge.
+- **Verify** is read-only and works on the planned output of a guided render. It checks readable PCM, channels, sample rate, bit depth and frame count when known, and returns the path and SHA-256. Reuse the verification behavior of `livecontrol delivery inspect-stems` and preserve that command's contract. File metadata confirms format and length. Match range and audio content using host settings and the waveform fixture.
+- Print one JSON result. Keep an offline plan, a guided handoff, an automated dispatch of uncertain outcome and a verified output distinguishable. After a timeout or cancellation, inspect the adapter state and exact staged or final path before retrying. A missing or partial WAV alone leaves the outcome unknown. Preserve useful evidence and never retry a dispatch automatically.
+
+### Adapter qualification and first implementation
+
+The repository's pinned AbletonOSC handlers expose Set observations and editing operations, with no render endpoint found in the pinned source. Start by identifying and exercising a route that invokes Live's own Export Audio/Video engine. Check current documented interfaces first. If the only viable route is Live's dialog, qualify a Windows adapter against actual field values, the save destination and render completion on the target Live build and locale. Keep that adapter optional and report it separately from any programmatic route. A guided plan with a user-run export and file verification is useful when dispatch is unavailable. Automated support requires a real CLI-triggered export on the host.
+
+1. Add preview and read-back through the installed CLI, and test Set and destination resolution with a fake adapter. Keep format validation and output handling independent of Ableton.
+2. Implement the first viable host adapter. Exercise stale Set evidence, destination collisions, unknown dialogs, cancellation and timeout after dispatch. Test that a successful render publishes once, that failures preserve existing files, and that verification can recover a completed render without dispatching again.
+3. Qualify the adapter on the [two-clip scratch fixture](../../livecontrol/docs/scratch-set.md#verify-the-two-clip-render). The existing hand-exported `double-dry.wav` under `.local-checks/locator-rename/two-clip-render` is a waveform reference. Run fresh two-clip dry, single-clip dry and single-clip return-enabled exports through the candidate route. Check 192,000 frames each, dry signal starts at frames 12,000 and 108,000 where applicable, and a return tail after the first clip in the wet export. Record the Live build, adapter revision, dispatch route, output files and test results before marking automation verified.
+
 ## Shared bridge and MCP
 
 - Keep LiveOps discovery and file operations available with Live closed. Give LiveOps a small adapter contract for live operations, with an operation-level capability report that identifies the adapter, host version, evidence and limits. Keep the [LiveControl backend contract](../../livecontrol/src/livecontrol/backend.py) focused on open-Set operations. Its [production factory](../../livecontrol/src/livecontrol/backends/__init__.py) currently creates an AbletonOSC backend.

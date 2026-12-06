@@ -1,0 +1,62 @@
+"""Optional Windows UI Automation adapter for Live 12.4.16 Suite (English)."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+class DialogError(Exception):
+    def __init__(self, message, *, uncertain=False):
+        super().__init__(message)
+        self.uncertain = uncertain
+
+
+class WindowsRenderDialog:
+    def _run(self, action, title, *, stage=None, evidence=None):
+        if sys.platform != "win32":
+            raise DialogError("Windows UI Automation requires an interactive Windows desktop.")
+        framework = Path(os.environ["SystemRoot"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319"
+        compiler = framework / "csc.exe"
+        if not compiler.is_file():
+            raise DialogError("The Windows .NET Framework 4.x C# compiler is unavailable.")
+        with TemporaryDirectory(prefix="liveops-render-") as directory:
+            helper = Path(directory) / "render-dialog.exe"
+            try:
+                result = subprocess.run(
+                    [str(compiler), "/nologo", f"/out:{helper}",
+                     *(f"/r:{framework / library}" for library in (
+                         "WPF/UIAutomationClient.dll", "WPF/UIAutomationTypes.dll", "System.Web.Extensions.dll")),
+                     str(Path(__file__).with_name("render_dialog.cs"))],
+                    capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise DialogError("The Windows render adapter build timed out.") from error
+            if result.returncode:
+                raise DialogError(f"Could not compile the Windows render adapter. {result.stdout.strip()}")
+            command = [str(helper), action, title]
+            if stage is not None:
+                command.append(str(stage))
+            try:
+                result = subprocess.run(command, input=json.dumps(evidence), capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace", timeout=120,
+                                        creationflags=subprocess.CREATE_NO_WINDOW)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+                raise DialogError("Timed out or cancelled while waiting for Live. Observe the dialog before retrying.",
+                                  uncertain=stage is not None) from error
+            if result.returncode:
+                raise DialogError(result.stderr.strip() or "The Windows render adapter exited unexpectedly.",
+                                  uncertain=stage is not None and result.returncode != 1)
+            try:
+                return json.loads(result.stdout)
+            except ValueError as error:
+                raise DialogError("The Windows render adapter returned invalid evidence.",
+                                  uncertain=stage is not None) from error
+
+    def observe(self, title):
+        return self._run("observe", title)
+
+    def dispatch(self, title, evidence, stage):
+        self._run("apply", title, stage=stage, evidence=evidence)
