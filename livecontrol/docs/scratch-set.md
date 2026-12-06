@@ -7,7 +7,7 @@ Fixture revision `scratch-v1`. Generate the source files from the repository roo
 1. Use Live 12.4.16 Suite, set the tempo to 120 BPM and the meter to 4/4. In Session View, name the first three tracks `LC Drums` (MIDI), `LC Audio` (audio) and `LC Sentinel` (MIDI). Name the scenes `LC Source`, `LC Target` and `LC Neighbor` in that order. Keep the MIDI and audio destination at scene 2 empty.
 2. Use the installed CLI to create the eight-beat `source.json` on `LC Drums` scene 1. Create `sentinel.json` on `LC Drums` scene 3 and `LC Sentinel` scene 1. Read them back and check their note multisets and marker/loop bounds `0–8`. The source contains a two-beat sustained hit, a rolled pair at beats 1 and 1.125, and a muted note ending at beat 8.
 3. Drop `LC Test Signal.wav` into `LC Audio` scene 1. Disable Warp and enable Warp only as needed during its own test. Record the observed path, sample length and playback bounds for this clip when preparing the fixture. Put stock Utility on `LC Audio` and record the parameter number, name, initial value, minimum, and maximum for Gain from `device parameters`. Prepare a stereo Return A at unity with no devices, record the starting send level, and observe alternate routing ports available on that host. Restore routing after testing it.
-4. Place the audio signal contiguously at Arrangement beats 8 and 12 on `LC Audio`, keeping the source sample 2 seconds long at 120 BPM. Add locators `LC Start` and `LC End` at song beats 8 and 16. For the sound check, use a render from beat 8 for eight beats and move or mute the second Arrangement clip on a separate disposable render copy. Use 48 kHz PCM with normalization and dithering off. With a single dry signal and no automatic fades, expect 192,000 frames, silence through frame 11,999, signal through frame 83,999 and silence from frame 84,000. Also render with send A enabled and document whether the selected export options include returns. Keep render files and inspect or listen for alignment and the tail.
+4. Place the audio signal contiguously at Arrangement beats 8 and 12 on `LC Audio`, keeping the source sample 2 seconds long at 120 BPM. Add locators `LC Start` and `LC End` at song beats 8 and 16. Use the render procedure below on disposable copies.
 5. Record the results of fixture preparation, including `inspect`, `song read`, `clip read`, `clip audio`, `track send`, `track routing`, `device parameters`, `arrangement list` and `arrangement locators`. Record the installed executable, wheel SHA-256, configured AbletonOSC pin and installed revision if observable. Save the pristine Set and open a newly named disposable copy.
 
 ## Verify a disposable copy
@@ -23,6 +23,17 @@ Confirm the exact `LC Verification Run <id>` title in Live before using the inst
 | Delivery | Render files, observed onset and tail, return treatment, and `delivery inspect-stems` output. |
 
 Log skips with the fixture condition that prevented verification. Append the results to [verification](verification.md) and qualify each capability only with its own observed result.
+
+## Verify the two-clip render
+
+Export Main from beat 8 for eight beats at 120 BPM. Use stereo 48 kHz, 24-bit PCM with normalization and dither off. Disable Warp and automatic fades for both clips. Keep the audio path dry and free of other signal sources. Export the two clips together, then mute the second clip in a disposable render copy and export the single dry clip over the same range. For the third export, keep the second clip muted, add stock Reverb on Return A, and enable Send A. Record the send amount, reverb settings and export options.
+
+```powershell
+python livecontrol/tests/fixtures/verify_scratch_render.py --single-dry single-dry.wav `
+    --double-dry double-dry.wav --single-wet single-wet.wav
+```
+
+The checker expects 192,000 frames per export. The dry signal occupies frames 12,000–83,999, plus frames 108,000–179,999 in the two-clip export. It compares the dry clip PCM byte for byte, then checks that the return-enabled export starts at frame 12,000 and contains signal in the gap between the dry cutoff and the second clip’s expected onset. In the JSON report, each signal range includes the starting frame and excludes the ending frame. Keep the result with the exports and the `delivery inspect-stems` evidence.
 
 ## Session skill prompts
 

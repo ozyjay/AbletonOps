@@ -7,10 +7,17 @@ import sqlite3
 import sys
 
 from . import __version__
+from .capabilities import report
 from .inventory import scan
 from .library import DEFAULT_MAX_ENTRIES, ConfigError, load_config, refresh_library
 from .library_index import LibraryIndexError, search_index
 from .library_scan import TYPE_CHOICES
+from .load_plan import (
+    NATIVE_DEVICE_CATEGORIES, LoadPlanError, inspect_destination, plan_load, plan_native_device,
+    verify_device_load, verify_sample_load,
+)
+from .project_archive import ArchiveError, project_archive, retire_project
+from .project_dependencies import RUNTIME_KINDS, report_dependencies
 
 
 class UsageError(Exception):
@@ -37,9 +44,10 @@ def _library_parser(commands) -> None:
     actions = library.add_subparsers(dest="action", required=True)
     refresh = actions.add_parser("refresh", help="Scan configured roots and update the index.")
     search = actions.add_parser("search", help="Search the last complete snapshots.")
-    for action in (refresh, search):
+    plan = actions.add_parser("plan-load", help="Preview a guided load into Live.")
+    for action in (refresh, search, plan):
         action.add_argument("--config", type=Path, help="Library TOML config path.")
-        action.add_argument("--root", help="Select a named root from the config.")
+        action.add_argument("--root", required=action is plan, help="Select a named root from the config.")
         action.add_argument("--json", action="store_true", help="Print compact JSON.")
     refresh.add_argument("--max-entries", type=_integer("Entry limit", 1), default=DEFAULT_MAX_ENTRIES,
                          help="Maximum filesystem entries to scan per root (default: %(default)s).")
@@ -47,10 +55,45 @@ def _library_parser(commands) -> None:
     search.add_argument("--type", dest="asset_type", choices=TYPE_CHOICES, help="Filter by asset type.")
     search.add_argument("--limit", type=_integer("Page size", 1, 1000), default=100, help="Page size.")
     search.add_argument("--offset", type=_integer("Offset", 0), default=0, help="Skip this many matches.")
+    plan.add_argument("relative_path", help="Exact relative path from library search.")
+    plan.add_argument("--set-title", required=True, help="Intended active Set title as shown in Live.")
+    plan.add_argument("--track", required=True, help="Exact destination track name.")
+    plan.add_argument("--scene", type=_integer("Scene", 1), help="One-based empty Session slot for a sample.")
+    plan.add_argument("--inspection", type=Path, help="Current JSON from livecontrol inspect --json.")
+    plan.add_argument("--observed-set-title", help="Set title observed in Live when taking the inspection.")
+    native = actions.add_parser("plan-native-device", help="Preview an append of a native Live Browser device.")
+    native.add_argument("name", help="Exact native device name observed in Live's Browser.")
+    native.add_argument("--category", choices=NATIVE_DEVICE_CATEGORIES, required=True)
+    native.add_argument("--set-title", required=True)
+    native.add_argument("--track", required=True, help="Exact destination Session track name.")
+    native.add_argument("--inspection", type=Path, required=True)
+    native.add_argument("--observed-set-title", required=True)
+    native.add_argument("--before-chain", type=Path, action="append", required=True,
+                        help="JSON from livecontrol device list. Repeat once per Session track.")
+    native.add_argument("--json", action="store_true")
+    verify = actions.add_parser("verify-load", help="Verify a guided sample load from LiveControl read-back.")
+    verify_device = actions.add_parser("verify-device-load", help="Verify a guided device, rack or preset append.")
+    for command in (verify, verify_device):
+        for name in ("plan", "before", "after"):
+            command.add_argument(f"--{name}", type=Path, required=True)
+        command.add_argument("--observed-set-title", required=True)
+        command.add_argument("--json", action="store_true")
+    verify.add_argument("--clip", type=Path, help="Clip audio read-back when the destination is occupied.")
+    for name in ("before-chain", "after-chain"):
+        verify_device.add_argument(f"--{name}", type=Path, action="append", required=True,
+                                   help="JSON from livecontrol device list. Repeat once per Session track.")
+    verify_device.add_argument("--device-name", help="Expected Live device name for an indexed rack or preset.")
 
 
 def _print_json(result: dict, compact: bool) -> None:
     print(json.dumps(result, indent=None if compact else 2, separators=(",", ":") if compact else None))
+
+
+def _runtime_requirement(value: str) -> tuple[str, str]:
+    kind, _, name = value.partition(":")
+    if kind not in RUNTIME_KINDS or not name.strip():
+        raise argparse.ArgumentTypeError("Use pack:NAME, plugin:NAME, or max_for_live:NAME.")
+    return kind, name.strip()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,23 +101,77 @@ def main(argv: list[str] | None = None) -> int:
     parser = Parser(prog="liveops", description="Inventory saved Ableton Live Sets and library files.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("capabilities", help="Report execution routes and recorded host verification.").add_argument(
+        "--json", action="store_true", help="Print compact JSON.")
     list_sets = commands.add_parser("list-sets", help="Scan a folder for saved Sets.")
     list_sets.add_argument("--root", action="append", required=True, type=Path, help="Folder to scan.")
     list_sets.add_argument("--include-backups", action="store_true", help="Include Project Backup folders.")
     list_sets.add_argument("--json", action="store_true", help="Print compact JSON.")
     _library_parser(commands)
+    archive = commands.add_parser("archive", help="Snapshot, restore or retire a saved Project.")
+    archive_actions = archive.add_subparsers(dest="action", required=True)
+    for action in ("snapshot", "restore", "retire"):
+        operation = archive_actions.add_parser(action)
+        operation.add_argument("--root", type=Path, required=True)
+        operation.add_argument("--source", type=Path, required=True)
+        operation.add_argument("--destination", type=Path, required=True)
+        operation.add_argument("--apply", metavar="PREVIEW_ID", help="Publish the exact previewed operation.")
+        operation.add_argument("--json", action="store_true")
+        if action == "retire":
+            operation.add_argument("--archive", type=Path, required=True, help="Verified snapshot directory.")
+            operation.add_argument("--restored", type=Path, required=True, help="Restored Project opened in Live.")
+            operation.add_argument("--confirm-reviewed", action="store_true",
+                                   help="Confirm the source is closed and reopen and dependency checks passed.")
+    dependencies = archive_actions.add_parser("dependencies", help="Classify references collected from Live.")
+    dependencies.add_argument("--project", type=Path, required=True)
+    dependencies.add_argument("--media", type=Path, action="append", default=[])
+    dependencies.add_argument("--requires", type=_runtime_requirement, action="append", default=[])
+    dependencies.add_argument("--json", action="store_true")
     try:
         args = parser.parse_args(argv)
-        if args.command == "list-sets":
+        if args.command == "capabilities":
+            result, exit_status = report(), 0
+        elif args.command == "list-sets":
             if len(args.root) != 1:
                 raise UsageError("Specify --root exactly once.")
             result = scan(args.root[0], include_backups=args.include_backups)
             exit_status = 0 if result["status"] == "complete" else 1
+        elif args.command == "archive":
+            try:
+                if args.action == "dependencies":
+                    result = report_dependencies(args.project, args.media, args.requires)
+                elif args.action == "retire":
+                    result = retire_project(args.root, args.source, args.destination, args.archive, args.restored,
+                                            expected=args.apply, reviewed=args.confirm_reviewed)
+                else:
+                    result = project_archive(args.action, args.root, args.source, args.destination, expected=args.apply)
+            except OSError as error:
+                raise ArchiveError(str(error)) from error
+            exit_status = 0
+        elif args.action == "verify-load":
+            result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
+            exit_status = 0
+        elif args.action == "verify-device-load":
+            result = verify_device_load(args.plan, args.before, args.after, args.before_chain,
+                                        args.after_chain, args.observed_set_title, args.device_name)
+            exit_status = 0
+        elif args.action == "plan-native-device":
+            result = plan_native_device(args.name, args.category, args.set_title, args.track, args.inspection,
+                                        args.observed_set_title, args.before_chain)
+            exit_status = 0
         else:
             config = load_config(args.config)
             roots = config.select(args.root)
             if args.action == "refresh":
                 exit_status, result = refresh_library(config, roots, args.max_entries)
+            elif args.action == "plan-load":
+                result = plan_load(config, roots[0], args.relative_path, args.set_title, args.track, args.scene)
+                if (args.inspection is None) != (args.observed_set_title is None):
+                    raise UsageError("Provide --inspection and --observed-set-title together.")
+                if args.inspection is not None:
+                    result["target_observation"] = inspect_destination(
+                        args.inspection, args.observed_set_title, result["destination"])
+                exit_status = 0
             else:
                 result = search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
                                       owner=config.filename)
@@ -86,13 +183,23 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         print(f"liveops: {error}", file=sys.stderr)
         return 2
+    except LoadPlanError as error:
+        code = "load_plan_unavailable" if args.action in {"plan-load", "plan-native-device"} else "load_unverified"
+        _print_json({"error": {"code": code, "message": str(error)}}, args.json)
+        return 1
+    except ArchiveError as error:
+        _print_json({"error": {"code": "archive_unavailable", "message": str(error)}}, args.json)
+        return 1
     except (LibraryIndexError, OSError, sqlite3.Error) as error:
         _print_json({"error": {"code": "index_unavailable", "message": str(error)}}, args.json)
         return 1
     except KeyboardInterrupt:
-        if args.command != "library":
+        if args.command not in {"library", "archive"}:
             raise
-        _print_json({"status": "cancelled", "roots": []}, args.json)
+        result = {"status": "cancelled"}
+        if args.command == "library":
+            result["roots"] = []
+        _print_json(result, args.json)
         return 130
 
     _print_json(result, args.json)

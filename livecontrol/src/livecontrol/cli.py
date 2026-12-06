@@ -42,7 +42,7 @@ def add_set_commands(commands):
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
         "device": ("list", "parameters", "set"),
-        "arrangement": ("list", "locators"),
+        "arrangement": ("list", "locators", "rename-locator"),
         "mix": ("snapshot", "diff", "recall"),
     }
     for group, names in groups.items():
@@ -50,8 +50,13 @@ def add_set_commands(commands):
         for name in names:
             action = actions.add_parser(name)
             action.add_argument("--json", action="store_true")
-            if group in ("track", "device", "arrangement") and name not in ("create", "locators"):
+            if (group in ("track", "device") and name != "create") or (group == "arrangement" and name == "list"):
                 add_track_selector(action)
+            if name == "rename-locator":
+                action.add_argument("--beat", required=True, type=float, help="exact song beat from arrangement locators")
+                action.add_argument("--from-name", required=True, help="current locator name")
+                action.add_argument("--name", required=True, help="new locator name")
+                action.add_argument("--dry-run", action="store_true")
             if group == "mix" and name != "snapshot":
                 action.add_argument("--snapshot", required=True)
                 if name == "recall":

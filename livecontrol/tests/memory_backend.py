@@ -168,6 +168,13 @@ class MemoryBackend:
     def locators(self):
         return self.cue_points
 
+    def rename_locator(self, index, name):
+        def update():
+            points = self.cue_points
+            self.cue_points = points[:index] + (points[index]._replace(name=name),) + points[index + 1:]
+
+        self._call("rename_locator", (index, name), update, write=True)
+
     def restore_automation(self):
         self._call("restore_automation", (), lambda: None, write=True)
 

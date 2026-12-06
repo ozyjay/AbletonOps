@@ -28,6 +28,7 @@ WRITES = {
     "launch_clip": "/live/clip/fire",
     "set_clip_property:loop_end": "/live/clip/set/loop_end",
     "set_clip_property:loop_start": "/live/clip/set/loop_start",
+    "set_clip_property:end_marker": "/live/clip/set/end_marker",
     "set_track_property:volume": "/live/track/set/volume",
     "set_track_property:panning": "/live/track/set/panning",
 }
@@ -221,6 +222,32 @@ class BackendContract(CLIHarness):
                 self.assert_writes(state, "set_clip_property:loop_end", "set_clip_property:loop_start")
                 self.assert_notes(session, SOURCE, PHRASE)
                 self.assert_notes(session, NEIGHBOR, SENTINEL)
+
+    def test_combined_marker_edit_accounts_for_live_length_change(self):
+        for side_effect in (None, "length", "notes", "scene_order"):
+            with self.subTest(side_effect=side_effect), self.fixture("memory") as (session, state):
+                def extend_loop():
+                    state.clips[SOURCE].update(loop_end=8.0, length=9.0 if side_effect == "length" else 8.0)
+                    if side_effect == "notes":
+                        state.clips[SOURCE]["notes"].append(ADJACENT)
+                    if side_effect == "scene_order":
+                        state.scenes.reverse()
+
+                state.next("set_clip_property:loop_end", extend_loop)
+                changes = {"loop_end": 8.0, "end_marker": 8.0}
+                if side_effect is None:
+                    result = session.playback_region("Drums", 1, changes, False)
+                    self.assertEqual(result["status"], "verified")
+                    self.assert_writes(state, "set_clip_property:loop_end", "set_clip_property:end_marker")
+                    self.assert_notes(session, SOURCE, Clip(8.0, PHRASE.notes))
+                else:
+                    with self.assertRaises(LiveControlError) as error:
+                        session.playback_region("Drums", 1, changes, False)
+                    self.assertEqual(error.exception.code, "playback_region_unverified")
+                    self.assertEqual(error.exception.details["completed"], ["loop_end"])
+                    self.assertEqual(error.exception.details["unresolved"], "end_marker")
+                    self.assertEqual(error.exception.details["cause"], "set_changed")
+                    self.assert_writes(state, "set_clip_property:loop_end")
 
     def test_recall_stops_after_applied_change_loses_read_back(self):
         for kind in ("memory", "osc"):

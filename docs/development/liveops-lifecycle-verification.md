@@ -1,0 +1,41 @@
+# LiveOps guided Set lifecycle verification
+
+Use Live for the file commands and LiveOps for disk verification. Put the test Project under a fresh directory inside the workspace. Use a disposable source Set and a disposable template, with a recognizable track name in each. Record the Live edition, build and locale, plus `liveops --version`. Identify the active Set by its window title and by the track name after each switch. Treat unsaved edits according to the dialog and record the user's choice.
+
+From PowerShell, create a fresh scratch root and take an inventory. Use the installed `liveops` executable or the repository virtual environment.
+
+```powershell
+$fixtureRoot = Join-Path (Resolve-Path .).Path ('.local-checks/lifecycle-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixtureRoot
+liveops list-sets --root $fixtureRoot --json
+```
+
+Keep each inventory with the host observation. Hash any source files before and after a case that should preserve them. Check the full destination in Live's save dialog and use unique filenames for successful saves.
+
+| Case | Action in Live | Verify |
+| --- | --- | --- |
+| New and first save | Create a new Set, add a recognizable track name, and save it to a new path under the scratch root. | Title and track name match. The inventory shows a Project marker and the saved Set as a member. |
+| Save | Change the track name again and save the active Set. | Active title stays on the same Set. The file hash changes and reopening restores the second track name. |
+| Save As | Save the active Set as a distinct filename in the same Project. | Active title switches to the new filename. Inventory shows both Sets and the previous file hash matches its baseline. |
+| Save a Copy | Save a copy under a third filename. | Inventory shows the copy. Active title remains on the current Set. Open the copy afterward and check the track name. |
+| Open | Open the original saved Set by its full path. | The title and expected track name identify the original. Existing file hashes match their baselines. |
+| Template | Create a Set from the disposable template and save to a new path. | The template's track name appears in the new Set and the template source hash is unchanged. |
+| Cancel an unsaved switch | Make an unsaved change and attempt to open a different Set. Cancel when prompted. | The current title and unsaved change remain visible. Source hashes are unchanged. |
+| Save or discard an unsaved switch | On separate disposable copies, choose Save in one prompt and explicitly confirm Discard in another. | Save updates the original on disk before switching. Discard preserves the original hash. Verify the destination identity in both cases. |
+| Collision or unexpected dialog | Attempt Save As at a name that already exists and cancel at the collision prompt. If another dialog appears during a run, record it and pause. | The existing file and active Set are preserved. Capture the dialog text and inventory before retrying. |
+
+## Host checks on 6 December 2026
+
+Windows and Live 12 Suite, English UI, with LiveOps `0.1.0` and LiveControl `0.2.0` through AbletonOSC. The fixture root was `.local-checks/lifecycle-51445cd32a674a96adceb9dea09aa7c1`.
+
+- **Save As, Save a Copy and Open.** Save As changed the active title to `LC Audio Fixture` and created an `LC Audio Fixture Project` entry in LiveOps. The source Set's SHA-256 matched its baseline. Save a Copy added `LC Audio Fixture Copy.als` to the same Project and kept the original title active. Open switched to `LC Audio Fixture Copy`. The Arrangement clip still appeared at song beat 8 and the Session clip resolved to the original external WAV. The saved `LC Audio Fixture.als` hash remained unchanged.
+- **New and first save.** New opened `Untitled` with empty Session slots. After naming the first track `LO Lifecycle Seed`, first save switched the title to `LO New Fixture`. LiveOps identified a distinct `LO New Fixture Project` containing the Set.
+- **Save and reopen.** Renaming the track to `LO Lifecycle Saved` and using Save kept the same Set title and changed the file hash. A fresh Open restored the new name, which LiveControl verified.
+
+- **Collision.** Save As to `LC Audio Fixture Copy.als` showed an overwrite prompt. Choosing No and then cancelling Save As kept `LO New Fixture` active. SHA-256 checks matched for all existing fixture Sets and the backup.
+- **Cancel or save an unsaved switch.** Opening the audio fixture while the track name was `LO Unsaved Switch` prompted to save. Cancel kept `LO New Fixture*` open, preserved the rename in memory, and left saved file hashes unchanged. Choosing Yes when creating a new Set then changed the saved fixture's hash and opened `Untitled`.
+- **Template.** Opening the stock `Vocal Recording.als` from Templates instantiated `Untitled` with the `Vocal` track at 105 BPM. A first save created the separate `LO Vocal Template Fixture` Project. LiveOps listed the saved instance, LiveControl read `Vocal`, and the installed template's SHA-256 matched its baseline. [Ableton template behavior](https://www.ableton.com/en/live-manual/12/managing-files-and-sets/#template-sets)
+
+Host inventory and read-back transcripts are under `.local-checks/20261206-171524-c729d69c`. The explicitly confirmed discard case remains pending. The [LiveOps development proposal](liveops-proposal.md#phased-mvps-and-acceptance-tests) defines the remaining acceptance criteria and later phases.
+
+For the next phase, LiveOps refreshed a workspace sample root and a read-only Core Library rack root. Search resolved the generated `LC Test Signal.wav` and the installed `MPE Invert.adg` to distinct absolute paths with fresh coverage. These are candidates for verifying a guided sample or rack load and subsequent device or clip read-back. The `lifecycle-library-*.json` transcripts record the resolved paths.

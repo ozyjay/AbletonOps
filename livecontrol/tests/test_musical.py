@@ -223,10 +223,11 @@ class MusicalCLI(CLIHarness):
 
     def test_clip_settings_and_all_audio_properties(self):
         with AbletonOSCDouble(self.listener) as server:
+            server.clip_values[(server.names.index("Audio"), 0)] = {"pitch_fine": 0.0}
             for command, track, fields in (
                 ("settings", "Drums", (("launch_mode", 3, 4), ("launch_quantization", 5, 15), ("legato", True, 2))),
                 ("audio-set", "Audio", (("gain", 0.25, -1), ("pitch_coarse", -48, -49),
-                                         ("pitch_fine", 50, 51), ("warping", True, 2))),
+                                         ("pitch_fine", 12.5, 50.5), ("warping", True, 2))),
             ):
                 args = ("--track", track, "--scene", 1)
                 read = ("clip", "audio" if command == "audio-set" else command, *args)

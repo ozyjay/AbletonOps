@@ -146,6 +146,9 @@ class AbletonOSC:
             raise _unexpected(address)
         return tuple(Locator(name, beat) for name, beat in zip(names, beats))
 
+    def rename_locator(self, index, name):
+        self._send("/live/song/cue_point/set/name", index, name)
+
     def restore_automation(self):
         self._send("/live/song/re_enable_automation")
 

@@ -1,6 +1,6 @@
 # Development roadmap
 
-Roadmap updated 6 December 2026. SDK routes were last checked separately on 1 November 2026.
+Roadmap updated 6 December 2026. Live Extensions SDK access was rechecked on 6 December 2026.
 
 Use the [local PowerShell checks](../../README.md#local-development-checks) for development and wheel verification. Automatic GitHub Actions runs are paused.
 
@@ -8,9 +8,9 @@ Use the [local PowerShell checks](../../README.md#local-development-checks) for 
 
 | Workstream | Current status | Next milestone |
 | --- | --- | --- |
-| [LiveControl](../../livecontrol/docs/capabilities.md) | `v0.2.0` is tagged. Earlier Live checks covered core Session clip edits and audition, basic track and scene edits, transport and mixer recall. The current build passed clip creation, occupied-slot rejection and cleanup in a disposable Live Set. | Qualify capture diagnosis and the remaining mix operations. [Verification record](../../livecontrol/docs/verification.md) |
-| [LiveOps](liveops-proposal.md) | Phases 1 and 2 are implemented. Saved Project and Set inventory and configured library search work offline. | Phase 3 is guided Set lifecycle. Verify New, template, Open, Save, Save As and Save a Copy on disposable fixtures. Live library loads, dependency and archive workflows, and coordinated MCP work follow. |
-| [Musical knowledge](../music/roadmap.md) | The modern house bass A/B was verified in Live. Listening preference is still open. | Record the preference and compare timing or accents on one drum voice with the kick held fixed. |
+| [LiveControl](../../livecontrol/docs/capabilities.md) | `v0.2.0` is tagged. Earlier Live checks covered core Session clip edits and audition, basic track and scene edits, transport and mixer recall. The current build passed clip creation, occupied-slot rejection, MIDI capture and diagnosis, mixer recall, Send A, all four routing writes, and meter response on a receiving audio track in a disposable Live Set. A populated audio fixture passed playback and aligned dry and return-enabled Main renders. Fine-pitch editing and Arrangement locator renaming passed in Live. | Run the full two-clip render. [Verification record](../../livecontrol/docs/verification.md) |
+| [LiveOps](liveops-proposal.md) | Disk inventory, library search, snapshot and restore are implemented. The [guided Set lifecycle checks](liveops-lifecycle-verification.md) verified New, Open, Save, Save As, Save a Copy and template instantiation. Sample, rack and native device loads passed in Live. Two collected Sets reopened with project-local audio. The CLI retired and reversed the disposable source of a Live-verified restore. MCP search, inspection and capability discovery are working. | Verify explicit discard, a live load timeout, reopening with the source sample unavailable and plug-in dependencies. Coordinated MCP writes and selector invalidation remain open. |
+| [Musical knowledge](../music/roadmap.md) | The modern house bass A/B was verified in Live. Hat accents, chord voicings, motifs, a two-bar groove prototype, and the original UK garage sketch have offline checks. | Record listening results and run the Arrangement exercise in Live. |
 | [Articulation Stepper](../../sdk/max-for-live/articulation-stepper/README.md) | Generated Max for Live MIDI Effect and automated tests are available. Further development is deferred. | Live/Max host and Axiom hardware acceptance remain pending when work resumes. |
 | Move | Deferred. | The on-device kit inventory, pad maps, listening comparisons, integrations and handoff remain open when work resumes. |
 
@@ -30,9 +30,9 @@ Extensions perform discrete operations on a Set; the FAQ excludes continuous rea
 ## Milestones
 
 1. **Knowledge foundation:** continue repeatable listening comparisons in Live. The Move kit inventory, pad maps and on-device listening comparisons are deferred. Keep source dates with every version-sensitive claim.
-2. **Standalone groove model (planned).** Once more recipes establish the useful controls, design a deterministic two-bar pattern representation with tempo, pad mapping, velocity, swing and a reproducible random seed. Prototype under `sdk/experiments/` and keep demonstration patterns under `examples/`.
-3. **MIDI export round trip (verification pending).** LiveControl already exports standard MIDI files from portable note data. Export an existing example, reimport it into Live, and verify duration, timing, note mapping and velocities. Check generated patterns the same way when the groove model is ready. [Delivery workflow](../../livecontrol/README.md#deliver-stems-from-live)
-4. **Live Extension (planned).** After checking Suite Beta access and SDK terms, adapt the pattern model to create or modify a selected clip. Work in a disposable Set and verify musical output, undo behavior and clip boundaries.
+2. **Standalone groove model (prototype implemented).** The two-bar house generator has tempo, configurable pads, swung ghost hats and seeded velocity variation. Bounds, polyphony and repeatability passed offline checks. Live audition remains open. [Prototype](../../sdk/experiments/README.md)
+3. **MIDI export round trip (verified with manual length restoration).** The exported notes reimported with matching timing, pitches and velocities. Live shortened the eight-beat file to a four-beat clip. The rebuilt CLI verified restoring both bounds together on a fresh four-beat copy. [Verification record](../../livecontrol/docs/verification.md#6-december-2026-midi-export-and-live-reimport)
+4. **Live Extension (planned).** Ableton provides the SDK and its documentation through the beta program. This host has Live 12 Suite installed, and no separate beta installation, SDK checkout or Node executable on PATH was found on 6 December. Once beta access and SDK terms are confirmed, adapt the pattern model to create or modify a selected clip. Work in a disposable Set and verify musical output, undo behavior and clip boundaries.
 5. **Interactive device or controller:** use Max for Live for continuous processing, or research controller integration under `sdk/control-surface/`. [Articulation Stepper](../../sdk/max-for-live/articulation-stepper/README.md) has a generated Max for Live MIDI Effect and passing automated tests. Further development is deferred as of 5 December 2026. Live/Max host and Axiom hardware acceptance remain pending.
 6. **Move handoff (deferred):** when work resumes, audition the musical idea on Move through supported MIDI or compatible content transfer. Validate the actual route and hardware behavior before documenting it as supported.
 

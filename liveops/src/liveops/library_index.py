@@ -182,7 +182,7 @@ def finish_scan(db: sqlite3.Connection, root: LibraryRoot, attempt: str, status:
 
 
 def _read_search(db: sqlite3.Connection | None, roots: list[LibraryRoot], query: str, asset_type: str | None,
-                 limit: int, offset: int) -> dict:
+                 limit: int, offset: int, *, exact: bool = False) -> dict:
     root_status = [coverage(db, root) for root in roots]
     indexed_names = [item["name"] for item in root_status if item["freshness"] != "unindexed"]
     matches = []
@@ -193,7 +193,7 @@ def _read_search(db: sqlite3.Connection | None, roots: list[LibraryRoot], query:
             filters += " AND type = ?"
             params.append(asset_type)
         if query:
-            filters += " AND instr(path_folded, ?) > 0"
+            filters += " AND path_folded = ?" if exact else " AND instr(path_folded, ?) > 0"
             params.append(query.replace("\\", "/").casefold())
         matches = [dict(row) for row in db.execute(f"""
             SELECT root_name AS root, roots.source, assets.name, path, relative_path,
@@ -213,7 +213,7 @@ def _read_search(db: sqlite3.Connection | None, roots: list[LibraryRoot], query:
 
 
 def search_index(path: Path, roots: list[LibraryRoot], query: str, asset_type: str | None,
-                 limit: int, offset: int, *, owner: str) -> dict:
+                 limit: int, offset: int, *, owner: str, exact: bool = False) -> dict:
     for recover in (False, True):
         try:
             with open_index(path, writable=False, recover=recover) as db:
@@ -224,7 +224,7 @@ def search_index(path: Path, roots: list[LibraryRoot], query: str, asset_type: s
                         if version == SCHEMA_VERSION:
                             _check_owner(db, owner)
                         if version:
-                            return _read_search(db, roots, query, asset_type, limit, offset)
+                            return _read_search(db, roots, query, asset_type, limit, offset, exact=exact)
                 return _read_search(None, roots, query, asset_type, limit, offset)
         except sqlite3.OperationalError as error:
             if recover or error.sqlite_errorcode != sqlite3.SQLITE_READONLY_ROLLBACK:

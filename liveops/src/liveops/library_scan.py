@@ -7,7 +7,7 @@ from pathlib import Path
 import stat
 from typing import NamedTuple
 
-from .filesystem import is_link, modified_at
+from .filesystem import is_link, linked_directory_component, modified_at
 from .inventory import Issue
 
 
@@ -56,24 +56,13 @@ class ScanReport:
             self.status = status
 
 
-def _linked_component(path: Path) -> Path | None:
-    # Work from the anchor down so metadata checks do not traverse a known link.
-    for component in (*reversed(path.parents), path):
-        info = component.lstat()
-        if is_link(info):
-            return component
-        if not stat.S_ISDIR(info.st_mode):
-            raise NotADirectoryError(f"{component} is not a directory.")
-    return None
-
-
 def scan_assets(root: LibraryRoot, max_entries: int, report: ScanReport) -> Iterator[Asset]:
     pending = [root.path]
     while pending:
         directory = pending.pop()
         is_root = directory == root.path
         try:
-            link = _linked_component(directory)
+            link = linked_directory_component(directory)
             if link is not None:
                 report.issue(link, "link_skipped", "Link was skipped.", status="error" if is_root else "partial")
                 continue

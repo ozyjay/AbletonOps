@@ -1,0 +1,53 @@
+"""LiveOps execution routes and recorded verification."""
+
+
+def report() -> dict:
+    offline = [
+        ("list-sets", "read"),
+        ("library refresh", "index"),
+        ("library search", "read"),
+        ("archive dependencies", "supplied_references"),
+        ("archive snapshot", "preview_and_apply"),
+        ("archive restore", "preview_and_apply"),
+        ("archive retire", "preview_and_apply"),
+    ]
+    operations = [{"command": command, "adapter": "filesystem", "mode": mode} for command, mode in offline]
+    operations.extend(
+        {"command": command, "adapter": "guided_live_ui", "mode": mode}
+        for command, mode in (
+            ("library plan-load", "preview"),
+            ("library plan-native-device", "preview"),
+            ("library verify-load", "read_back"),
+            ("library verify-device-load", "read_back"),
+        )
+    )
+    return {
+        "operations": operations,
+        "guided_host_evidence": {
+            "platform": "Windows",
+            "host": "Ableton Live 12 Suite",
+            "read_back": "LiveControl via AbletonOSC",
+            "date": "2026-12-06",
+            "verified": [
+                "new", "open", "first_save", "save", "save_as", "save_copy", "template",
+                "dirty_switch_cancel", "dirty_switch_save", "save_collision_decline",
+                "sample_load", "rack_load", "native_device_load", "restored_set_reopen",
+                "collect_all_and_save", "live_verified_retirement",
+            ],
+            "pending": [
+                "dirty_switch_discard", "native_preset_load", "live_load_timeout",
+                "reopen_with_original_sample_unavailable", "plugin_dependency",
+                "coordinated_mcp_writes",
+            ],
+            "records": [
+                "docs/development/liveops-lifecycle-verification.md",
+                "docs/development/liveops-proposal.md",
+            ],
+        },
+        "limitations": [
+            "Host evidence describes recorded fixtures.",
+            "Guided Live operations require observing the active Set, destination and dialogs in Live.",
+            "Archive dependency reports classify supplied references and runtime requirements.",
+            "Retirement relies on an operator's confirmation of the Live reopen and dependency review.",
+        ],
+    }

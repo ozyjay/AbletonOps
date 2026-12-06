@@ -3,6 +3,9 @@
 Use this guide to plan a production edit, prepare an auditionable comparison and record what changed. Modern house is the first worked style. The musical concepts and recipe format apply across styles.
 
 - [Modern house bassline A/B](recipes/modern-house-bass.md) compares a downbeat bass motif with a delayed answer.
+- [House harmony and motif comparisons](recipes/harmony-motif.md) compares chord voicings and two endings for one motif.
+- [House Session-to-Arrangement exercise](recipes/house-arrangement.md) maps a 16-bar sketch and a level-matched release comparison.
+- [UK garage two-step and hat timing](recipes/uk-garage-two-step.md) adds a second style and an original two-bar comparison.
 - [Sources and groove research](sources.md) explains which claims the references support.
 - [Musical knowledge roadmap](roadmap.md) describes the next recipes and their acceptance checks.
 - [Move, Push 2 and Live 12 groove lab](../live/house-groove-lab-move-push2-live12.md), [House 01 drum grid](../move/patterns/house-01.md), [groovy bass lines](../move/groovy-bass-lines.md) and [house workflow](../live/house-workflow.md) cover existing manual and hardware practice.

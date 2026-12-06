@@ -2,7 +2,7 @@ import math
 from collections import Counter
 import time
 
-from .backend import Backend, SlotRef, TrackSelector, is_flag, is_number, text_value
+from .backend import Backend, Locator, SlotRef, TrackSelector, is_flag, is_number, text_value
 from .errors import LiveControlError
 from .notes import close, same_notes
 
@@ -12,7 +12,7 @@ TRACK_FIELDS = {
     "mute": bool, "solo": bool, "arm": bool, "current_monitoring_state": (0, 2),
 }
 LAUNCH_FIELDS = {"launch_mode": (0, 3), "launch_quantization": (0, 14), "legato": bool}
-AUDIO_FIELDS = {"gain": (0.0, 1.0), "pitch_coarse": (-48, 48), "pitch_fine": (-50, 50),
+AUDIO_FIELDS = {"gain": (0.0, 1.0), "pitch_coarse": (-48, 48), "pitch_fine": (-50.0, 50.0),
                 "warping": bool}
 ROUTING_FIELDS = {
     f"{direction}-{kind}": f"{direction}_routing_{kind}"
@@ -383,17 +383,48 @@ class Session:
                                        index, device_index, parameter - 1, updated), guard)
         return {**result, "parameter": parameter, "parameter_name": selected["name"], **edit}
 
-    def arrangement_command(self, action, track=None):
+    def arrangement_command(self, action, track=None, *, beat=None, from_name=None, name=None, dry_run=False):
         if action == "locators":
             return {"time_basis": "song_beats", "locators": [
                 locator._asdict() for locator in self.backend.locators()
             ]}
+        if action == "rename-locator":
+            return self._rename_locator(beat, from_name, name, dry_run)
         names = self.backend.track_names()
         index = self._track_index(track, names)
         clips = self.backend.arrangement_clips(index)
         self._guard_tracks(names)
         return {"track": names[index], "track_index": index + 1, "time_basis": "song_beats",
                 "clips": [clip._asdict() for clip in clips]}
+
+    def _rename_locator(self, beat, from_name, name, dry_run):
+        if not is_number(beat) or not isinstance(name, str) or not name.strip() or "\x00" in name:
+            raise LiveControlError("usage", "Supply a finite song beat and a nonempty locator name.")
+        tracks = self.backend.track_names()
+        locators = self.backend.locators()
+        matches = [index for index, locator in enumerate(locators) if locator.beat == beat]
+        if len(matches) != 1 or locators[matches[0]].name != from_name:
+            raise LiveControlError("locator_target_mismatch",
+                                   "The beat and current name must identify one locator. Read arrangement locators.")
+        index = matches[0]
+        result = {"time_basis": "song_beats", "beat": beat, "before": from_name, "after": name}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        self._guard_tracks(tracks)
+        if self.backend.locators() != locators:
+            raise LiveControlError("set_changed", "The locator list changed. Resolve the target again.")
+        expected = locators[:index] + (Locator(name, beat),) + locators[index + 1:]
+        if locators != expected:
+            try:
+                self.backend.rename_locator(index, name)
+                observed = self._wait_for_property(self.backend.locators, lambda value: value == expected)
+            except LiveControlError as error:
+                raise LiveControlError("write_unverified", "Read arrangement locators before retrying.",
+                                       **result, cause=error.code) from error
+            if observed != expected:
+                raise LiveControlError("verification_failed", "The locator list differs from the expected rename.",
+                                       **result, observed=[locator._asdict() for locator in observed])
+        return {"status": "verified", **result}
 
     def _read_midi(self, slot, location):
         if not self.backend.clip_property(slot, "is_midi_clip", is_flag):
@@ -526,10 +557,10 @@ class Session:
                        self.backend.clip_property(slot, "file_path", text_value))
         return midi, self.backend.clip_region(slot), content
 
-    def _guard_slot(self, slot, names, scenes, fingerprint):
+    def _guard_slot(self, slot, names, scenes, *fingerprints):
         self._guard_tracks(names)
         if (self.backend.scene_names() != scenes or not self.backend.slot_occupied(slot)
-                or self._clip_fingerprint(slot) != fingerprint):
+                or self._clip_fingerprint(slot) not in fingerprints):
             raise LiveControlError("set_changed", "The scene order or clip changed before the edit.")
 
     def _clear_slot(self, slot, track, scene):
@@ -743,22 +774,30 @@ class Session:
             order.extend((end, start) if desired[end] > current[end] else (start, end))
         if desired["looping"]:
             order.append("looping")
-        content = clip.length_beats, Counter(clip.notes)
+        notes = Counter(clip.notes)
+        content = clip.length_beats, notes
         self._guard_slot(slot, names, scenes, (True, current, content))
         completed = []
         expected = current.copy()
+
+        def guard_region():
+            fingerprints = [(True, expected, content)]
+            # Live reports MIDI clip length from the active playback bounds.
+            if self._region_length(current) == clip.length_beats:
+                fingerprints.append((True, expected, (self._region_length(expected), notes)))
+            self._guard_slot(slot, names, scenes, *fingerprints)
+
         try:
             for key in order:
                 valid = is_flag if key == "looping" else is_number
                 if current[key] != desired[key]:
-                    self._edit_clip_property(slot, key, desired[key], valid, False,
-                                             lambda: self._guard_slot(slot, names, scenes, (True, expected, content)))
+                    self._edit_clip_property(slot, key, desired[key], valid, False, guard_region)
                     expected[key] = desired[key]
                     completed.append(key)
             key = "read_back"
             observed = self.backend.clip_region(slot)
             observed_clip = self._read_midi(slot, location)
-            notes_match = Counter(observed_clip.notes) == Counter(clip.notes)
+            notes_match = Counter(observed_clip.notes) == notes
         except LiveControlError as error:
             raise LiveControlError("playback_region_unverified", f"Could not verify playback region at {location}.",
                                    **result, completed=completed, unresolved=key, cause=error.code,
@@ -769,6 +808,10 @@ class Session:
                                    **result, completed=completed, unresolved="read_back", notes_unchanged=notes_match,
                                    observed={"clip": observed_clip.musical_payload(), "playback_region": observed})
         return {"status": "verified", **result, "note_count": len(clip.notes), "notes_unchanged": True}
+
+    def _region_length(self, region):
+        start, end = ("loop_start", "loop_end") if region["looping"] else ("start_marker", "end_marker")
+        return self.backend.normalize_region_beat("length", region[end] - region[start])
 
     def _observe_midi(self, slot, names, scenes):
         try:

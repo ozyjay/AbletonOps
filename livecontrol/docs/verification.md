@@ -38,6 +38,62 @@ For a GitHub release, manually run the [release workflow](../../.github/workflow
 
 If verification or upload fails, rerun **AbletonOps release** from `main` with the existing draft tag in `release_tag`. That run verifies the tagged source again and refreshes the draft assets. GitHub must allow Actions to create pull requests for Release Please to open its PR. If GitHub marks the checks as awaiting approval on a bot-created PR, approve the workflow run from the PR. [GitHub Actions workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 
+## 6 December 2026 Arrangement locator rename
+
+The pinned AbletonOSC source exposes a name setter for Arrangement locators. `arrangement rename-locator` previews an exact beat and current name, rechecks the locator list before dispatch, and verifies the resulting list. Checkout and installed coverage runs passed 90 tests each. The isolated CLI test covered a changed locator list before dispatch and a lost observation after dispatch, followed by a fresh read with one write recorded.
+
+On Live 12.4.16 Suite for Windows, a disposable restore had two locators added through Live's Set button. The installed CLI previewed and renamed `1` to `LC Start` at song beat 8 while `2` stayed at beat 16. It then previewed and renamed `2` to `LC End` at beat 16. The independent read and saved Set both showed the expected names and beats. The other Set in the test Project still had no locators. At the first addition, Live placed the locator at the selection start at beat 8 while the stopped transport displayed beat 12. The wheel, coverage and host evidence are under `.local-checks/locator-rename`.
+
+## 6 December 2026 device parameters and recording controls
+
+In the disposable stock Vocal Recording template instance, the installed CLI located `Complete Vocal Strip` at device 1 on the first track. The Air macro changed from 33.866668701171875 to 40 and back. The quantized Device On parameter changed from 1 to 0 and back. Preview, setter verification and independent reads agreed, and the final 18-parameter inventory matched the baseline. Automation and an audible parameter comparison remain open.
+
+On the same stopped, unarmed fixture, `song recording` previewed, enabled, read back and restored `arrangement_overdub`, `record_mode` and `session_record`. The final recording mode values and Session inventory matched the starting state. This exercised switch behavior, and a recorded take still needs its own fixture and verification.
+
+The `device-*.json` and `recording-*.json` transcripts are under `.local-checks/load-target-d66b7b06`.
+
+## 6 December 2026 audio playback and dry render
+
+The user imported the generated `LC Test Signal.wav` into the disposable Set at 133 BPM. Live named the track `3-LC Test Signal`. The installed CLI launched scene 1, observed playback, and read five track-meter values from 0.71909 to 0.83025. Stop and seek restored the prior transport state. The initial `clip audio` read failed because Live reported fine pitch as a float and LiveControl expected an integer. The corrected validator accepts numeric cents within the existing −50 to +50 range. The host round trip verified `0.0 → 12.5 → 0.0` cents, and the rebuilt executable read all audio fields after reopening a saved copy. Checkout and installed suites passed 89 LiveControl tests and 20 LiveOps tests each. The updated wheel and suite reports are under `.local-checks/20261206-172503-0cfb5ec7`.
+
+The Live UI showed the source as 48 kHz, 16-bit mono. Warp and the clip fade were disabled before copying the clip into Arrangement. `arrangement list` confirmed the placement at song beat 8 for four beats. Live rendered Main from bar 3 for one bar as stereo 48 kHz, 24-bit PCM with normalization and dither off. `delivery inspect-stems` verified 86,617 frames in each render. Independent PCM inspection found exact dry nonzero bounds at frames 12,000–83,999, matching the source. With Send A at 0.6, the same Main export included the reverb return and stayed nonzero in all 2,617 frames after the dry cutoff. The `Include Return and Main Effects` control displayed Off for the Main target in both renders. The return tail reached the render boundary. Send A was restored to 0. The two-clip, eight-beat fixture remains pending. Renders and transcripts are under `.local-checks/20261206-171524-c729d69c`.
+
+The scratch render checker was exercised with test files built by padding and repeating the earlier captures. It accepted the aligned files, rejected a one-frame displacement of the second clip, and rejected a return-enabled input with no tail. The files and reports are under `.local-checks/scratch-render-checker`. The full 120 BPM Live exports remain pending. [Two-clip render procedure](scratch-set.md#verify-the-two-clip-render)
+
+The disposable `LC Two Clip Render` Set is prepared at 120 BPM in 4/4, with four-beat clips at song beats 8 and 12 and locators at beats 8 and 16. The saved clips show Warp off and zero-length fades. Live displayed a four-second time selection from bars 3 to 5. The Main export dialog showed start `3.1.1`, length `2.0.0`, stereo 48 kHz, 24-bit PCM, normalization off and no dither. The setup transcripts are under `.local-checks/locator-rename/two-clip-render`.
+
+## 6 December 2026 MIDI export and Live reimport
+
+An independent MIDI parser confirmed that `scratch-v1/source.mid` contains three notes and ends at tick 7,680 with 960 ticks per beat. After import into `2-MIDI`, scene 1, Live matched the three exported pitches, onsets, durations and velocities, and set the clip and loop to four beats. The exported file had eight beats including trailing silence. Export omitted the muted source note as reported by the CLI.
+
+A combined `clip playback-region --end 8 --loop-end 8` extended the loop and reported `set_changed` before applying the end marker. Live's read-back showed that extending the loop also changed the reported clip length from four to eight beats. After a fresh read and end-marker-only preview, `--end 8` verified. The final clip and loop span eight beats with all three imported notes unchanged. Transcripts are under `.local-checks/20261206-165237-8cadbde5`.
+
+The follow-up regression reproduces the length change in `Session.playback_region` and verifies that an unrelated length, note, or scene-order change still stops the next write. Live derives clip length from the loop bounds while looping and from the start and end markers otherwise. [Clip properties in the Live Object Model](https://docs.cycling74.com/apiref/lom/clip/#length)
+
+The rebuilt CLI verified the combined `--end 8 --loop-end 8` edit on a fresh four-beat copy in `2-MIDI`, scene 2. Independent read-back confirmed both end values and all three notes. The temporary clip was cleared and the original imported clip and Session inventory matched their baselines. The wheel and host transcripts are under `.local-checks/20261206-171524-c729d69c`.
+
+## 6 December 2026 signal routing and meter response on LiveControl 0.2.0
+
+The disposable Set contained the captured MIDI clip on `1-Grand Piano Stretch Solo`, scene 1. With `4-Audio` monitoring enabled and its input set to `No Input`, the receiver reported 0.0 on three reads during clip playback. Selecting the piano track as input at the `Post Mixer` tap yielded five receiver readings between 0.84429 and 0.84466. The piano track also registered signal. After switching the receiver back to `No Input`, the first read was 0.80417 and the next two were 0.0. These are Live's reported output meter values.
+
+The check verified signal at the receiving track. A listening check and rendered output remain pending. The receiver's monitoring and routing were restored, transport stopped and returned to its initial beat, and an independent read confirmed the source clip was unchanged. The `signal-*.json` transcripts are under `.local-checks/20261206-165237-8cadbde5`.
+
+## 6 December 2026 MIDI capture and diagnosis on LiveControl 0.2.0
+
+The user played a phrase into armed `1-MIDI` with transport stopped in the same disposable Set. `song capture-midi` returned `sent`. A separate inspection observed a new clip in scene 1 and a tempo change from 120 to 133 BPM. Capture started playback.
+
+`clip diagnose` reported 15 notes, first onset at beat 0, final release at beat 8.320617, and start/end markers and loop bounds of 0–8 beats. One note started at beat 8 and released after the playback region. An independent `clip read` confirmed the timing and bounds. Transport stop verified and the track was disarmed. The captured phrase and Live's inferred tempo were kept for audition. Capture transcripts are under `.local-checks/20261206-165237-8cadbde5`.
+
+## 6 December 2026 mixer and routing on LiveControl 0.2.0
+
+The same locally built LiveControl wheel was exercised in the blank disposable Set. The independent track read showed `3-Audio` back at its starting volume, pan, mute, solo, arm and monitoring values after the following checks.
+
+- Volume (0.85 to 0.65), pan (0 to 0.25), mute and solo were changed individually, then restored together by snapshot recall. The post-recall diff was empty. Arm and monitoring state were changed and restored independently.
+- Send A previewed and verified 0 to 0.25, read back 0.25 and returned to 0.
+- Routing previews, writes and read-back covered input channel `1` to `2`, input type `Ext. In` to `No Input`, output type `Main` to `Sends Only` and `Ext. Out`, and external output channel `1/2` to `2`. Changing input type and switching back reset the input channel to `1/2`. Restoring channel `1` separately returned the complete routing read to its original values. The external output channel was restored before switching back to `Main`.
+
+The run measured control values on an empty audio track. See the signal-routing check above for the separate meter evidence. Mixer transcripts are in `.local-checks/20261206-165237-8cadbde5`.
+
 ## 6 December 2026 clip creation on LiveControl 0.2.0
 
 On Windows with Python 3.15.2, the `cda7e59` checkout passed 88 LiveControl tests and 20 LiveOps tests. The locally built wheels passed the same suites after installation in isolated environments. The LiveControl wheel SHA-256 was `6875ceb1cf5d2bd03fe5ed720427bada83a313ba43a5c1bd0684cc14c5107d89`. The configured AbletonOSC pin was `0ca68214bd62c9b5cb641ca34006cfd70ba94430`. The running Live build and installed AbletonOSC revision were unavailable from the CLI.
@@ -45,7 +101,7 @@ On Windows with Python 3.15.2, the `cda7e59` checkout passed 88 LiveControl test
 - The user opened a blank disposable Set at 120 BPM. This targeted check used the `scratch-v1` MIDI payload in `1-MIDI`, scene 1. Inspect reported all Session slots empty before the run.
 - Create preview reported four notes over eight beats. Apply returned `verified`. An independent read matched all four notes, including the muted note ending at beat 8, and confirmed looping and marker bounds of 0–8 beats.
 - A create with a different payload targeting the occupied slot returned `occupied_slot`. A second read matched the previous clip exactly. Clear returned `verified`, and final inspection matched the initial inventory.
-- The installed CLI exported the payload at 960 ticks per beat for 7,680 ticks with three audible notes and one muted note omitted. Live reimport remains pending.
+- The installed CLI exported the payload at 960 ticks per beat for 7,680 ticks with three audible notes and one muted note omitted. See the MIDI reimport check above for Live's duration behavior.
 
 Local wheel, test reports, fixture manifest and host transcripts are under `.local-checks/20261206-165237-8cadbde5`. Mid-create scene reorder and concurrent note insertion remain covered by offline regression tests. The full scratch Set workflow and broader host qualification remain pending.
 

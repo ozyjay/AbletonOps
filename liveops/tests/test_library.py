@@ -39,8 +39,10 @@ class LibraryTests(unittest.TestCase):
 
     def cli(self, action, *args, config=None):
         stdout, stderr = StringIO(), StringIO()
+        offline_actions = {"refresh", "search", "plan-load"}
+        config_args = ["--config", str(config or self.config)] if action in offline_actions else []
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            status = main(["library", action, "--config", str(config or self.config), "--json", *args])
+            status = main(["library", action, *config_args, "--json", *args])
         return status, json.loads(stdout.getvalue())
 
     def test_cli_index_search_types_pagination_and_unchanged_source(self):
@@ -95,6 +97,196 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.cli("search", "genre\\new", "--root", "user")[1]["matches"][0]["type"], "template")
         self.assertEqual(len(self.cli("search", "no matches")[1]["roots"]), 3)
         self.assertEqual({file: (file.read_bytes(), file.stat().st_mtime_ns) for file in files}, before)
+
+    def test_guided_load_preview_requires_current_exact_asset_and_compatible_placement(self):
+        sample = self.file("A/Kick.wav")
+        self.file("B/Kick.wav")
+        self.file("Bass.adg")
+        args = ("--root", "user", "--set-title", "Scratch", "--track", "Audio")
+
+        def preview(path, *options):
+            return self.cli("plan-load", *args, path, *options)
+
+        self.assertEqual(preview("A/Kick.wav", "--scene", "1")[0], 1)
+        self.assertEqual(self.cli("refresh")[0], 0)
+        status, plan = preview("a\\kick.wav", "--scene", "1")
+        self.assertEqual(status, 0)
+        self.assertEqual(plan["asset"]["path"], str(sample))
+        self.assertEqual(plan["destination"], {"set_title": "Scratch", "track": "Audio", "scene": 1,
+                                                "placement": "empty_session_slot"})
+        self.assertFalse(plan["host_verified"])
+        self.assertEqual(preview("Bass.adg")[1]["destination"]["placement"], "append_device")
+        for path, options in (("Kick.wav", ("--scene", "1")), ("../A/Kick.wav", ("--scene", "1")),
+                              ("A/Kick.wav", ()), ("Bass.adg", ("--scene", "1"))):
+            with self.subTest(path=path, options=options):
+                self.assertEqual(preview(path, *options)[1]["error"]["code"], "load_plan_unavailable")
+        sample.write_bytes(b"changed source content")
+        self.assertIn("changed since indexing", preview("A/Kick.wav", "--scene", "1")[1]["error"]["message"])
+
+    def test_load_preview_checks_supplied_live_destination(self):
+        self.file("Kick.wav")
+        self.assertEqual(self.cli("refresh")[0], 0)
+        path = self.parent / "inspection.json"
+        audio = {"name": "Audio", "has_midi_input": False, "slots": [{"scene": 2, "has_clip": False}]}
+        midi = {"name": "MIDI", "has_midi_input": True, "slots": audio["slots"]}
+        args = ("Kick.wav", "--root", "user", "--set-title", "Scratch", "--scene", "2",
+                "--track", "Audio", "--inspection", str(path), "--observed-set-title")
+
+        def preview(tracks, title="Scratch"):
+            path.write_text(json.dumps({"tracks": tracks}), encoding="utf-8-sig")
+            return self.cli("plan-load", *args, title)
+
+        status, result = preview([midi, audio])
+        self.assertEqual(status, 0)
+        observation = result["target_observation"]
+        self.assertEqual(observation["track_index"], 2)
+        self.assertEqual(observation["track_order"], ["MIDI", "Audio"])
+        self.assertEqual(observation["set_title"], "Scratch")
+        self.assertEqual(observation["slot"], "empty")
+        self.assertEqual(len(observation["inspection_sha256"]), 64)
+        self.assertFalse(result["host_verified"])
+        for tracks, title, reason in (
+            ([audio], "Other", "Set title"), ([audio, audio], "Scratch", "ambiguous"),
+            ([midi | {"name": "Audio"}], "Scratch", "MIDI track"),
+            ([audio | {"slots": [{"scene": 2, "has_clip": True}]}], "Scratch", "occupied"),
+            ([audio | {"slots": []}], "Scratch", "scene"),
+            ([audio | {"slots": None}], "Scratch", "JSON inspection"),
+        ):
+            with self.subTest(reason=reason):
+                status, result = preview(tracks, title)
+                self.assertEqual(status, 1)
+                self.assertIn(reason, result["error"]["message"])
+
+    def test_verify_sample_load_requires_matching_readback_and_unchanged_neighbors(self):
+        asset = self.file("Kick.wav")
+        self.assertEqual(self.cli("refresh")[0], 0)
+
+        def evidence(name, value):
+            path = self.parent / f"{name}.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            return str(path)
+
+        audio = {"name": "Audio", "has_midi_input": False, "slots": [{"scene": 2, "has_clip": False}]}
+        neighbor = audio | {"name": "Neighbor"}
+        before = {"tracks": [neighbor, audio], "tempo_bpm": 120, "scenes": [{"scene": 2, "name": ""}]}
+        baseline = evidence("before", before)
+        code, plan = self.cli("plan-load", "Kick.wav", "--root", "user", "--set-title", "Scratch",
+                              "--track", "Audio", "--scene", "2", "--inspection", baseline,
+                              "--observed-set-title", "Scratch")
+        self.assertEqual(code, 0)
+        preview = evidence("plan", plan)
+        loaded = audio | {"name": "Kick", "slots": [{"scene": 2, "has_clip": True}]}
+        after = before | {"tracks": [neighbor, loaded]}
+        clip = {"track": 2, "scene": 2, "properties": {"file_path": str(asset)}}
+
+        def verify(new_before, new_after, readback=None):
+            clip_args = () if readback is None else ("--clip", evidence("clip", readback))
+            return self.cli("verify-load", "--plan", preview, "--before", evidence("before", new_before),
+                            "--after", evidence("after", new_after), "--observed-set-title", "Scratch", *clip_args)
+
+        status, result = verify(before, before)
+        self.assertEqual(status, 1)
+        self.assertEqual(result["error"]["code"], "load_unverified")
+        self.assertIn("outcome remains unknown", result["error"]["message"])
+        status, result = verify(before, after)
+        self.assertEqual(status, 1)
+        self.assertEqual(result["error"]["code"], "load_unverified")
+        self.assertIn("Supply clip audio read-back", result["error"]["message"])
+        # The delayed post-dispatch observations establish the result without a dispatch receipt.
+        status, result = verify(before, after, clip)
+        self.assertEqual(status, 0)
+        self.assertEqual((result["status"], result["track"], result["scene"]), ("verified", "Kick", 2))
+        other_asset = self.file("Wrong.wav")
+        for base, inventory, observed in (
+            (before | {"tempo_bpm": 128}, after, clip),
+            (before, after | {"tracks": [neighbor | {"name": "Changed"}, loaded]}, clip),
+            (before, before, clip),
+            (before, after, clip | {"track": 1}),
+            (before, after, clip | {"properties": {"file_path": str(other_asset)}}),
+        ):
+            with self.subTest(base=base, inventory=inventory, observed=observed):
+                status, result = verify(base, inventory, observed)
+                self.assertEqual(status, 1)
+                self.assertEqual(result["error"]["code"], "load_unverified")
+
+    def test_verify_device_load_checks_exact_append_and_all_session_tracks(self):
+        self.file("Bass.adg")
+        self.assertEqual(self.cli("refresh")[0], 0)
+
+        def evidence(name, value):
+            path = self.parent / f"{name}.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            return str(path)
+
+        inspection = evidence("inspection", {"tracks": [{"name": "Audio"}, {"name": "MIDI"}]})
+        code, plan = self.cli("plan-load", "Bass.adg", "--root", "user", "--set-title", "Scratch",
+                              "--track", "MIDI", "--inspection", inspection, "--observed-set-title", "Scratch")
+        self.assertEqual(code, 0)
+        preview = evidence("plan", plan)
+        audio = {"track": "Audio", "track_index": 1, "devices": []}
+        eq = {"device": 1, "name": "EQ"}
+        bass_rack = {"device": 2, "name": "Bass Rack"}
+        midi = {"track": "MIDI", "track_index": 2, "devices": [eq]}
+        loaded = midi | {"devices": [eq, bass_rack]}
+        before = ("--before-chain", evidence("audio-before", audio), "--before-chain", evidence("midi-before", midi))
+
+        def verify(audio_after, midi_after):
+            return self.cli("verify-device-load", "--plan", preview, "--before", inspection,
+                            "--after", inspection, "--observed-set-title", "Scratch", "--device-name", "Bass Rack",
+                            *before, "--after-chain", evidence("audio-after", audio_after),
+                            "--after-chain", evidence("midi-after", midi_after))
+
+        status, result = verify(audio, loaded)
+        self.assertEqual(status, 0, result)
+        self.assertEqual((result["verification"], result["track_index"], result["device"]),
+                         ("device_name_and_order", 2, 2))
+        for audio_after, midi_after, reason in (
+            (audio, midi, "outcome remains unknown"),
+            (audio | {"devices": [eq]}, loaded, "single expected append"),
+            (audio, loaded | {"devices": [bass_rack, eq]}, "one-based chain order"),
+            (audio, loaded | {"devices": [eq, bass_rack | {"name": "Other"}]}, "single expected append"),
+            (audio, loaded | {"track_index": 1}, "distinct Session track"),
+        ):
+            with self.subTest(reason=reason):
+                status, result = verify(audio_after, midi_after)
+                self.assertEqual(status, 1)
+                self.assertEqual(result["error"]["code"], "load_unverified")
+                self.assertIn(reason, result["error"]["message"])
+
+    def test_plan_native_device_binds_name_and_before_chains(self):
+        def evidence(name, data):
+            path = self.parent / f"{name}.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            return str(path)
+
+        track = {"name": "MIDI", "has_midi_input": True}
+        midi = evidence("inspect", {"tracks": [track]})
+        audio = evidence("inspect-audio", {"tracks": [track | {"has_midi_input": False}]})
+        invert = {"device": 1, "name": "MPE Invert"}
+        initial = {"track": "MIDI", "track_index": 1, "devices": [invert]}
+        before = evidence("before-chain", initial)
+        loaded = evidence("after-chain", initial | {"devices": [invert, {"device": 2, "name": "CC Control"}]})
+        different = evidence("changed-baseline", initial | {"devices": [{"device": 1, "name": "Arpeggiator"}]})
+        args = ("CC Control", "--category", "MIDI Effects", "--set-title", "Scratch",
+                "--observed-set-title", "Scratch", "--track", "MIDI", "--before-chain", before)
+        code, result = self.cli("plan-native-device", *args, "--inspection", audio)
+        self.assertEqual(code, 1)
+        self.assertIn("require a MIDI track", result["error"]["message"])
+        code, plan = self.cli("plan-native-device", *args, "--inspection", midi)
+        self.assertEqual(code, 0, plan)
+        self.assertEqual(plan["before_chains"], [["MPE Invert"]])
+        preview = evidence("preview", plan)
+        verify = ("--plan", preview, "--before", midi, "--after", midi, "--after-chain", loaded,
+                  "--observed-set-title", "Scratch", "--before-chain")
+        code, result = self.cli("verify-device-load", *verify, before)
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result["name"], result["device"]), ("CC Control", 2))
+        code, result = self.cli("verify-device-load", *verify, different)
+        self.assertEqual(code, 1)
+        self.assertIn("differ from the native device preview", result["error"]["message"])
+        code, result = self.cli("verify-device-load", *verify, before, "--device-name", "Different")
+        self.assertEqual(code, 1)
+        self.assertIn("differs from the native device preview", result["error"]["message"])
 
     def test_refresh_renames_removes_and_replaces_an_empty_snapshot(self):
         self.file("Rename.wav")

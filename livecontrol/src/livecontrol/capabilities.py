@@ -22,7 +22,7 @@ def report():
          "track routing", "track route", "mix snapshot", "mix diff", "mix recall"),
         ("devices", "device list", "device parameters", "device set"),
         ("automation", "song restore-automation"),
-        ("arrangement", "arrangement list", "arrangement locators"),
+        ("arrangement", "arrangement list", "arrangement locators", "arrangement rename-locator"),
         ("delivery", "delivery export-midi", "delivery inspect-stems"),
     )
     operations = [
@@ -42,7 +42,7 @@ def report():
         "mix": "snapshot and recall for sends, routing and device parameters",
         "devices": "nested racks, chains, pads, macros, loading and reordering",
         "automation": "Session and Arrangement envelope editing",
-        "arrangement": "locator edits, placement and timeline edits",
+        "arrangement": "locator creation and deletion, placement and timeline edits",
         "delivery": "automated Set lifecycle, assets, freeze/flatten and rendering",
     }
     return {

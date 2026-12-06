@@ -224,6 +224,40 @@ class SetCommands(CLIHarness):
             self.call("arrangement", "locators", code="unexpected_reply")
             self.assertEqual(server.writes, [("/live/device/set/parameter/value", (0, 0, 0, value)) for value in (0.0, 1.0)])
 
+    def test_locator_rename_checks_identity_and_reads_back_without_retry(self):
+        with AbletonOSCDouble(self.listener) as server:
+            locator_list = "/live/song/get/cue_points"
+            rename = "/live/song/cue_point/set/name"
+            args = ("arrangement", "rename-locator", "--beat", 32, "--from-name", "Break", "--name", "Breakdown")
+            self.assertEqual(self.call(*args, "--dry-run"), {
+                "status": "dry_run", "time_basis": "song_beats", "beat": 32, "before": "Break", "after": "Breakdown",
+            })
+            bad_name = ("arrangement", "rename-locator", "--beat", 32, "--from-name", "Intro", "--name", "New")
+            self.call(*bad_name, code="locator_target_mismatch")
+            self.call("arrangement", "rename-locator", "--beat", "nan", "--from-name", "Break",
+                      "--name", "Breakdown", code="usage")
+            unchanged = ("arrangement", "rename-locator", "--beat", 32, "--from-name", "Break", "--name", "Break")
+            self.assertEqual(self.call(*unchanged)["status"], "verified")
+            server.next(locator_list, lambda *_: ("Intro", 0.0, "Inserted", 16.0, "Break", 32.0), offset=2)
+            self.call(*args, code="set_changed")
+            self.assertEqual(server.writes, [])
+
+            server.next(locator_list, dropped, offset=3)
+            result = self.call(*args, code="write_unverified")
+            self.assertEqual(result["error"]["cause"], "timeout")
+            self.assertEqual(self.call("arrangement", "locators")["locators"],
+                             [{"name": "Intro", "beat": 0}, {"name": "Breakdown", "beat": 32}])
+            self.assertEqual(server.writes, [(rename, (1, "Breakdown"))])
+
+            restore = ("arrangement", "rename-locator", "--beat", 32, "--from-name", "Breakdown", "--name", "Break")
+            self.assertEqual(self.call(*restore)["status"], "verified")
+            self.assertEqual(server.writes, [(rename, (1, "Breakdown")), (rename, (1, "Break"))])
+            server.next(rename, dropped)
+            result = self.call(*args, code="verification_failed")
+            self.assertEqual(result["error"]["observed"][1], {"name": "Break", "beat": 32})
+            self.assertEqual(server.writes[-1], (rename, (1, "Breakdown")))
+            self.assertEqual(len(server.writes), 3)
+
     def test_transport_reads_writes_and_partial_loop(self):
         with AbletonOSCDouble(self.listener) as server:
             self.assertFalse(self.call("transport", "status")["is_playing"])

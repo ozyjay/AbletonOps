@@ -58,6 +58,10 @@ Compare at a comparable level with the drums playing, then reverse the order. Ca
 
 The [source review](../sources.md) explains the evidence behind keeping a baseline and testing one change. Ableton's lessons cover bassline and chord fundamentals, and PML gives production examples of rhythmic gaps and articulation. The proposed late root is a listening hypothesis for this loop. [Ableton Learning Music](https://learningmusic.ableton.com/) · [PML bassline breakdown](https://www.productionmusiclive.com/blogs/news/bassline-patterns)
 
+## Closed-hat accents
+
+Compare the [straight drum loop](../../../examples/music/modern-house-bass/straight-drums.json) with [alternating closed-hat accents](../../../examples/music/modern-house-bass/accented-hats.json) at 124 BPM. The four pitch-42 notes at beats 0.5, 1.5, 2.5 and 3.5 change velocity from 74 to 82, 66, 82 and 66. The four kicks, two claps and all timing and durations stay fixed. Use the same 909 Core Kit and a single bass variant throughout. Launch each drum clip on a bar boundary and listen for whether the alternating hats make the two-beat grouping easier to hear. The pattern pair is ready for audition, and the bass and hat preferences are open.
+
 ## Verification record
 
 On 5 December 2026, the checkout CLI previewed, created and read back both examples against the isolated AbletonOSC test backend. The read-back matched all five note fields and both eight-beat loops. The diff matched the expected six unchanged notes and two shifts. Independent inspection of both exported MIDI files confirmed the intended note-on and note-off events and the eight-beat end of track.

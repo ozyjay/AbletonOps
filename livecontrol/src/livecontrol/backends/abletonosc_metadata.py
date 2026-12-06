@@ -26,4 +26,6 @@ HOST_EVIDENCE: dict[str, HostEvidence] = {
        for command in _INITIAL_COMMANDS},
     **{command: {"live_version": TARGET["live_version"], "date": "2026-12-05", "record": "docs/verification.md"}
        for command in _SCRATCH_COMMANDS},
+    "arrangement rename-locator": {"live_version": TARGET["live_version"], "date": "2026-12-06",
+                                    "record": "docs/verification.md#6-december-2026-arrangement-locator-rename"},
 }

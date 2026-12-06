@@ -192,6 +192,11 @@ class AbletonOSCDouble:
             return None
         if address == "/live/song/get/cue_points":
             return self.locators
+        if address == "/live/song/cue_point/set/name":
+            index, name = args
+            offset = 2 * index
+            self.locators = self.locators[:offset] + (name,) + self.locators[offset + 1:]
+            return None
         if prefix == "/live/song/get" and field in self.song:
             return (self.song[field],)
         if prefix == "/live/song/set":

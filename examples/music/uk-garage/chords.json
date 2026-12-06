@@ -1,0 +1,21 @@
+{
+  "length_beats": 8,
+  "notes": [
+    {"pitch": 53, "start": 0.5, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 57, "start": 0.5, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 60, "start": 0.5, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 64, "start": 0.5, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 53, "start": 2.25, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 57, "start": 2.25, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 60, "start": 2.25, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 64, "start": 2.25, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 53, "start": 4.5, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 57, "start": 4.5, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 58, "start": 4.5, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 62, "start": 4.5, "duration": 0.5, "velocity": 79, "mute": false},
+    {"pitch": 53, "start": 6, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 57, "start": 6, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 58, "start": 6, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 62, "start": 6, "duration": 0.375, "velocity": 79, "mute": false}
+  ]
+}

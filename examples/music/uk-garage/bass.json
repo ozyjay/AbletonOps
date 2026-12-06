@@ -1,0 +1,11 @@
+{
+  "length_beats": 8,
+  "notes": [
+    {"pitch": 38, "start": 0.375, "duration": 0.5, "velocity": 90, "mute": false},
+    {"pitch": 38, "start": 1.75, "duration": 0.5, "velocity": 85, "mute": false},
+    {"pitch": 33, "start": 3.25, "duration": 0.375, "velocity": 79, "mute": false},
+    {"pitch": 34, "start": 4.375, "duration": 0.75, "velocity": 89, "mute": false},
+    {"pitch": 41, "start": 6.75, "duration": 0.5, "velocity": 85, "mute": false},
+    {"pitch": 38, "start": 7.5, "duration": 0.25, "velocity": 76, "mute": false}
+  ]
+}

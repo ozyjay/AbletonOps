@@ -2,6 +2,8 @@
 
 LiveOps inventories saved Ableton Live Projects and Sets and searches indexed library folders. It runs offline on Windows with Python 3.15 and has no runtime dependencies.
 
+Run `liveops capabilities --json` to see which commands operate on disk, which support guided Live actions, and which host checks have been recorded. The report is available with Live closed.
+
 For everyday use, follow the [release installer instructions](../README.md#install-the-windows-cli-releases). To work on LiveOps itself, run these commands from the AbletonOps repository root in PowerShell.
 
 ```powershell
@@ -27,6 +29,8 @@ Omit `--json` for indented JSON. Pass `--include-backups` to list Sets from each
 | `issues` | Affected `path`, `code`, and `message` for filesystem errors and skipped links. |
 
 Each Set record includes its absolute `path`, `size_bytes`, and UTC `modified_at` timestamp. A Set belongs to its nearest Project ancestor inside the scan root. To see membership when a Set is stored in a Project subfolder, scan from the Project folder or above it. The scan reads filesystem metadata and skips Project Info contents, symlinks, and junctions. Results reflect saved files observed during the scan. Active Set state and media dependencies are outside this command's scope.
+
+For the next phase, use the [guided Set lifecycle checklist](../docs/development/liveops-lifecycle-verification.md) to exercise Live's file commands against disposable Sets and verify saved files through LiveOps inventory.
 
 Exit status `0` indicates a complete scan. Exit status `1` indicates a partial scan with findings retained, or an unusable root. Exit status `2` indicates an argument error. With `--json`, argument errors also return a JSON `error` object on stdout.
 
@@ -68,6 +72,80 @@ Refresh publishes one complete snapshot per root. A successful refresh incorpora
 
 Refresh skips symlinks and junctions and reports them. Descendant skips allow the rest of the root to publish. Roots reached through a link are unavailable to the scan. `--max-entries` defaults to 1,000,000 filesystem entries per root. Refresh reports all issue counts and up to 100 issue details per root. It exits `0` when all selected roots complete, `1` on incomplete scans or index errors, `2` on invalid usage or configuration, and `130` on Ctrl+C. Both commands print indented JSON by default and compact JSON with `--json`.
 
+## Preview a guided library load
+
+Use `library search` to get the root name and exact `relative_path`, then preview the intended Set and destination. Give samples an empty Session scene and use a compatible device chain for presets and racks.
+
+```powershell
+liveops library plan-load 'Drums/Kick.wav' --root samples --set-title 'Scratch' --track 'Audio' --scene 2 --json
+```
+
+The preview checks index freshness, file location and saved metadata. It reports the resolved asset, intended placement and `host_verified: false`. Before loading in Live, confirm the active Set title and compatible target, recheck the file and slot or chain, then read back the result. A changed file, unindexed root or incompatible placement returns `load_plan_unavailable`.
+
+For a destination check, save a fresh `livecontrol inspect --json` result and pass it with the Set title visible when taking that inspection. The preview checks the title and unique track name, and for a sample rejects MIDI tracks, missing scenes and occupied slots. It records the observed track order and slot status so you can compare them immediately before loading. The title is supplied separately because the LiveControl inventory omits it.
+
+```powershell
+livecontrol inspect --json | Set-Content -Encoding utf8 .\scratch-inspect.json
+liveops library plan-load 'Drums/Kick.wav' --root samples --set-title 'Scratch' --track 'Audio' --scene 2 --inspection .\scratch-inspect.json --observed-set-title 'Scratch' --json
+```
+
+Save the preview to a JSON file and retain the original inspection. After dragging the sample into the slot in Live, capture a new inspection and `livecontrol clip audio --track-index <position> --scene <scene> --json`. Verify those observations before retrying an uncertain load.
+
+```powershell
+liveops library verify-load --plan .\plan.json --before .\scratch-inspect.json --after .\after.json --clip .\clip-audio.json --observed-set-title 'Scratch' --json
+```
+
+Verification checks that the expected slot filled with the indexed source path and that the rest of the inspected Session inventory matches. It allows Live to rename the destination track after import. A discrepancy returns `load_unverified`.
+
+After a timeout, keep the original preview and inspection. Check Live for pending work or dialogs and capture a fresh inventory. If the slot is empty, omit `--clip`. The verifier reports that the outcome is still unknown because Live may still complete the operation. If the slot fills, capture its audio read-back and run verification again with `--clip`. A verified result closes the original attempt without another load. All verification commands are read-only.
+
+For an indexed rack or preset, retain the destination inspection used for the preview and save `livecontrol device list --track-index <position> --json` for every Session track before the load. Note the expected device name in Live. After the load, capture the Session inspection and the same device lists again. Repeat each chain option once per Session track.
+
+```powershell
+liveops library verify-device-load --plan .\rack-plan.json --before .\before.json --after .\after.json `
+    --before-chain .\track-1-before.json --before-chain .\track-2-before.json `
+    --after-chain .\track-1-after.json --after-chain .\track-2-after.json `
+    --observed-set-title 'Scratch' --device-name 'MPE Invert' --json
+```
+
+The result `device_name_and_order` verifies a single append to the target chain, matching names and positions on the other Session tracks, and an unchanged Session inventory. The device evidence is limited to the top-level display names and positions returned by LiveControl. Unchanged chains leave a timed-out load unresolved until further observation.
+
+For a native device, use the exact name and category visible in Live’s Browser. The plan records both the Session inspection and the device lists, and checks that instruments and MIDI effects target MIDI tracks. Confirm the Browser item is still present and Live permits the append at the end of that chain before loading.
+
+```powershell
+liveops library plan-native-device 'CC Control' --category 'MIDI Effects' `
+    --set-title 'Scratch' --track '2-MIDI' --inspection .\before.json `
+    --before-chain .\track-1-before.json --before-chain .\track-2-before.json `
+    --observed-set-title 'Scratch' --json
+```
+
+Save the output as the plan for `verify-device-load` and omit `--device-name` to use the name recorded in the plan.
+
+## Snapshot and restore a saved Project
+
+Use a saved Project folder with an `Ableton Project Info` directory. Put the source and destinations under one explicit root. Review the preview before applying it. Both destination directories must be new, with existing parents.
+
+```powershell
+$root = (Resolve-Path .\scratch).Path
+$source = Join-Path $root 'Example Project'
+$archive = Join-Path $root 'Example Snapshot'
+$restored = Join-Path $root 'Restored Project'
+$snapshot = liveops archive snapshot --root $root --source $source --destination $archive --json | ConvertFrom-Json
+liveops archive snapshot --root $root --source $source --destination $archive --apply $snapshot.preview_id --json
+$restore = liveops archive restore --root $root --source $archive --destination $restored --json | ConvertFrom-Json
+liveops archive restore --root $root --source $archive --destination $restored --apply $restore.preview_id --json
+```
+
+A snapshot contains a `project` directory and `manifest.json` with the file sizes, SHA-256 hashes, and directory list. Restore verifies the snapshot and publishes a verified Project directory. A changed preview or a destination collision stops publication. LiveOps stages writes beside the destination and leaves the source in place. These are saved filesystem copies. Use Live's File Manager to review external media, Packs, and plug-in requirements. The preview and result report dependency status as `unknown` until you verify the Project in Live.
+
+Record the references observed in Live with `archive dependencies`. Relative media paths resolve from the Project directory. Repeat `--media` and `--requires` as needed, and keep a report for each Set you inspect.
+
+```powershell
+liveops archive dependencies --project $restored --media 'Samples/Kick.wav' --media 'E:\Samples\Bass.wav' --requires 'plugin:Example Synth' --json
+```
+
+The report classifies supplied media as internal, external, missing, or unknown. Runtime requirements accept `plugin:NAME`, `pack:NAME`, and `max_for_live:NAME`, with availability reported as unknown. The supplied-reference report describes the inspected paths. Use Live's File Manager across all Sets for dependency coverage before moving or retiring a Project.
+
 ## Tests
 
 Run the Windows tests from the repository root after installing LiveOps.
@@ -75,6 +153,20 @@ Run the Windows tests from the repository root after installing LiveOps.
 ```powershell
 .\liveops\.venv\Scripts\python.exe -m unittest discover -s liveops/tests -v
 ```
+
+## Retire a saved Project
+
+Retirement renames an inactive Project to a fresh sibling directory. First snapshot the source, restore it separately and open every restored Set in Live. Check the media and runtime requirements for each Set and resolve any references to the source Project from other Projects. Close the source Project in Live before applying. Use `--confirm-reviewed` only after those checks pass. The CLI verifies the files on disk and relies on you for the Live and dependency checks.
+
+```powershell
+$retired = Join-Path $root 'Example Project (Retired)'
+$retireArgs = @('--root', $root, '--source', $source, '--destination', $retired,
+                '--archive', $archive, '--restored', $restored)
+$retirement = liveops archive retire @retireArgs --json | ConvertFrom-Json
+liveops archive retire @retireArgs --apply $retirement.preview_id --confirm-reviewed --json
+```
+
+The source, archive payload and reopened restore must match the snapshot manifest. LiveOps checks for changes to the verified entries immediately before renaming. Keep the source closed and avoid concurrent edits to all three folders through apply. If Live changed files in the restore during review, investigate those changes before proceeding. If the rename fails or its outcome is unclear, check both paths and verify the snapshot before issuing another apply. To undo retirement, close the retired Project in Live, confirm the original path is vacant, then rename the retired directory back.
 
 ## Releases
 
