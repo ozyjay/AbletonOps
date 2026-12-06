@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import stat
 
@@ -152,8 +153,26 @@ def plan_native_device(name: str, category: str, set_title: str, track: str, ins
             "before_chains": list(chains[index] for index in range(1, len(chains) + 1))}
 
 
+def _verify_preset_parameters(preview, result, parameter_path):
+    expected = preview.get("parameter_expectations")
+    if expected is None and parameter_path is None:
+        return result
+    if preview["asset"]["type"] != "preset" or parameter_path is None or not isinstance(expected, dict) or not expected:
+        raise LoadPlanError("Supply a preset preview with parameter expectations and the appended device's read-back.")
+    read_back = _read_json(parameter_path)
+    if any(read_back[key] != result[key] for key in ("track", "track_index", "device")):
+        raise LoadPlanError("The parameter read-back refers to a different device.")
+    for name, requested in expected.items():
+        values = [item["value"] for item in read_back["parameters"] if item["name"] == name]
+        if (len(values) != 1 or type(values[0]) not in (int, float) or type(requested) not in (int, float)
+                or not math.isfinite(requested) or not math.isclose(values[0], requested, rel_tol=0, abs_tol=1e-5)):
+            raise LoadPlanError(f"The appended device's parameter {name!r} does not match the reviewed preset value.")
+    return result | {"verification": "device_name_order_and_parameters", "parameters_verified": expected}
+
+
 def verify_device_load(plan: Path, before: Path, after: Path, before_chains: list[Path],
-                       after_chains: list[Path], observed_set_title: str, device_name: str | None) -> dict:
+                       after_chains: list[Path], observed_set_title: str, device_name: str | None,
+                       parameter_path: Path | None = None) -> dict:
     try:
         preview, initial, final = map(_read_json, (plan, before, after))
         asset, destination = preview["asset"], preview["destination"]
@@ -188,9 +207,11 @@ def verify_device_load(plan: Path, before: Path, after: Path, before_chains: lis
             raise LoadPlanError("Device read-back differs from a single expected append on the planned track.")
         if not native:
             _check_asset_file(Path(asset["path"]), asset)
-        return {"status": "verified", "verification": "device_name_and_order",
-                "track_index": index, "track": destination["track"], "device": len(observed[index]),
-                "name": device_name, "set_title": observed_set_title}
+        return _verify_preset_parameters(preview, {
+            "status": "verified", "verification": "device_name_and_order",
+            "track_index": index, "track": destination["track"], "device": len(observed[index]),
+            "name": device_name, "set_title": observed_set_title,
+        }, parameter_path)
     except (OSError, ValueError, TypeError, KeyError) as error:
         raise LoadPlanError("Supply the preview, both LiveControl inspections, and both sets of device lists.") from error
 

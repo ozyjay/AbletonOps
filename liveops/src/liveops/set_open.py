@@ -95,15 +95,19 @@ def _opened_file(lines):
     return completed
 
 
-def plan_set_open(root, path, log, *, from_set=None):
+def plan_set_open(root, path, log, *, from_set=None, open_dialog=False):
     root, path, identity = _saved_set(root, path)
     log = log.resolve(strict=True)
     plan = {"status": "open_plan", "root": str(root), "set": str(path), "set_identity": identity,
             "log": str(log), "cursor": _cursor(log)}
+    if from_set is None and open_dialog:
+        raise SetOpenError("Provide --from-set to open the dialog in the reviewed Live window.")
     if from_set is not None:
         if not from_set.strip() or from_set.endswith("*"):
             raise SetOpenError("Resolve unsaved changes and provide the current Set title.")
-        plan["prepared_dialog"] = {"from_set": from_set, "observation": WindowsLiveDialog().observe_open(from_set)}
+        adapter = WindowsLiveDialog()
+        observation = adapter.prepare_open(from_set) if open_dialog else adapter.observe_open(from_set)
+        plan["prepared_dialog"] = {"from_set": from_set, "observation": observation}
     return plan | {"id": _fingerprint(plan)}
 
 

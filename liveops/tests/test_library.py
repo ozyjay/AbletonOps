@@ -288,6 +288,38 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("differs from the native device preview", result["error"]["message"])
 
+    def test_preset_readback_distinguishes_equal_device_names_with_different_values(self):
+        self.file("Fix 64.adv")
+        self.assertEqual(self.cli("refresh")[0], 0)
+
+        def evidence(name, value):
+            path = self.parent / f"{name}.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            return str(path)
+
+        inspection = evidence("inspection", {"tracks": [{"name": "MIDI"}]})
+        target = ("plan-load", "Fix 64.adv", "--root", "user", "--set-title", "Scratch",
+                  "--track", "MIDI", "--inspection", inspection, "--observed-set-title", "Scratch")
+        self.assertEqual(self.cli(*target, "--expect-parameter", "Out Hi=nan")[0], 2)
+        code, plan = self.cli(*target, "--expect-parameter", "Out Hi=64")
+        self.assertEqual(code, 0, plan)
+        track = {"track": "MIDI", "track_index": 1}
+        args = ("verify-device-load", "--plan", evidence("plan", plan), "--before", inspection,
+                "--after", inspection, "--observed-set-title", "Scratch", "--device-name", "Velocity",
+                "--before-chain", evidence("chain-before", track | {"devices": []}),
+                "--after-chain", evidence("chain-after", track | {"devices": [{"device": 1, "name": "Velocity"}]}))
+        self.assertEqual(self.cli(*args)[0], 1)
+        parameters = track | {"device": 1, "parameters": [{"name": "Out Hi", "value": 96.0}]}
+        self.assertIn("does not match", self.cli(*args, "--parameters", evidence("wrong", parameters))
+                      [1]["error"]["message"])
+        parameters["parameters"][0]["value"] = 64.0
+        self.assertIn("different device", self.cli(*args, "--parameters", evidence("wrong-device",
+                      parameters | {"device": 2}))[1]["error"]["message"])
+        code, result = self.cli(*args, "--parameters", evidence("parameters", parameters))
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["verification"], "device_name_order_and_parameters")
+        self.assertEqual(result["parameters_verified"], {"Out Hi": 64.0})
+
     def test_refresh_renames_removes_and_replaces_an_empty_snapshot(self):
         self.file("Rename.wav")
         self.file("Delete.wav")

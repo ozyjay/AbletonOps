@@ -65,6 +65,9 @@ class WindowsLiveDialog:
     def observe_open(self, title):
         return self._run("open-observe", title)
 
+    def prepare_open(self, title):
+        return self._run("open-prepare", title)
+
     def dispatch_open(self, title, evidence, target):
         self._run("open-apply", title, stage=target, evidence=evidence)
 

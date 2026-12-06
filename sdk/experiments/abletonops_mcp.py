@@ -87,6 +87,14 @@ VERIFY_SAMPLE_TOOL = {
                     "required": ["plan_id"], "additionalProperties": False},
     "annotations": {"readOnlyHint": True},
 }
+APPLY_AUTOMATED_SAMPLE_TOOL = RENDER_TOOL | {
+    "name": "liveops_apply_sample_load",
+    "description": "Import the sample from the exact automated plan approved at server launch.",
+}
+VERIFY_AUTOMATED_SAMPLE_TOOL = VERIFY_SAMPLE_TOOL | {
+    "name": "liveops_verify_automated_sample_load",
+    "description": "Read back the approved automated sample plan without dispatching another import.",
+}
 CLIP_CREATE_PREVIEW_TOOL = {
     "name": "livecontrol_preview_clip_create",
     "description": "Dry-run creation of a MIDI clip in an empty slot in the observed Set.",
@@ -124,6 +132,14 @@ VERIFY_SAVE_AS_TOOL = VERIFY_SAMPLE_TOOL | {
     "name": "liveops_verify_save_as",
     "description": "Check the saved destination and original contents against this session's Save As handoff.",
 }
+APPLY_AUTOMATED_SAVE_TOOL = RENDER_TOOL | {
+    "name": "liveops_apply_save_as",
+    "description": "Submit the exact automated Save As plan approved at server launch.",
+}
+VERIFY_AUTOMATED_SAVE_TOOL = VERIFY_SAVE_AS_TOOL | {
+    "name": "liveops_verify_automated_save_as",
+    "description": "Check the approved automated Save As output without dispatching.",
+}
 
 
 class RequestError(Exception):
@@ -138,6 +154,61 @@ class SetObservationError(Exception):
 
 class SetScopeRetired(Exception):
     pass
+
+
+def _approved_sample_reader(options, arguments, attempted, *, verify):
+    plan_id = options.approved_sample_load_id
+    if arguments != {"plan_id": plan_id}:
+        raise RequestError(-32602, "Supply the exact automated sample plan ID approved for this server.")
+    try:
+        plan = json.loads(options.approved_sample_load_plan.read_text(encoding="utf-8-sig"))
+        if (plan["id"] != plan_id or plan["adapter"] != "abletonosc_sample_bridge"
+                or not isinstance(plan["set_path"], str) or not isinstance(plan["observation_id"], str)):
+            raise ValueError
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise RequestError(-32602, "The automated sample plan differs from the server approval.") from error
+
+    def read(opened_set):
+        if Path(opened_set) != Path(plan["set_path"]):
+            raise SetObservationError("The bridge scope differs from the sample plan's Set path.")
+        subcommand = "verify-sample-load" if verify else "apply-sample-load"
+        command = [options.liveops, "library", subcommand, "--plan", options.approved_sample_load_plan,
+                   "--expected-plan-id", plan_id, "--json"]
+        if not verify:
+            attempted.append(plan_id)
+        # LiveOps owns the read-back deadline after an attempted import.
+        return subprocess.run(command, capture_output=True, timeout=None, check=False), {}
+
+    return read, plan["observation_id"]
+
+
+def _approved_save_reader(options, arguments, attempted, *, verify):
+    plan_id = options.approved_save_as_id
+    if arguments != {"plan_id": plan_id}:
+        raise RequestError(-32602, "Supply the exact automated Save As plan ID approved for this server.")
+    try:
+        plan = json.loads(options.approved_save_as_plan.read_text(encoding="utf-8-sig"))
+        if plan.pop("id") != plan_id or _clip_plan_id(plan) != plan_id or plan["status"] != "save_as_plan":
+            raise ValueError
+        source = Path(plan["source"])
+        observation_id = plan["prepared_dialog"]["observation_id"]
+        if not isinstance(observation_id, str):
+            raise ValueError
+    except (OSError, AttributeError, KeyError, TypeError, ValueError) as error:
+        raise RequestError(-32602, "The automated Save As plan differs from the server approval.") from error
+
+    def read(_opened_set):
+        if not verify:
+            opened, current_id = _read_set_observation(options)
+            if Path(opened) != source or current_id != observation_id:
+                raise SetObservationError("The current Set differs from the reviewed Save As source.")
+            _retire_observation(current_id)
+            attempted.append(plan_id)
+        command = [options.liveops, "set", "verify-save-as" if verify else "apply-save-as",
+                   "--plan", options.approved_save_as_plan, "--expected-plan-id", plan_id, "--json"]
+        return subprocess.run(command, capture_output=True, timeout=None, check=False), {}
+
+    return read
 
 
 def _read_set_observation(options):
@@ -353,15 +424,19 @@ def _tool_response(data, failed):
     return {"content": [{"type": "text", "text": json.dumps(data)}], "structuredContent": data, "isError": failed}
 
 
-def _finish_save_as(state, plan, observation_id):
-    if plan.get("status") != "save_as_plan" or not isinstance(plan.get("id"), str):
-        raise ValueError("Expected a Save As plan.")
+def _retire_observation(observation_id):
     try:
         retire_set_observation(observation_id)
     except FileExistsError as error:
         raise SetScopeRetired("Another client already retired this Set observation.") from error
     except OSError as error:
         raise SetObservationError("Could not record the Save As handoff for cooperating MCP clients.") from error
+
+
+def _finish_save_as(state, plan, observation_id):
+    if plan.get("status") != "save_as_plan" or not isinstance(plan.get("id"), str):
+        raise ValueError("Expected a Save As plan.")
+    _retire_observation(observation_id)
     state["save_as_plan"] = plan
     return {"status": "guided_save_as", "plan_id": plan["id"], "plan": plan}
 
@@ -374,6 +449,8 @@ def call_tool(options, params, state):
     timeout = 20
     check_set = False
     read = None
+    sample_attempted = []
+    save_attempted = []
     expected_observation = arguments.get("observation_id")
     if name == RENDER_TOOL["name"] and options.approved_render_plan is not None:
         if arguments != {"plan_id": options.approved_render_id}:
@@ -431,6 +508,12 @@ def call_tool(options, params, state):
         read = _sample_verification_reader(options, preview)
         lock = live_bridge_lock()
         check_set = True
+    elif (name in {APPLY_AUTOMATED_SAMPLE_TOOL["name"], VERIFY_AUTOMATED_SAMPLE_TOOL["name"]}
+          and options.approved_sample_load_id is not None):
+        read, expected_observation = _approved_sample_reader(
+            options, arguments, sample_attempted, verify=name == VERIFY_AUTOMATED_SAMPLE_TOOL["name"])
+        lock = live_bridge_lock()
+        check_set = True
     elif name == SAVE_AS_TOOL["name"] and options.set_open_plan is not None:
         read = _save_as_reader(options, arguments)
         lock = live_bridge_lock()
@@ -441,6 +524,11 @@ def call_tool(options, params, state):
             raise RequestError(-32602, "Supply the Save As plan ID from this session.")
         read = _save_as_verifier(options, plan)
         lock = nullcontext()
+    elif (name in {APPLY_AUTOMATED_SAVE_TOOL["name"], VERIFY_AUTOMATED_SAVE_TOOL["name"]}
+          and options.approved_save_as_id is not None):
+        verify = name == VERIFY_AUTOMATED_SAVE_TOOL["name"]
+        read = _approved_save_reader(options, arguments, save_attempted, verify=verify)
+        lock = nullcontext() if verify else live_bridge_lock()
     elif name == "liveops_search_library" and arguments.keys() <= {"query"}:
         query = arguments.get("query", "")
         if not isinstance(query, str) or "\x00" in query:
@@ -495,6 +583,15 @@ def call_tool(options, params, state):
         data = {"status": "dispatch_unknown", "error": {"code": "dispatch_unknown",
                 "message": "Clip creation was attempted. Inspect the destination in Live before retrying.",
                 "cause": data["error"]["code"]}}
+    if sample_attempted and failed and data.get("error", {}).get("code") in {
+        "cli_timeout", "cli_unavailable", "set_changed", "set_scope_retired",
+    }:
+        data = {"status": "dispatch_unknown", "plan_id": sample_attempted[0],
+                "error": {"code": "dispatch_unknown",
+                          "message": "Sample import was attempted. Verify the slot before retrying."}}
+    if save_attempted and failed and data.get("error", {}).get("code") in {"cli_timeout", "cli_unavailable"}:
+        data = {"status": "dispatch_unknown", "plan_id": save_attempted[0],
+                "error": {"code": "dispatch_unknown", "message": "Save As was attempted. Verify the output."}}
     return _tool_response(data, failed)
 
 
@@ -534,6 +631,10 @@ def dispatch(options, request, state):
             discovered = [*discovered, OPEN_TOOL]
         if options.approved_clip_create_id is not None:
             discovered = [*discovered, CLIP_CREATE_APPLY_TOOL]
+        if options.approved_sample_load_id is not None:
+            discovered = [*discovered, APPLY_AUTOMATED_SAMPLE_TOOL, VERIFY_AUTOMATED_SAMPLE_TOOL]
+        if options.approved_save_as_id is not None:
+            discovered = [*discovered, APPLY_AUTOMATED_SAVE_TOOL, VERIFY_AUTOMATED_SAVE_TOOL]
         return {"tools": discovered}
     if method == "tools/call":
         return call_tool(options, params, state)
@@ -567,6 +668,10 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--approved-render-plan", type=Path, help="Enable render apply for this reviewed file.")
     parser.add_argument("--approved-render-id", help="ID from the reviewed render plan.")
+    parser.add_argument("--approved-sample-load-plan", type=Path, help="Enable apply for this automated sample plan.")
+    parser.add_argument("--approved-sample-load-id", help="ID from the reviewed automated sample plan.")
+    parser.add_argument("--approved-save-as-plan", type=Path, help="Enable the reviewed automated Save As plan.")
+    parser.add_argument("--approved-save-as-id", help="ID from the reviewed automated Save As plan.")
     parser.add_argument("--set-open-plan", type=Path, help="Bind Live inspection to a verified Set open plan.")
     parser.add_argument("--approved-set-open-id", help="Enable open for this reviewed Set plan ID.")
     parser.add_argument("--live-executable", type=Path, help="Installed Live executable for approved cold opens.")
@@ -587,6 +692,20 @@ def main():
                 or not re.fullmatch(r"[0-9a-f]{64}", options.approved_render_id)):
             parser.error("Provide an existing render plan and its 64-character lowercase SHA-256 ID.")
         options.approved_render_plan = options.approved_render_plan.resolve()
+    if (options.approved_sample_load_plan is None) != (options.approved_sample_load_id is None):
+        parser.error("Supply --approved-sample-load-plan and --approved-sample-load-id together.")
+    if options.approved_sample_load_plan is not None:
+        if (options.set_open_plan is None or not options.approved_sample_load_plan.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", options.approved_sample_load_id)):
+            parser.error("Provide a Set open plan, the automated sample preview and its 64-character SHA-256 ID.")
+        options.approved_sample_load_plan = options.approved_sample_load_plan.resolve()
+    if (options.approved_save_as_plan is None) != (options.approved_save_as_id is None):
+        parser.error("Supply --approved-save-as-plan and --approved-save-as-id together.")
+    if options.approved_save_as_plan is not None:
+        if (options.set_open_plan is None or not options.approved_save_as_plan.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", options.approved_save_as_id)):
+            parser.error("Provide a Set open plan, the automated Save As preview and its 64-character SHA-256 ID.")
+        options.approved_save_as_plan = options.approved_save_as_plan.resolve()
     if options.set_open_plan is not None:
         if not options.set_open_plan.is_file():
             parser.error("--set-open-plan must refer to an existing Set open plan.")

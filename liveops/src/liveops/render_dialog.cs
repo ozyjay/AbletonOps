@@ -74,9 +74,26 @@ internal static class RenderDialog
     private static AutomationElement ActiveDialog(AutomationElement owner, string name)
     {
         var dialog = AutomationElement.FromHandle(GetForegroundWindow());
-        if (dialog.Current.Name != name || dialog.Current.ProcessId != owner.Current.ProcessId ||
-            GetAncestor(new IntPtr(dialog.Current.NativeWindowHandle), 3).ToInt64() != owner.Current.NativeWindowHandle)
+        if (dialog.Current.Name != name || !OwnedBy(dialog, owner))
             throw new InvalidOperationException("Expected foreground Live dialog: " + name);
+        return dialog;
+    }
+
+    private static bool OwnedBy(AutomationElement dialog, AutomationElement owner)
+    {
+        return dialog.Current.ProcessId == owner.Current.ProcessId &&
+            GetAncestor(new IntPtr(dialog.Current.NativeWindowHandle), 3).ToInt64() == owner.Current.NativeWindowHandle;
+    }
+
+    private static AutomationElement ReviewedSaveAs(AutomationElement owner, Dictionary<string, string> expected)
+    {
+        int handle;
+        string identity;
+        if (expected == null || !expected.TryGetValue("dialog", out identity) || !Int32.TryParse(identity, out handle))
+            throw new InvalidOperationException("The Save As preview has no valid dialog handle.");
+        var dialog = AutomationElement.FromHandle(new IntPtr(handle));
+        if (!SetSaveAsNames.Contains(dialog.Current.Name) || !OwnedBy(dialog, owner) || !dialog.Current.IsEnabled)
+            throw new InvalidOperationException("The reviewed Live Save As dialog changed or is closed.");
         return dialog;
     }
 
@@ -88,19 +105,20 @@ internal static class RenderDialog
         return ActiveDialog(owner, title);
     }
 
-    private static void OpenSaveAs(AutomationElement window)
+    private static void PrepareDocumentDialog(AutomationElement window, bool save)
     {
         if (!window.Current.IsEnabled ||
             !Automation.Compare(window, AutomationElement.FromHandle(GetForegroundWindow())))
             throw new InvalidOperationException("Bring the reviewed Live Set window to the foreground.");
-        SendKeys.SendWait("^+s");
+        SendKeys.SendWait(save ? "^+s" : "^o");
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 5)
         {
-            if (SetSaveAsNames.Contains(AutomationElement.FromHandle(GetForegroundWindow()).Current.Name)) return;
+            string title = AutomationElement.FromHandle(GetForegroundWindow()).Current.Name;
+            if (save ? SetSaveAsNames.Contains(title) : title == OpenName) return;
             Thread.Sleep(75);
         }
-        throw new InvalidOperationException("Live did not show the expected Save As dialog.");
+        throw new InvalidOperationException("Live did not show the expected document dialog.");
     }
 
     private static Dictionary<string, string> Observe(AutomationElement window, AutomationElement dialog)
@@ -175,12 +193,15 @@ internal static class RenderDialog
         if (!save && args[1].EndsWith("*", StringComparison.Ordinal))
             throw new InvalidOperationException("Resolve unsaved changes in Live before applying an Open plan.");
         string buttonName = save ? "Save" : "Open";
-        if (args[0] == "save-as-prepare") OpenSaveAs(window);
-        var dialog = ActiveDocumentDialog(window, save);
+        bool apply = args[0].EndsWith("-apply", StringComparison.Ordinal);
+        var expected = apply ? Json.Deserialize<Dictionary<string, string>>(Console.ReadLine()) : null;
+        if (args[0].EndsWith("-prepare", StringComparison.Ordinal)) PrepareDocumentDialog(window, save);
+        Func<AutomationElement> resolveDialog = () => save && apply
+            ? ReviewedSaveAs(window, expected) : ActiveDocumentDialog(window, save);
+        var dialog = resolveDialog();
         var state = ObserveDocumentDialog(window, dialog);
-        if (args[0].EndsWith("-apply", StringComparison.Ordinal))
+        if (apply)
         {
-            var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
             if (!SameEvidence(state, expected))
                 throw new InvalidOperationException("Live Set or document dialog evidence changed.");
             var filename = (ValuePattern)DocumentFilename(dialog).GetCurrentPattern(ValuePattern.Pattern);
@@ -191,12 +212,12 @@ internal static class RenderDialog
             if (button == null) throw new InvalidOperationException("Expected the " + buttonName + " button.");
             var target = args[2];
             if (!Path.IsPathRooted(target) || (save ? File.Exists(target) || Directory.Exists(target) : !File.Exists(target)) ||
-                !Automation.Compare(dialog, ActiveDocumentDialog(window, save)))
+                !Automation.Compare(dialog, resolveDialog()))
                 throw new InvalidOperationException("The planned destination or Live dialog changed.");
             filename.SetValue(target);
             if (filename.Current.Value != target || window.Current.Name != state["title"] ||
                 (save && (File.Exists(target) || Directory.Exists(target))) ||
-                !Automation.Compare(dialog, ActiveDocumentDialog(window, save)))
+                !Automation.Compare(dialog, resolveDialog()))
                 throw new InvalidOperationException("The file selection or Live dialog changed.");
             submitted = true;
             Invoke(button);
@@ -252,7 +273,7 @@ internal static class RenderDialog
     private static void Run(string[] args)
     {
         var window = MainWindow(args[1]);
-        if (args[0] == "open-observe" || args[0] == "open-apply")
+        if (args[0] == "open-observe" || args[0] == "open-apply" || args[0] == "open-prepare")
         {
             RunDocumentDialog(args, window, false);
             return;

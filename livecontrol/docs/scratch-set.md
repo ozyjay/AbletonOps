@@ -45,6 +45,8 @@ Start from a disposable copy with a constant 120 BPM tempo. Use one continuous p
 
 The pinned AbletonOSC revision exposes the global restore operation and lacks Arrangement envelope point read and write handlers. The first host check can use Live's automation editor for the bounded edit. A future adapter must identify the exact lane and verify point preservation on both sides before advertising automated editing. [Live automation overview](https://docs.cycling74.com/userguide/m4l/live_automation/)
 
+The local verifier at `.local-checks/automation-range/verify_saved_lane.py` can supplement the Live check with two saved copies. Identify the lane's saved target ID and provide the track, target ID and beat range. Put points on both range boundaries and on both sides of the range. A replay based on Live's saved float-event format accepted an interior change and rejected changes to a boundary point and an outside curve setting. It checks saved envelope points. The Live lane edit, parameter playback and restore read-back remain separate host checks.
+
 ## Session skill prompts
 
 Rehearse these with the [Session skill](../.agents/skills/livecontrol-session/SKILL.md) and the isolated [workflow scenarios](../tests/test_session_workflows.py). Then use the same prompts on freshly opened disposable copies. Record each CLI command, result and final report. Count previews as zero writes and count each attempted apply once, even when a reply is lost.

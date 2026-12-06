@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sqlite3
 import sys
@@ -66,6 +67,8 @@ def _library_parser(commands) -> None:
     plan.add_argument("--scene", type=_integer("Scene", 1), help="One-based empty Session slot for a sample.")
     plan.add_argument("--inspection", type=Path, help="Current JSON from livecontrol inspect --json.")
     plan.add_argument("--observed-set-title", help="Set title observed in Live when taking the inspection.")
+    plan.add_argument("--expect-parameter", type=_preset_parameter, action="append", default=[],
+                      help="Expected preset parameter as NAME=VALUE. Repeat for each value to check.")
     sample = actions.add_parser("plan-sample-load", help="Preview automated audio import through the sample bridge.")
     sample.add_argument("--config", type=Path)
     sample.add_argument("--root", required=True)
@@ -106,6 +109,7 @@ def _library_parser(commands) -> None:
         verify_device.add_argument(f"--{name}", type=Path, action="append", required=True,
                                    help="JSON from livecontrol device list. Repeat once per Session track.")
     verify_device.add_argument("--device-name", help="Expected Live device name for an indexed rack or preset.")
+    verify_device.add_argument("--parameters", type=Path, help="LiveControl parameter read-back for an indexed preset.")
 
 
 def _print_json(result: dict, compact: bool) -> None:
@@ -117,6 +121,17 @@ def _runtime_requirement(value: str) -> tuple[str, str]:
     if kind not in RUNTIME_KINDS or not name.strip():
         raise argparse.ArgumentTypeError("Use pack:NAME, plugin:NAME, or max_for_live:NAME.")
     return kind, name.strip()
+
+
+def _preset_parameter(value: str) -> tuple[str, float]:
+    name, separator, text = value.rpartition("=")
+    try:
+        number = float(text)
+    except ValueError:
+        number = math.nan
+    if not separator or not name.strip() or not math.isfinite(number):
+        raise argparse.ArgumentTypeError("Use an exact parameter NAME=VALUE with a finite value.")
+    return name.strip(), number
 
 
 def _render_parser(commands):
@@ -145,6 +160,7 @@ def _set_parser(commands):
     for name in ("root", "set", "log"):
         plan.add_argument(f"--{name}", type=Path, required=True)
     plan.add_argument("--from-set", help="Current Set title with Live's Open dialog already prepared.")
+    plan.add_argument("--open-dialog", action="store_true", help="Open the dialog in the foreground Live window.")
     plan.add_argument("--json", action="store_true")
     save_as = actions.add_parser("plan-save-as", help="Preview a guided Save As beside the source Set.")
     for name in ("root", "source", "destination"):
@@ -160,6 +176,7 @@ def _set_parser(commands):
     apply_save.add_argument("--json", action="store_true")
     verify_save = actions.add_parser("verify-save-as", help="Check the saved output and source preservation.")
     verify_save.add_argument("--plan", type=Path, required=True)
+    verify_save.add_argument("--expected-plan-id", help="Require the exact previously reviewed plan ID.")
     verify_save.add_argument("--json", action="store_true")
     for name in ("verify-open", "apply-open"):
         action = actions.add_parser(name)
@@ -216,7 +233,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "set":
             try:
                 if args.action == "plan-open":
-                    result = plan_set_open(args.root, args.set, args.log, from_set=args.from_set)
+                    result = plan_set_open(args.root, args.set, args.log, from_set=args.from_set,
+                                           open_dialog=args.open_dialog)
                 elif args.action == "apply-open":
                     result = apply_set_open(args.plan, args.live_executable, expected_plan_id=args.expected_plan_id)
                 else:
@@ -253,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
             result, exit_status = verify_automated_sample_load(args.plan, args.expected_plan_id), 0
         elif args.action == "verify-device-load":
             result = verify_device_load(args.plan, args.before, args.after, args.before_chain,
-                                        args.after_chain, args.observed_set_title, args.device_name)
+                                        args.after_chain, args.observed_set_title, args.device_name, args.parameters)
             exit_status = 0
         elif args.action == "plan-native-device":
             result = plan_native_device(args.name, args.category, args.set_title, args.track, args.inspection,
@@ -271,6 +289,13 @@ def main(argv: list[str] | None = None) -> int:
                 if args.inspection is not None:
                     result["target_observation"] = inspect_destination(
                         args.inspection, args.observed_set_title, result["destination"])
+                if args.expect_parameter:
+                    if result["asset"]["type"] != "preset" or args.inspection is None:
+                        raise LoadPlanError("Parameter expectations require an indexed preset and a destination inspection.")
+                    values = dict(args.expect_parameter)
+                    if len(values) != len(args.expect_parameter):
+                        raise LoadPlanError("Supply each expected parameter name once.")
+                    result["parameter_expectations"] = values
                 exit_status = 0
             elif args.action == "plan-sample-load":
                 result = plan_sample_load(config, roots[0], args.relative_path, args.track, args.scene,

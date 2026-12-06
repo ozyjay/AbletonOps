@@ -141,8 +141,8 @@ def _verify_output(plan, source, destination):
             "destination_sha256": destination_digest, "track_name": plan["track_name"]}
 
 
-def verify_save_as(plan_path):
-    return _verify_output(*_load_plan(plan_path))
+def verify_save_as(plan_path, expected_id=None):
+    return _verify_output(*_load_plan(plan_path, expected_id))
 
 
 def apply_save_as(plan_path, expected_id):
@@ -154,8 +154,6 @@ def apply_save_as(plan_path, expected_id):
         raise SetSaveError("The Set was reopened after the Save As preview.")
     adapter = WindowsLiveDialog()
     title, evidence = prepared["title"], prepared["dialog"]
-    if adapter.observe_save_as(title) != evidence:
-        raise SetSaveError("The Save As dialog changed after the preview.")
     identity = _file_identity(source)
     if (_digest(source) != plan["source_sha256"] or _file_identity(source) != identity
             or os.path.lexists(destination)):
@@ -209,7 +207,7 @@ def save_as_command(args):
         elif args.action == "apply-save-as":
             result = apply_save_as(args.plan, args.expected_plan_id)
         else:
-            result = verify_save_as(args.plan)
+            result = verify_save_as(args.plan, args.expected_plan_id)
     except (OSError, SetSaveError, SetOpenError, DialogError) as error:
         result = {"status": "rejected", "error": {"code": "set_save_unverified", "message": str(error)}}
     return result, int(result["status"] in {"rejected", "dispatch_unknown"})

@@ -23,16 +23,21 @@ class BridgeTests(unittest.TestCase):
         state_directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch("bridge_lock.gettempdir", return_value=state_directory))
 
-    def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None):
+    def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None,
+                 approved_sample=None, approved_save=None):
         incoming = io.BytesIO(b"".join((json.dumps(item) + "\n").encode() for item in requests))
         outgoing = io.BytesIO()
         plan, plan_id = approved_render or (None, None)
         open_id, executable = approved_open or (None, None)
         clip_plan, clip_id = approved_clip or (None, None)
+        sample_plan, sample_id = approved_sample or (None, None)
+        save_plan, save_id = approved_save or (None, None)
         options = SimpleNamespace(liveops="ops.exe", livecontrol="control.exe", config="library.toml",
                                   approved_render_plan=plan, approved_render_id=plan_id, set_open_plan=set_open_plan,
                                   approved_set_open_id=open_id, live_executable=executable,
-                                  clip_create_plan=clip_plan, approved_clip_create_id=clip_id)
+                                  clip_create_plan=clip_plan, approved_clip_create_id=clip_id,
+                                  approved_sample_load_plan=sample_plan, approved_sample_load_id=sample_id,
+                                  approved_save_as_plan=save_plan, approved_save_as_id=save_id)
         serve(options, incoming, outgoing)
         return [json.loads(line) for line in outgoing.getvalue().splitlines()]
 
@@ -398,6 +403,89 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(responses[2]["result"]["structuredContent"]["observation_id"], "reopened")
         self.assertEqual([call.args[0][0] for call in cli.call_args_list],
                          ["ops.exe", "ops.exe", "control.exe", "ops.exe"])
+
+    def test_approved_automated_sample_apply_and_verify_use_the_liveops_plan(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        plan_id = "a" * 64
+        path = Path(self.enterContext(TemporaryDirectory())) / "sample.json"
+        plan = {"id": plan_id, "adapter": "abletonosc_sample_bridge", "set_path": "Fixture.als",
+                "observation_id": "reviewed"}
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        apply = request(4, "tools/call", name="liveops_apply_sample_load", arguments={"plan_id": plan_id})
+        verify = request(5, "tools/call", name="liveops_verify_automated_sample_load", arguments={"plan_id": plan_id})
+        self.assertEqual(self.exchange(init, ready, apply, set_open_plan="open.json")[-1]["error"]["code"], -32602)
+        opened = {"status": "open_observed", "set": "Fixture.als", "observation_id": "reviewed"}
+        changed = opened | {"observation_id": "changed"}
+        samples = iter((opened, {"status": "verified"}, opened,
+                        opened, {"status": "verified"}, opened,
+                        opened, {"status": "verified"}, changed))
+        lock_held = False
+
+        @contextmanager
+        def lock():
+            nonlocal lock_held
+            lock_held = True
+            try:
+                yield
+            finally:
+                lock_held = False
+
+        def run(command, **kwargs):
+            self.assertTrue(lock_held)
+            if command[1] == "library":
+                self.assertIsNone(kwargs["timeout"])
+                self.assertEqual(command[3:], ["--plan", path, "--expected-plan-id", plan_id, "--json"])
+            return subprocess.CompletedProcess(command, 0, json.dumps(next(samples)).encode())
+
+        with (patch("abletonops_mcp.live_bridge_lock", lock),
+              patch("abletonops_mcp.subprocess.run", side_effect=run) as cli):
+            results = self.exchange(init, ready, request(2, "tools/list"),
+                                    apply | {"params": apply["params"] | {"arguments": {"plan_id": "bad"}}},
+                                    apply, verify, apply | {"id": 6}, set_open_plan="open.json",
+                                    approved_sample=(path, plan_id))
+        self.assertEqual(results[2]["error"]["code"], -32602)
+        self.assertEqual(results[3]["result"]["structuredContent"]["status"], "verified")
+        self.assertEqual(results[4]["result"]["structuredContent"]["status"], "verified")
+        self.assertEqual(results[5]["result"]["structuredContent"]["status"], "dispatch_unknown")
+        self.assertEqual([call.args[0][2] for call in cli.call_args_list if call.args[0][1] == "library"],
+                         ["apply-sample-load", "verify-sample-load", "apply-sample-load"])
+
+    def test_automated_save_as_retires_scope_before_dispatch_and_allows_verification(self):
+        init = request(1, "initialize", protocolVersion="2025-06-18")
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        path = Path(self.enterContext(TemporaryDirectory())) / "save.json"
+        plan = {"status": "save_as_plan", "source": "Fixture.als",
+                "prepared_dialog": {"observation_id": "reviewed"}}
+        plan_id = _clip_plan_id(plan)
+        path.write_text(json.dumps(plan | {"id": plan_id}), encoding="utf-8")
+        opened = {"status": "open_observed", "set": "Fixture.als", "observation_id": "reviewed"}
+        apply = request(3, "tools/call", name="liveops_apply_save_as", arguments={"plan_id": plan_id})
+        verify = request(5, "tools/call", name="liveops_verify_automated_save_as", arguments={"plan_id": plan_id})
+        self.assertEqual(self.exchange(init, ready, apply, set_open_plan="open.json")[-1]["error"]["code"], -32602)
+        from bridge_lock import set_observation_retired
+
+        checks = iter((opened, None, opened, {"status": "save_as_output_verified"}))
+
+        def run(command, **kwargs):
+            result = next(checks)
+            if command[2] == "apply-save-as":
+                self.assertTrue(set_observation_retired("reviewed"))
+                self.assertIsNone(kwargs["timeout"])
+                self.assertEqual(command[3:], ["--plan", path, "--expected-plan-id", plan_id, "--json"])
+                return subprocess.CompletedProcess(command, 1, b"no JSON")
+            if command[2] == "verify-save-as":
+                self.assertEqual(command[3:], ["--plan", path, "--expected-plan-id", plan_id, "--json"])
+            return subprocess.CompletedProcess(command, 0, json.dumps(result).encode())
+
+        with patch("abletonops_mcp.subprocess.run", side_effect=run) as cli:
+            responses = self.exchange(init, ready, request(2, "tools/list"), apply,
+                                      request(4, "tools/call", name="livecontrol_inspect"), verify,
+                                      set_open_plan="open.json", approved_save=(path, plan_id))
+        self.assertEqual(responses[2]["result"]["structuredContent"]["status"], "dispatch_unknown")
+        self.assertEqual(responses[3]["result"]["structuredContent"]["error"]["code"], "set_scope_retired")
+        self.assertEqual(responses[4]["result"]["structuredContent"]["status"], "save_as_output_verified")
+        self.assertEqual(cli.call_count, 4)
 
     @unittest.skipUnless(sys.platform == "win32", "Windows named mutex")
     def test_bridge_lock_is_shared_across_processes_and_released(self):

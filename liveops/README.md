@@ -110,6 +110,8 @@ liveops library verify-device-load --plan .\rack-plan.json --before .\before.jso
 
 The result `device_name_and_order` verifies a single append to the target chain, matching names and positions on the other Session tracks, and an unchanged Session inventory. The device evidence is limited to the top-level display names and positions returned by LiveControl. Unchanged chains leave a timed-out load unresolved until further observation.
 
+For an indexed preset, add `--expect-parameter 'NAME=VALUE'` to `plan-load` for each parameter that distinguishes it. Use the exact name and numeric value reported by LiveControl. After the load, capture `livecontrol device parameters` for the appended device and pass that JSON to `verify-device-load --parameters`. The verifier checks the track and device position as well as the expected values. A matching result reports `device_name_order_and_parameters`.
+
 For a native device, use the exact name and category visible in Live’s Browser. The plan records both the Session inspection and the device lists, and checks that instruments and MIDI effects target MIDI tracks. Confirm the Browser item is still present and Live permits the append at the end of that chain before loading.
 
 ```powershell
@@ -212,7 +214,7 @@ $saveId = (Get-Content -Raw save-as.json | ConvertFrom-Json).id
 liveops set apply-save-as --plan save-as.json --expected-plan-id $saveId --json
 ```
 
-Apply rechecks the dialog and source hash, submits the new file path and verifies the saved file and active title in the same Live process. The adapter stops at a collision prompt. If dispatch is uncertain, inspect Live and use `verify-save-as` with the same plan. Reopen the version you want to edit before reusing Set-scoped selectors.
+Apply rechecks the reviewed dialog's handle and owner and the source hash, submits the new file path, and verifies the saved file and active title in the same Live process. The adapter stops at a collision prompt. If dispatch is uncertain, inspect Live and use `verify-save-as` with the same plan. Reopen the version you want to edit before reusing Set-scoped selectors. For the reopen, `set plan-open` can use `--open-dialog` when the clean source window is foreground.
 
 ## Render a Main WAV
 
