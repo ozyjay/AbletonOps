@@ -146,6 +146,20 @@ liveops archive dependencies --project $restored --media 'Samples/Kick.wav' --me
 
 The report classifies supplied media as internal, external, missing, or unknown. Runtime requirements accept `plugin:NAME`, `pack:NAME`, and `max_for_live:NAME`, with availability reported as unknown. The supplied-reference report describes the inspected paths. Use Live's File Manager across all Sets for dependency coverage before moving or retiring a Project.
 
+## Open a saved Set
+
+On Windows with Live 12.4.16 Suite, use the Set's full path. LiveOps records a fresh checkpoint in Live's log and looks for the exact path followed by a completed document exchange. A successful result reports `open_observed` and describes the observed open at that checkpoint. The log is a historical record, so refresh live state before a subsequent edit.
+
+```powershell
+$live = 'C:\ProgramData\Ableton\Live 12 Suite\Program\Ableton Live 12 Suite.exe'
+$log = Join-Path $env:APPDATA 'Ableton\Live 12.4.16\Preferences\Log.txt'
+liveops set plan-open --root 'D:\Music' --set 'D:\Music\Demo Project\Demo.als' --log $log --json |
+    Set-Content -Encoding utf8 .\open-plan.json
+liveops set apply-open --plan .\open-plan.json --live-executable $live --json
+```
+
+Use the actual installed executable path. Automatic open requires Live to be closed. If Live is already open, use the fresh plan, choose Open in Live and handle any Save or Cancel prompt there, then run `liveops set verify-open --plan .\open-plan.json --json`. An incomplete or different open returns `open_unverified`. If the log rotates, capture a fresh plan before the next attempt.
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.

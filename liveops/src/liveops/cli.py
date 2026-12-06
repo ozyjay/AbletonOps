@@ -19,6 +19,7 @@ from .load_plan import (
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import render_command
+from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_open
 
 
 class UsageError(Exception):
@@ -116,6 +117,21 @@ def _render_parser(commands):
         action.add_argument("--json", action="store_true")
 
 
+def _set_parser(commands):
+    actions = commands.add_parser("set", help="Plan or observe a saved Live Set open.").add_subparsers(
+        dest="action", required=True)
+    plan = actions.add_parser("plan-open", help="Preview the target and record a fresh Live log checkpoint.")
+    for name in ("root", "set", "log"):
+        plan.add_argument(f"--{name}", type=Path, required=True)
+    plan.add_argument("--json", action="store_true")
+    for name in ("verify-open", "apply-open"):
+        action = actions.add_parser(name)
+        action.add_argument("--plan", type=Path, required=True)
+        action.add_argument("--json", action="store_true")
+        if name == "apply-open":
+            action.add_argument("--live-executable", type=Path, required=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = Parser(prog="liveops", description="Inventory saved Ableton Live Sets and library files.")
@@ -128,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     list_sets.add_argument("--include-backups", action="store_true", help="Include Project Backup folders.")
     list_sets.add_argument("--json", action="store_true", help="Print compact JSON.")
     _library_parser(commands)
+    _set_parser(commands)
     _render_parser(commands)
     archive = commands.add_parser("archive", help="Snapshot, restore or retire a saved Project.")
     archive_actions = archive.add_subparsers(dest="action", required=True)
@@ -154,6 +171,17 @@ def main(argv: list[str] | None = None) -> int:
             result, exit_status = report(), 0
         elif args.command == "render":
             result, exit_status = render_command(args)
+        elif args.command == "set":
+            try:
+                if args.action == "plan-open":
+                    result = plan_set_open(args.root, args.set, args.log)
+                elif args.action == "apply-open":
+                    result = apply_set_open(args.plan, args.live_executable)
+                else:
+                    result = verify_set_open(args.plan)
+            except (OSError, SetOpenError) as error:
+                result = {"status": "rejected", "error": {"code": "set_open_unavailable", "message": str(error)}}
+            exit_status = int(result["status"] in {"open_unverified", "rejected"})
         elif args.command == "list-sets":
             if len(args.root) != 1:
                 raise UsageError("Specify --root exactly once.")

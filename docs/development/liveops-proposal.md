@@ -60,6 +60,8 @@ A separate host retirement fixture uses both collected Sets and the project-loca
 
 Retirement now rechecks the metadata of verified files and directories before the Windows rename. Fault injection changed nested files in the source, snapshot and restore, and changed the saved manifest after hashing. All four cases stopped before the rename. A destination created at rename time left both folders intact. The checkout and rebuilt wheel passed 33 tests each. Keep the three folders closed to concurrent edits through apply.
 
+The `set plan-open` and `set verify-open` commands use a fresh Live 12.4.16 log checkpoint to identify a completed document exchange by full path. An installed CLI replay of the actual `LC Internal Take` log confirmed the exact file. Tests rejected older log events, the same filename in another directory, an unfinished exchange, a changed file and a truncated log. The `set apply-open` prototype only launches when Live is closed. Its installed host attempt started one process but returned `open_unverified` because no fresh document exchange appeared before the deadline. Checkout and installed suites passed 45 tests each. Evidence is under `.local-checks/set-open`. Keep warm switching guided while disk identity and unsaved changes are resolved. [Open command usage](../../liveops/README.md#open-a-saved-set)
+
 ## Proposed LiveOps render command
 
 **Status** — Main WAV dispatch implemented for a prepared Windows Export dialog, 6 December 2026. LiveOps verifies the dialog, invokes Export and Save, waits for Live and checks the WAV. [Usage](../../liveops/README.md#render-a-main-wav) · [Host evidence](../../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)

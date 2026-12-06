@@ -22,6 +22,9 @@ def report() -> dict:
         )
     )
     operations.extend((
+        {"command": "set plan-open", "adapter": "live_log", "mode": "preview"},
+        {"command": "set verify-open", "adapter": "live_log", "mode": "read_back"},
+        {"command": "set apply-open", "adapter": "windows_process", "mode": "cold_open"},
         {"command": "render plan", "adapter": "guided_live_ui", "mode": "offline_preview"},
         {"command": "render apply", "adapter": "guided_live_ui", "mode": "handoff"},
         {"command": "render plan", "adapter": "windows-uia", "mode": "preview"},
