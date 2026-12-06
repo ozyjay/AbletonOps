@@ -38,6 +38,17 @@ For a GitHub release, manually run the [release workflow](../../.github/workflow
 
 If verification or upload fails, rerun **AbletonOps release** from `main` with the existing draft tag in `release_tag`. That run verifies the tagged source again and refreshes the draft assets. GitHub must allow Actions to create pull requests for Release Please to open its PR. If GitHub marks the checks as awaiting approval on a bot-created PR, approve the workflow run from the PR. [GitHub Actions workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 
+## 6 December 2026 clip creation on LiveControl 0.2.0
+
+On Windows with Python 3.15.2, the `cda7e59` checkout passed 88 LiveControl tests and 20 LiveOps tests. The locally built wheels passed the same suites after installation in isolated environments. The LiveControl wheel SHA-256 was `6875ceb1cf5d2bd03fe5ed720427bada83a313ba43a5c1bd0684cc14c5107d89`. The configured AbletonOSC pin was `0ca68214bd62c9b5cb641ca34006cfd70ba94430`. The running Live build and installed AbletonOSC revision were unavailable from the CLI.
+
+- The user opened a blank disposable Set at 120 BPM. This targeted check used the `scratch-v1` MIDI payload in `1-MIDI`, scene 1. Inspect reported all Session slots empty before the run.
+- Create preview reported four notes over eight beats. Apply returned `verified`. An independent read matched all four notes, including the muted note ending at beat 8, and confirmed looping and marker bounds of 0–8 beats.
+- A create with a different payload targeting the occupied slot returned `occupied_slot`. A second read matched the previous clip exactly. Clear returned `verified`, and final inspection matched the initial inventory.
+- The installed CLI exported the payload at 960 ticks per beat for 7,680 ticks with three audible notes and one muted note omitted. Live reimport remains pending.
+
+Local wheel, test reports, fixture manifest and host transcripts are under `.local-checks/20261206-165237-8cadbde5`. Mid-create scene reorder and concurrent note insertion remain covered by offline regression tests. The full scratch Set workflow and broader host qualification remain pending.
+
 ## 5 December 2026 capability increment
 
 The installed package was built from the capability implementation working tree. The host executable reported Live 12.4.16 Suite on Windows. The installed AbletonOSC Control Surface responded to the pinned protocol. Its exact installed revision was unavailable from OSC.
