@@ -1,0 +1,44 @@
+name: Design smells
+
+on:
+  pull_request:
+    paths:
+      - 'livecontrol/src/**'
+      - 'liveops/src/**'
+      - 'sdk/max-for-live/articulation-stepper/build.py'
+      - '.github/ruff-design-smells.toml'
+      - '.github/workflows/design-smells.yml'
+  schedule:
+    - cron: '23 22 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+      - name: Install Ruff
+        run: python -m pip install ruff==0.17.6
+      - name: Report design-smell candidates
+        shell: bash
+        run: |
+          python -m ruff check --config .github/ruff-design-smells.toml \
+            --output-format concise --exit-zero \
+            livecontrol/src liveops/src sdk/max-for-live/articulation-stepper/build.py \
+            | tee "$RUNNER_TEMP/design-smells.txt"
+          {
+            printf '## Python design-smell candidates\n\n'
+            printf 'Review these advisory findings using the design guide in `docs/development/design.md`.\n\n'
+            printf '```text\n'
+            cat "$RUNNER_TEMP/design-smells.txt"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"

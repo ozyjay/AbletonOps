@@ -17,6 +17,7 @@ Repository: https://github.com/ozyjay/AbletonOps
 - [House 01 visual drum grid](docs/move/patterns/house-01.md)
 - [Move workflow](docs/move/workflow.md)
 - [Development roadmap and API boundaries](docs/development/roadmap.md)
+- [Software design practices and recurring design-smell review](docs/development/design.md)
 - [Connect this repository to the Ableton project](docs/integrations/chatgpt-project.md)
 
 ## Live, integrations and development

@@ -6,6 +6,13 @@ For operations on an open Live Set, follow the [LiveControl instructions](liveco
 
 When adding music knowledge, follow the [evidence and attribution conventions](docs/music/README.md#evidence-and-attribution). Keep earlier hardware guides and historical observations as linked references.
 
+## Software design and review
+
+- Read the [development design guide](docs/development/design.md) before changing code. Trace the affected entry point, preserve caller contracts and existing data, and keep policy separate from I/O and host-specific details.
+- Extend existing responsibilities and patterns when they fit. Introduce an abstraction when it isolates a real source of change or a shared invariant. Prefer a direct implementation when the use case is still local.
+- Review changed code for avoidable coupling, duplication of rules, mixed responsibilities, and hard-to-follow control flow. Fix confirmed smells within the change's scope. Record consequential follow-up work with its location, impact, and proposed verification.
+- Use the [design-review skill](docs/development/skills/design-review/SKILL.md) for architecture or contract changes, changes to write recovery, explicit design reviews, and triage of the [recurring design-smell scan](docs/development/design.md#recurring-review).
+
 ## Adding a supported tool
 
 Include operational setup in the same change that introduces the tool. Use [LiveOps](liveops/README.md) and [LiveControl](livecontrol/README.md) as examples.
