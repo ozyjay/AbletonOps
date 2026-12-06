@@ -1,9 +1,11 @@
 """Configuration and offline library refresh workflow."""
 
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import os
 from pathlib import Path
+import sqlite3
 import tomllib
 from uuid import uuid4
 
@@ -24,6 +26,7 @@ class ConfigError(Exception):
 class LibraryConfig:
     index: Path
     roots: list[LibraryRoot]
+    filename: str
 
     def select(self, name: str | None) -> list[LibraryRoot]:
         if name is None:
@@ -79,13 +82,13 @@ def load_config(path: Path | None) -> LibraryConfig:
         if candidate.anchor and not candidate.is_absolute():
             raise ConfigError(f"Root {name!r} path must be absolute or relative to the config directory.")
         roots.append(LibraryRoot(name, Path(os.path.abspath(config_directory / candidate)), source))
-    return LibraryConfig(index, roots)
+    return LibraryConfig(index, roots, os.path.normcase(path.name))
 
 
 def refresh_library(config: LibraryConfig, roots: list[LibraryRoot], max_entries: int) -> tuple[int, dict]:
     config.check_index_location()
     outcomes = []
-    with open_index(config.index, writable=True) as db:
+    with open_index(config.index, writable=True, owner=config.filename, roots=config.roots) as db:
         for root in roots:
             attempt = uuid4().hex
             report = ScanReport()
@@ -99,6 +102,11 @@ def refresh_library(config: LibraryConfig, roots: list[LibraryRoot], max_entries
                 _, state = finish_scan(db, root, attempt, report.status, utc_timestamp(datetime.now(UTC)), 0)
                 outcomes.append(_outcome(state, report))
                 return 130, {"status": "cancelled", "roots": outcomes}
+            except sqlite3.Error:
+                # Keep the original error if the index cannot record a terminal outcome.
+                with suppress(sqlite3.Error):
+                    finish_scan(db, root, attempt, "error", utc_timestamp(datetime.now(UTC)), 0)
+                raise
             if not recorded:
                 report.issue(root.path, "superseded", "A newer refresh replaced this attempt.", status="superseded")
             outcomes.append(_outcome(state, report))

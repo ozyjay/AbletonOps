@@ -40,7 +40,7 @@ class WriteRecovery(CLIHarness):
                 sentinel = self.fixture(server)
                 source = server.clip_state(SOURCE)
                 if applied:
-                    server.next(NOTES, dropped, offset=2)
+                    server.next(NOTES, dropped, offset=3)
                     code = "insertion_unverified"
                 else:
                     server.next(ADD, dropped)

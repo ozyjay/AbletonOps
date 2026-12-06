@@ -249,7 +249,9 @@ def run(args, backend_factory: BackendFactory = open_backend):
         if args.action == "shift":
             return session.shift(args.track, args.scene, args.beats, args.dry_run,
                                  args.chord, args.from_beat, args.chord_window)
-        return session.create(args.track, args.scene, clip, args.dry_run)
+        if args.action == "create":
+            return session.create(args.track, args.scene, clip, args.dry_run)
+        raise LiveControlError("usage", f"Unsupported clip action: {args.action}.")
 
 
 def main(argv=None):

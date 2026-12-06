@@ -129,7 +129,7 @@ class BackendContract(CLIHarness):
             for applied in (True, False):
                 with self.subTest(kind=kind, applied=applied), self.fixture(kind) as (session, state):
                     if applied:
-                        self.lose(state, "read_midi", offset=2)
+                        self.lose(state, "read_midi", offset=3)
                     else:
                         self.lose(state, "add_notes")
                     with self.assertRaises(LiveControlError) as error:
@@ -139,6 +139,36 @@ class BackendContract(CLIHarness):
                     self.assert_writes(state, "create_clip", "add_notes")
                     self.assert_notes(session, TARGET, PHRASE if applied else Clip(4.0, ()))
                     self.assert_notes(session, NEIGHBOR, SENTINEL)
+
+    def test_create_stops_insertion_if_the_new_clip_or_scene_order_changes(self):
+        for reorder, read_number in ((True, 1), (True, 2), (False, 1)):
+            with self.subTest(reorder=reorder, read_number=read_number), self.fixture("memory") as (session, state):
+                def after_empty_clip_read():
+                    if reorder:
+                        state.scenes[1], state.scenes[2] = state.scenes[2], state.scenes[1]
+                        state.clips[TARGET], state.clips[NEIGHBOR] = state.clips[NEIGHBOR], state.clips[TARGET]
+                    else:
+                        state.seed_clip(TARGET, SENTINEL)
+                    return Clip(PHRASE.length_beats, ())
+
+                state.next("read_midi", after_empty_clip_read, offset=read_number)
+                with self.assertRaises(LiveControlError) as error:
+                    session.create("Drums", 2, PHRASE, False)
+                self.assertEqual(error.exception.code, "insertion_unverified")
+                self.assertEqual(error.exception.details["cause"], "set_changed" if reorder else "clip_mismatch")
+                self.assertEqual(error.exception.details["slot_state"], "unknown")
+                self.assert_writes(state, "create_clip")
+                self.assert_notes(session, TARGET, SENTINEL)
+                self.assert_notes(session, NEIGHBOR, Clip(PHRASE.length_beats, ()) if reorder else SENTINEL)
+
+    def test_unhandled_clip_action_is_a_usage_error(self):
+        args = parser().parse_args(["clip", "read", "--track", "Drums", "--scene", "2"])
+        args.action = "future-action"
+        backend = MemoryBackend()
+        with self.assertRaises(LiveControlError) as error:
+            run(args, backend.connect)
+        self.assertEqual(error.exception.code, "usage")
+        self.assert_writes(backend)
 
     def test_move_verifies_copy_before_clear_and_reports_partial_outcome(self):
         for kind in ("memory", "osc"):

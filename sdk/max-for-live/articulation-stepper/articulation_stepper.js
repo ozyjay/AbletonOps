@@ -6,7 +6,8 @@ var cfg = {inputcc:20, inputchannel:0, format:0, invert:0, throttle:0,
     outputmode:0, outputchannel:1, outputcc:32, legato:24, staccato:25,
     pizzicato:26, velocity:100, duration:30};
 var state = 0, enabled = false, lastStep = -Infinity;
-var status = 0, data = [], sysex = null, pending = [];
+var status = 0, data = [], sysex = null, discardSysex = false, pending = [];
+var maxSysexBytes = 1024; // Includes the start and end status bytes.
 
 function integer(v, lo, hi) { return Math.max(lo, Math.min(hi, Math.round(Number(v) || 0))); }
 function bytes(a) { for (var i=0; i<a.length; i++) outlet(0,a[i]); }
@@ -86,9 +87,22 @@ function message(s, a) {
 function msg_int(v) {
     if (v < 0 || v > 255 || v !== Math.floor(v)) return;
     if (v >= 248) { bytes([v]); return; } // real-time does not disturb running status
+    if (discardSysex) {
+        if (v < 128) return;
+        discardSysex = false;
+        if (v === 247) return;
+    }
     if (sysex !== null) {
         if (v === 247) { sysex.push(v); bytes(sysex); sysex=null; return; }
-        if (v < 128) { sysex.push(v); return; }
+        if (v < 128) {
+            if (sysex.length < maxSysexBytes - 1) {
+                sysex.push(v);
+            } else {
+                sysex = null;
+                discardSysex = true;
+            }
+            return;
+        }
         sysex=null; // malformed SysEx interrupted by a new status
     }
     if (v >= 128) {

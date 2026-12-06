@@ -44,7 +44,7 @@ path = 'E:\Samples'
 source = 'samples'
 ```
 
-The available sources are `user_library`, `samples`, `places`, `projects` and `templates`. Root names are case-sensitive. The index has the same basename as the config with a `.sqlite3` suffix. Keep it outside all configured roots.
+The available sources are `user_library`, `samples`, `places`, `projects` and `templates`. Root names are case-sensitive. The index has the same basename as the config with a `.sqlite3` suffix. Keep it outside all configured roots and give each config in a directory a different basename. LiveOps records the full config filename in the index and rejects another config that resolves to the same index. Existing indexes stay readable. Their first refresh uses matching root names, paths and sources to establish ownership. If you need to change those values and ownership cannot be established, refresh with the previous root definitions first or use a new config basename.
 
 ```powershell
 liveops library refresh --json
@@ -64,7 +64,7 @@ Search matches a literal substring in filenames or relative paths, ignoring case
 
 The index identifies files by extension and reads filesystem metadata. Live Browser tags, installed devices and plug-ins, content inside Packs, and file loadability require a separate check. [Ableton file types](https://help.ableton.com/hc/en-us/articles/209769625-Live-specific-file-types) · [Template Sets](https://help.ableton.com/hc/en-us/articles/209067189-Default-Set-and-Template-Sets) · [Audio formats](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats)
 
-Refresh publishes one complete snapshot per root. A successful refresh incorporates additions, renames and removals. If a refresh fails, exceeds its entry limit or is interrupted, search retains the prior results as `stale`. A root with no complete snapshot is `unindexed`. A `scanning` last-attempt status means the attempt has no recorded outcome yet, which can also occur after forced termination. Refresh again to confirm current coverage. Search does not access the roots, and its exit status is `0` even when results are stale or roots are unindexed.
+Refresh publishes one complete snapshot per root. A successful refresh incorporates additions, renames and removals. If a refresh fails, exceeds its entry limit or is interrupted, search retains the prior results as `stale`. A root with no complete snapshot is `unindexed`. A handled index error is recorded as `error` when the index remains writable. A `scanning` last-attempt status means the attempt has no recorded outcome yet, which can also occur after forced termination. Refresh again to confirm current coverage. Search does not access the roots, and its exit status is `0` even when results are stale or roots are unindexed.
 
 Refresh skips symlinks and junctions and reports them. Descendant skips allow the rest of the root to publish. Roots reached through a link are unavailable to the scan. `--max-entries` defaults to 1,000,000 filesystem entries per root. Refresh reports all issue counts and up to 100 issue details per root. It exits `0` when all selected roots complete, `1` on incomplete scans or index errors, `2` on invalid usage or configuration, and `130` on Ctrl+C. Both commands print indented JSON by default and compact JSON with `--json`.
 

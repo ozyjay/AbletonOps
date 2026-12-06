@@ -76,7 +76,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.action == "refresh":
                 exit_status, result = refresh_library(config, roots, args.max_entries)
             else:
-                result = search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset)
+                result = search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
+                                      owner=config.filename)
                 exit_status = 0
     except (UsageError, ConfigError) as error:
         if "--json" in argv:

@@ -37,10 +37,10 @@ class LibraryTests(unittest.TestCase):
         path.write_bytes(b"opaque fixture")
         return path
 
-    def cli(self, action, *args):
+    def cli(self, action, *args, config=None):
         stdout, stderr = StringIO(), StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            status = main(["library", action, "--config", str(self.config), "--json", *args])
+            status = main(["library", action, "--config", str(config or self.config), "--json", *args])
         return status, json.loads(stdout.getvalue())
 
     def test_cli_index_search_types_pagination_and_unchanged_source(self):
@@ -238,6 +238,74 @@ class LibraryTests(unittest.TestCase):
             published, _ = finish_scan(older, root, "older", "complete", timestamp, 1)
             self.assertFalse(published)
         self.assertEqual([item["name"] for item in self.cli("search")[1]["matches"]], ["New.wav"])
+
+    def test_same_stem_configs_cannot_replace_each_others_index(self):
+        self.file("Original.wav")
+        alternate = self.parent / "Other samples"
+        self.file("Other.wav", root=alternate)
+        for primary_suffix, competing_suffix in ((".toml", ".cfg"), (".cfg", ".toml")):
+            with self.subTest(primary_suffix=primary_suffix):
+                stem = self.parent / f"catalog-{primary_suffix[1:]}"
+                primary = stem.with_suffix(primary_suffix)
+                primary.write_text(self.config.read_text(encoding="utf-8"), encoding="utf-8")
+                competing = stem.with_suffix(competing_suffix)
+                competing.write_text(
+                    f"[roots.user]\npath = {json.dumps(alternate.name)}\nsource = 'user_library'\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(self.cli("refresh", config=primary)[0], 0)
+                for action in ("refresh", "search"):
+                    status, result = self.cli(action, config=competing)
+                    self.assertEqual(status, 1)
+                    self.assertIn("another config filename", result["error"]["message"])
+                matches = self.cli("search", config=primary)[1]["matches"]
+                self.assertEqual([item["name"] for item in matches], ["Original.wav"])
+
+    def test_legacy_index_stays_readable_and_only_matching_config_can_claim_it(self):
+        self.file("Original.wav")
+        config = load_config(self.config)
+        root, = config.roots
+        timestamp = "2026-12-06T00:00:00Z"
+        with open_index(config.index, writable=True) as index:
+            self.assertEqual(index.execute("PRAGMA user_version").fetchone()[0], 1)
+            start_scan(index, root, "legacy", timestamp)
+            stage_assets(index, scan_assets(root, 100, ScanReport()))
+            finish_scan(index, root, "legacy", "complete", timestamp, 1)
+        original = self.cli("search")[1]
+        self.assertEqual([item["name"] for item in original["matches"]], ["Original.wav"])
+
+        competing = self.config.with_suffix(".cfg")
+        competing.write_text("[roots.user]\npath = 'Other samples'\nsource = 'user_library'\n", encoding="utf-8")
+        self.assertEqual(self.cli("refresh", config=competing)[0], 1)
+        self.assertEqual(self.cli("search")[1], original)
+        self.assertEqual(self.cli("refresh")[0], 0)
+        with closing(sqlite3.connect(config.index)) as index:
+            self.assertEqual(index.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(self.cli("refresh", config=competing)[0], 1)
+        self.assertEqual([item["name"] for item in self.cli("search")[1]["matches"]], ["Original.wav"])
+
+    def test_handled_staging_failure_preserves_snapshot_and_respects_newer_attempt(self):
+        self.file("Original.wav")
+        self.assertEqual(self.cli("refresh")[0], 0)
+        config = load_config(self.config)
+        root, = config.roots
+
+        def fail_after_new_attempt(db, assets):
+            start_scan(db, root, "newer", "2026-12-06T00:00:00Z")
+            raise sqlite3.OperationalError("fixture staging error")
+
+        for superseded in (False, True):
+            with self.subTest(superseded=superseded), patch(
+                "liveops.library.stage_assets",
+                side_effect=fail_after_new_attempt if superseded else sqlite3.OperationalError("fixture staging error"),
+            ):
+                status, error = self.cli("refresh")
+                self.assertEqual(status, 1)
+                self.assertEqual(error["error"], {"code": "index_unavailable", "message": "fixture staging error"})
+                snapshot = self.cli("search")[1]
+                self.assertEqual(snapshot["roots"][0]["last_attempt_status"], "scanning" if superseded else "error")
+                self.assertEqual([(item["name"], item["freshness"]) for item in snapshot["matches"]],
+                                 [("Original.wav", "stale")])
 
     def test_bad_arguments_config_and_index_are_reported(self):
         for action, args in (("search", ("--limit", "1001")), ("search", ("--offset", "-1")),

@@ -63,6 +63,8 @@ Settings and state use Live parameter objects. Set save/recall and the menu's fe
 
 Ordinary notes, note-off velocity, other CCs, pressure, pitch bend and program changes pass through. Only the selected encoder CC on the selected input channel(s) is consumed, including neutral values. Running status is expanded to explicit statuses; byte-for-byte wire identity is not promised. The parser also handles real-time and system-common messages, but Live itself may filter or normalize input (notably channels and SysEx). Input ch = 0 avoids assuming preserved hardware channels. Start with output channel 1. This is not an MPE channel-preservation device.
 
+The Stepper forwards complete SysEx frames up to 1,024 bytes including the start and end bytes. It discards larger or interrupted frames and continues handling real-time bytes and subsequent MIDI messages.
+
 **A Rack Macro is a separate destination.** Sending notes/CC inside a track does not directly turn a Rack's Chain Selector or Articulation Macro, and Live's ordinary MIDI mappings do not automatically receive a device's downstream MIDI. For the Cello Solo Rack, inspect its actual switching mechanism; do not assume these sample notes/CCs control it. This version targets instruments that themselves accept keyswitches or CC articulations. Direct Rack parameter mapping would require an additional Live API mapping feature.
 
 ## Verification

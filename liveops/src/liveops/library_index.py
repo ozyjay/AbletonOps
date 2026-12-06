@@ -28,6 +28,7 @@ SCHEMA = (
 )
 STAGED_COLUMNS = "name, path, relative_path, path_folded, type, size_bytes, modified_at"
 APPLICATION_ID = 0x4C564F50  # LVOP
+SCHEMA_VERSION = 2
 
 
 class LibraryIndexError(Exception):
@@ -35,7 +36,8 @@ class LibraryIndexError(Exception):
 
 
 @contextmanager
-def open_index(path: Path, *, writable: bool, recover: bool = False):
+def open_index(path: Path, *, writable: bool, recover: bool = False,
+               owner: str | None = None, roots: Iterable[LibraryRoot] = ()):
     exists = False
     for suffix in ("", "-journal", "-wal", "-shm"):
         file = path.with_name(path.name + suffix)
@@ -55,30 +57,61 @@ def open_index(path: Path, *, writable: bool, recover: bool = False):
     with closing(sqlite3.connect(uri, uri=True, isolation_level=None)) as db:
         db.row_factory = sqlite3.Row
         if writable:
-            db.execute("PRAGMA temp_store = FILE")
-            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
-                with db:
-                    db.execute("BEGIN IMMEDIATE")
-                    if _schema_version(db) == 0:
-                        for statement in SCHEMA:
-                            db.execute(statement)
-                        db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
-                        db.execute("PRAGMA user_version = 1")
-            _schema_version(db)
+            _prepare_writable_index(db, owner, roots)
         elif recover:
             db.execute("PRAGMA query_only = ON")
         yield db
+
+
+def _prepare_writable_index(db: sqlite3.Connection, owner: str | None, roots: Iterable[LibraryRoot]) -> None:
+    db.execute("PRAGMA temp_store = FILE")
+    if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            version = _schema_version(db)
+            if version == 0:
+                for statement in SCHEMA:
+                    db.execute(statement)
+                db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+                db.execute("PRAGMA user_version = 1")
+                version = 1
+            if version == 1 and owner is not None:
+                _claim_index(db, owner, roots)
+    if _schema_version(db) == SCHEMA_VERSION and owner is not None:
+        _check_owner(db, owner)
 
 
 def _schema_version(db: sqlite3.Connection) -> int:
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version == 0 and db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is not None:
         raise LibraryIndexError("Index path points to a database without a LiveOps schema.")
-    if version not in (0, 1):
+    if version not in (0, 1, SCHEMA_VERSION):
         raise LibraryIndexError(f"Unsupported LiveOps index version {version}.")
-    if version == 1 and db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+    if version and db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
         raise LibraryIndexError("Index path points to a database without a LiveOps schema.")
     return version
+
+
+def _claim_index(db: sqlite3.Connection, owner: str, roots: Iterable[LibraryRoot]) -> None:
+    # Older indexes have no owner. Protect existing snapshots from an ambiguous claim.
+    observed = {row["name"]: (row["path_key"], row["source"])
+                for row in db.execute("SELECT name, path_key, source FROM roots")}
+    configured = {root.name: (root.path_key, root.source) for root in roots}
+    shared_names = observed.keys() & configured.keys()
+    if observed and (not shared_names or any(observed[name] != configured[name] for name in shared_names)):
+        raise LibraryIndexError(
+            "Legacy index roots do not match this config. Refresh with the previously indexed config first, "
+            "or choose a unique config basename."
+        )
+    db.execute("CREATE TABLE index_owner (filename TEXT NOT NULL)")
+    db.execute("INSERT INTO index_owner VALUES (?)", (owner,))
+    db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _check_owner(db: sqlite3.Connection, owner: str) -> None:
+    row = db.execute("SELECT filename FROM index_owner").fetchone()
+    if row is None or row["filename"] != owner:
+        raise LibraryIndexError("This index belongs to another config filename. Choose a unique config basename.")
 
 
 def _root_state(db: sqlite3.Connection | None, root: LibraryRoot) -> sqlite3.Row | None:
@@ -180,14 +213,17 @@ def _read_search(db: sqlite3.Connection | None, roots: list[LibraryRoot], query:
 
 
 def search_index(path: Path, roots: list[LibraryRoot], query: str, asset_type: str | None,
-                 limit: int, offset: int) -> dict:
+                 limit: int, offset: int, *, owner: str) -> dict:
     for recover in (False, True):
         try:
             with open_index(path, writable=False, recover=recover) as db:
                 if db is not None:
                     with db:
                         db.execute("BEGIN")
-                        if _schema_version(db) != 0:
+                        version = _schema_version(db)
+                        if version == SCHEMA_VERSION:
+                            _check_owner(db, owner)
+                        if version:
                             return _read_search(db, roots, query, asset_type, limit, offset)
                 return _read_search(None, roots, query, asset_type, limit, offset)
         except sqlite3.OperationalError as error:

@@ -38,6 +38,15 @@ check('real-time, SysEx, system common and malformed fragments',()=>{
   const h=host();h.feed([1,2,240,1,248,2,247,242,1,2,241,3,246]);
   assert.deepEqual(h.midi(),[248,240,1,2,247,242,1,2,241,3,246]);
 });
+check('SysEx size boundary, overflow recovery and interrupted frames',()=>{
+  const h=host();
+  const atLimit=[240,...new Array(1022).fill(1),247];
+  h.feed(atLimit);assert.deepEqual(h.midi(),atLimit);h.clear();
+  h.feed([240,...new Array(65536).fill(1),248,247,144,60,100]);
+  assert.deepEqual(h.midi(),[248,144,60,100]);h.clear();
+  h.feed([240,1,144,61,100,240,...new Array(1023).fill(1),192,9,240,2,247]);
+  assert.deepEqual(h.midi(),[144,61,100,192,9,240,2,247]);
+});
 check('keyswitch release scheduling, rapid switches, repeat and flush',()=>{
   const h=host();h.c.ready();h.c.next();assert.deepEqual(h.midi(),[144,25,100]);assert.equal(h.jobs()[0].ms,30);
   h.c.next();assert.deepEqual(h.midi(),[144,25,100,128,25,0,144,26,100]);

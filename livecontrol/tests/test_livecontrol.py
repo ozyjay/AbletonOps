@@ -286,7 +286,7 @@ class CLI(CLIHarness):
 
     def test_unverified_insertion_never_retries(self):
         with AbletonOSCDouble(self.listener) as server:
-            server.next(NOTES, dropped, offset=2)
+            server.next(NOTES, dropped, offset=3)
             error = self.create(code="insertion_unverified")["error"]
             self.assertEqual(error["slot_state"], "occupied")
             self.assertEqual(error["cause"], "timeout")

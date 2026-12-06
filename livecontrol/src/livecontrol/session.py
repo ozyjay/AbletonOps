@@ -789,6 +789,19 @@ class Session:
             pass
         return "unknown"
 
+    def _read_empty_clip(self, slot, location, length):
+        if not self.backend.slot_occupied(slot):
+            raise LiveControlError("empty_slot", "The slot still reads empty after creation.")
+        stored = self._read_midi(slot, location)
+        if not close(stored.length_beats, length) or stored.notes:
+            raise LiveControlError("clip_mismatch", "Expected an empty MIDI clip of the requested length.")
+        return stored
+
+    def _guard_clip_creation_order(self, names, scenes):
+        self._guard_tracks(names)
+        if self.backend.scene_names() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed.")
+
     def create(self, track, scene, clip, dry_run):
         names, scenes = self.backend.track_names(), self.backend.scene_names()
         slot = SlotRef(self._track_index(track, names), self._scene_index(scene, len(scenes)))
@@ -805,23 +818,23 @@ class Session:
         if dry_run:
             return {"status": "dry_run", **result}
 
-        self._guard_tracks(names)
-        if self.backend.scene_names() != scenes:
-            raise LiveControlError("set_changed", "Scene names or positions changed.")
+        self._guard_clip_creation_order(names, scenes)
         if self.backend.slot_occupied(slot):
             raise LiveControlError("occupied_slot", f"{location} already contains a clip.")
 
         try:
             create_clip()
-            if not self.backend.slot_occupied(slot):
-                raise LiveControlError("empty_slot", "The slot still reads empty after creation.")
-            stored = self._read_midi(slot, location)
-            if not close(stored.length_beats, clip.length_beats) or stored.notes:
-                raise LiveControlError("clip_mismatch", "Expected an empty MIDI clip of the requested length.")
+            stored = self._read_empty_clip(slot, location, clip.length_beats)
         except LiveControlError as error:
             raise self._write_error("creation_unverified", "clip creation", slot, result, error) from error
 
         if clip.notes:
+            try:
+                self._guard_clip_creation_order(names, scenes)
+                self._read_empty_clip(slot, location, clip.length_beats)
+                self._guard_clip_creation_order(names, scenes)
+            except LiveControlError as error:
+                raise self._write_error("insertion_unverified", "note insertion", None, result, error) from error
             try:
                 add_notes()
                 stored = self._read_midi(slot, location)
@@ -837,7 +850,7 @@ class Session:
         return {"status": "verified", **result, "clip": stored.musical_payload()}
 
     def _write_error(self, code, operation, slot, target, error):
-        state = self._observe_slot(slot)
+        state = self._observe_slot(slot) if slot is not None else "unknown"
         track, scene = target["track"], target["scene"]
         return LiveControlError(
             code,
