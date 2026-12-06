@@ -98,7 +98,7 @@ def _runtime_requirement(value: str) -> tuple[str, str]:
 
 
 def _render_parser(commands):
-    render = commands.add_parser("render", help="Plan, dispatch or verify a Main WAV export.")
+    render = commands.add_parser("render", help="Plan, dispatch, verify or recover a Main WAV export.")
     actions = render.add_subparsers(dest="action", required=True)
     plan = actions.add_parser("plan", help="Read a prepared Export dialog or create a guided plan.")
     for flag in ("--set", "--start-beat", "--length-beats", "--output"):
@@ -106,9 +106,13 @@ def _render_parser(commands):
     plan.add_argument("--constant-tempo", metavar="BPM", help="Assert constant tempo throughout the render range.")
     plan.add_argument("--adapter", choices=("windows-uia", "guided"), default="windows-uia")
     plan.add_argument("--json", action="store_true")
-    for name in ("apply", "verify"):
+    for name in ("apply", "verify", "recover"):
         action = actions.add_parser(name)
         action.add_argument("--plan", type=Path, required=True)
+        if name == "apply":
+            action.add_argument("--expected-plan-id", help="Require the exact previously reviewed plan ID.")
+        if name == "recover":
+            action.add_argument("--sha256", required=True, help="SHA-256 reported by verify for the staged WAV.")
         action.add_argument("--json", action="store_true")
 
 

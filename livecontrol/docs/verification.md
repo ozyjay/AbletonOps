@@ -52,6 +52,12 @@ On the same stopped, unarmed fixture, `song recording` previewed, enabled, read 
 
 The `device-*.json` and `recording-*.json` transcripts are under `.local-checks/load-target-d66b7b06`.
 
+## 6 December 2026 internal audio take
+
+In the disposable `LC Internal Take` Set, LiveControl routed `3-LC Test Signal` to `4-Audio` at the Post Mixer tap and armed the receiver. The first attempt set record mode while stopped. Live did not confirm the subsequent play command, and an independent Arrangement read showed an empty receiver. Starting playback at beat 4 and enabling record mode during playback produced one `Audio` take on track 4 at song beat 4.836, lasting about 13.328 beats. The two source clips still read back at beats 8 and 12. Transport, record mode, arm, input routing and the initial playhead position were restored.
+
+The user saved the Set. The saved Arrangement clip and take lane both reference the same newly recorded WAV under `Samples/Recorded`. After Live closed, the WAV read as stereo 44.1 kHz, 24-bit PCM with 293,888 frames. The two test pulses began about 1.83 and 3.83 seconds into the take, exactly two seconds apart at the analysis resolution and aligned with the original clip placement at 120 BPM. Evidence and the WAV SHA-256 are under `.local-checks/recorded-take`.
+
 ## 6 December 2026 audio playback and dry render
 
 The user imported the generated `LC Test Signal.wav` into the disposable Set at 133 BPM. Live named the track `3-LC Test Signal`. The installed CLI launched scene 1, observed playback, and read five track-meter values from 0.71909 to 0.83025. Stop and seek restored the prior transport state. The initial `clip audio` read failed because Live reported fine pitch as a float and LiveControl expected an integer. The corrected validator accepts numeric cents within the existing −50 to +50 range. The host round trip verified `0.0 → 12.5 → 0.0` cents, and the rebuilt executable read all audio fields after reopening a saved copy. Checkout and installed suites passed 89 LiveControl tests and 20 LiveOps tests each. The updated wheel and suite reports are under `.local-checks/20261206-172503-0cfb5ec7`.
@@ -81,6 +87,8 @@ The three-export adapter source SHA-256 was `a9ed2e2ec189b961357f3dd5597e42e2bb8
 An apply replay rejected the existing output. Adapter-double tests exercised stale Set or dialog evidence, an unexpected save dialog, a destination appearing during publication, cancellation and timeout after dispatch, incomplete output, and read-only recovery without a second dispatch. Fault injection ran in tests. On Python 3.15.2, LiveOps passed 40 checkout and 40 installed-wheel tests, and LiveControl passed 90 checkout tests. Ruff’s advisory design scan reported existing CLI and adjacent findings and no thresholds in the render modules. The host run covered this fixture, English dialog labels and constant 120 BPM in 4/4. The operator establishes constant tempo and checks the intended playback and routing before planning.
 
 Local evidence is under `.local-checks/render-main`, including the plan, apply and verify JSON, `stems.json`, `waveform.json`, send read-back, saved Reverb settings, and the rebuilt wheel. [LiveOps usage](../../liveops/README.md#render-a-main-wav)
+
+The recovery check now distinguishes the staged WAV from a valid but unrelated WAV at the final path. New automated plans record the verified staged SHA-256 before publication and compare the final WAV to it on read-back. Tests covered a valid destination collision, a timeout before Live produced a staged file, and replacement of a published WAV. Checkout and installed suites passed 41 tests each. The rebuilt CLI also read the earlier host export using its original plan and reported unrecorded provenance for that legacy plan. Evidence is under `.local-checks/render-recovery`.
 
 ## 6 December 2026 MIDI export and Live reimport
 

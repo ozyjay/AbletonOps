@@ -101,6 +101,8 @@ The [local stdio prototype](../../sdk/experiments/README.md#liveops-and-livecont
 
 The MCP prototype now serves both installed CLIs' capability reports. The LiveOps report lists disk operations, guided planning and read-back, and the recorded and pending host checks. The installed stdio run discovered four tools and returned 11 LiveOps and 65 LiveControl operations. The transcript is under `.local-checks/capability-discovery`. Selector invalidation still requires a Set identity that stays reliable across a switch.
 
+The prototype can authorize one exact render plan at launch. It holds the Windows bridge mutex through the installed LiveOps apply command, which checks the approved ID against the plan it loads. A guided handoff passed over stdio and a replacement plan at the same path was rejected. The isolated bridge tests also cover a wrong ID and a busy mutex. Checkout and installed LiveOps suites passed 42 tests each, and six experiment tests passed. Evidence is under `.local-checks/mcp-render-approval`. A Live render dispatched through MCP and the full Set lifecycle workflow remain open.
+
 ## Safety and recovery
 
 - Preview writes with source and destination, active Set identity, dirty-state evidence, affected files, dependencies and the backup or restore plan. A Set may have an existing path and unsaved edits. Treat an unknown state as requiring review. For New, Open or template instantiation, stop on an unresolved save prompt and let the user choose Save, Cancel or explicitly Discard for that Set. Verify the actual save destination before proceeding. For UI actions, check the Live window and dialog state at each step and hand off when the state is ambiguous.

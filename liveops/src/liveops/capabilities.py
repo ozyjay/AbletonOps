@@ -29,6 +29,7 @@ def report() -> dict:
          "host_evidence": {"live_version": "12.4.16", "edition": "Suite", "locale": "English",
                            "record": "livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render"}},
         {"command": "render verify", "adapter": "filesystem", "mode": "read_back"},
+        {"command": "render recover", "adapter": "filesystem", "mode": "publish_staged_wav"},
     ))
     return {
         "operations": operations,

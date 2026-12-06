@@ -11,10 +11,10 @@ from liveops.render import SETTINGS, RenderError, apply_render, plan_render, ver
 from liveops.render_windows import DialogError
 
 
-def write_wav(path, width=3):
+def write_wav(path, width=3, marker=0):
     with wave.open(str(path), "wb") as wav:
         wav.setparams((2, width, 48000, 0, "NONE", "not compressed"))
-        wav.writeframes(bytes(192000 * width * 2))
+        wav.writeframes(bytes([marker]) + bytes(192000 * width * 2 - 1))
 
 
 class Dialog:
@@ -59,6 +59,10 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(RenderError, "occupied"):
             apply_render(self.plan_path, self.dialog)
         self.assertEqual(self.dialog.sent, 1)
+        write_wav(self.output, marker=1)
+        result = verify_render(self.plan_path)
+        self.assertEqual(result["status"], "dispatch_unknown")
+        self.assertIn("differs from the verified staged render", result["message"])
 
     def test_plan_refuses_different_title_and_existing_output(self):
         self.dialog.observation["title"] = "Other - Ableton Live 12 Suite"
@@ -78,6 +82,16 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(RenderError, "plan changed"):
             apply_render(self.plan_path, self.dialog)
         self.assertEqual(self.dialog.sent, 0)
+
+    def test_cli_apply_requires_the_approved_plan_id(self):
+        approved = self.plan()["id"]
+        self.dialog.observation["window"] = "replacement window"
+        replacement = self.plan()
+        self.assertNotEqual(replacement["id"], approved)
+        failure = self.cli("apply", "--plan", str(self.plan_path), "--expected-plan-id", approved, expected=1)
+        self.assertIn("approved plan ID", failure["error"]["message"])
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.root.iterdir()), [self.plan_path])
 
     def test_unknown_dialog_before_save_rejects(self):
         self.plan()
@@ -119,13 +133,30 @@ class RenderTests(unittest.TestCase):
 
         def render_with_collision(_title, _evidence, stage):
             write_wav(stage)
-            self.output.write_bytes(b"keep")
+            write_wav(self.output, marker=1)
 
         self.dialog.dispatch = render_with_collision
         result = apply_render(self.plan_path, self.dialog)
         self.assertEqual(result["status"], "dispatch_unknown")
         self.assertTrue(Path(result["staged_path"]).is_file())
-        self.assertEqual(self.output.read_bytes(), b"keep")
+        recovered = self.cli("verify", "--plan", str(self.plan_path))
+        self.assertEqual(recovered["status"], "verified_staged_wav")
+        self.assertEqual(recovered["staged_path"], result["staged_path"])
+        self.assertIn("destination is occupied", recovered["message"])
+        with wave.open(str(self.output), "rb") as existing:
+            self.assertEqual(existing.readframes(1), b"\x01\x00\x00\x00\x00\x00")
+
+    def test_uncertain_dispatch_cannot_use_an_unrelated_output(self):
+        self.plan()
+
+        def interrupted(_title, _evidence, _stage):
+            write_wav(self.output)
+            raise DialogError("Timed out before a staged WAV appeared.", uncertain=True)
+
+        self.dialog.dispatch = interrupted
+        self.assertEqual(apply_render(self.plan_path, self.dialog)["status"], "dispatch_unknown")
+        result = self.cli("verify", "--plan", str(self.plan_path), expected=1)
+        self.assertEqual(result["status"], "dispatch_unknown")
 
     def test_guided_entry_point_and_bit_depth_rejection(self):
         result = self.cli("plan", "--adapter", "guided", "--set", "Fixture",

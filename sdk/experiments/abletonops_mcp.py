@@ -4,6 +4,7 @@ import argparse
 from contextlib import nullcontext
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -38,6 +39,13 @@ TOOLS = [
         "annotations": {"readOnlyHint": True},
     },
 ]
+RENDER_TOOL = {
+    "name": "liveops_render_apply",
+    "description": "Apply the render plan explicitly approved in this MCP server's launch options.",
+    "inputSchema": {"type": "object", "properties": {"plan_id": {"type": "string"}},
+                    "required": ["plan_id"], "additionalProperties": False},
+    "annotations": {"readOnlyHint": False, "destructiveHint": False},
+}
 
 
 class RequestError(Exception):
@@ -51,7 +59,16 @@ def call_tool(options, params):
     arguments = params.get("arguments", {})
     if not isinstance(arguments, dict):
         raise RequestError(-32602, "Tool arguments must be an object.")
-    if name in ("liveops_capabilities", "livecontrol_capabilities") and not arguments:
+    timeout = 20
+    if name == RENDER_TOOL["name"] and options.approved_render_plan is not None:
+        if arguments != {"plan_id": options.approved_render_id}:
+            raise RequestError(-32602, "Supply the exact plan ID approved for this server.")
+        command = [options.liveops, "render", "apply", "--plan", options.approved_render_plan,
+                   "--expected-plan-id", options.approved_render_id, "--json"]
+        lock = live_bridge_lock()
+        # LiveOps owns the adapter deadlines and can preserve an uncertain render's staging state.
+        timeout = None
+    elif name in ("liveops_capabilities", "livecontrol_capabilities") and not arguments:
         executable = options.liveops if name == "liveops_capabilities" else options.livecontrol
         command = [executable, "capabilities", "--json"]
         lock = nullcontext()
@@ -69,7 +86,7 @@ def call_tool(options, params):
 
     try:
         with lock:
-            process = subprocess.run(command, capture_output=True, timeout=20, check=False)
+            process = subprocess.run(command, capture_output=True, timeout=timeout, check=False)
         data = json.loads(process.stdout)
         if not isinstance(data, dict):
             raise ValueError("Expected a JSON object.")
@@ -105,7 +122,7 @@ def dispatch(options, request, state):
     if state["phase"] != "ready":
         raise RequestError(-32002, "The MCP session is not initialized.")
     if method == "tools/list":
-        return {"tools": TOOLS}
+        return {"tools": TOOLS if options.approved_render_plan is None else [*TOOLS, RENDER_TOOL]}
     if method == "tools/call":
         return call_tool(options, params)
     raise RequestError(-32601, "Method not supported.")
@@ -136,13 +153,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("liveops", "livecontrol", "config"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--approved-render-plan", type=Path, help="Enable render apply for this reviewed file.")
+    parser.add_argument("--approved-render-id", help="ID from the reviewed render plan.")
     options = parser.parse_args()
-    for name, path in vars(options).items():
+    for name in ("liveops", "livecontrol", "config"):
+        path = getattr(options, name)
         if not path.is_file():
             parser.error(f"--{name} must refer to an existing file.")
         if name != "config" and path.resolve().suffix.lower() != ".exe":
             parser.error(f"--{name} must refer to an installed Windows executable.")
         setattr(options, name, path.resolve())
+    if (options.approved_render_plan is None) != (options.approved_render_id is None):
+        parser.error("Supply --approved-render-plan and --approved-render-id together.")
+    if options.approved_render_plan is not None:
+        if (not options.approved_render_plan.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", options.approved_render_id)):
+            parser.error("Provide an existing render plan and its 64-character lowercase SHA-256 ID.")
+        options.approved_render_plan = options.approved_render_plan.resolve()
     serve(options, sys.stdin.buffer, sys.stdout.buffer)
 
 

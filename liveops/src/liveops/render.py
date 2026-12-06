@@ -111,7 +111,7 @@ def plan_render(title, start, length, output, tempo, route, adapter):
             raise RenderError("Windows automation requires --constant-tempo for the whole range.")
         evidence = adapter.observe(title)
         _check_observation(request, evidence)
-    plan = {"schema": 1, "status": "planned" if evidence else "offline_plan", "request": request,
+    plan = {"schema": 2, "status": "planned" if evidence else "offline_plan", "request": request,
             "settings": SETTINGS | _bounds(request), "adapter": route, "observation": evidence,
             "tempo_basis": "operator-asserted constant tempo" if tempo is not None else "unknown"}
     return plan | {"id": _fingerprint(plan)}
@@ -121,7 +121,7 @@ def _load(path):
     try:
         plan = json.loads(path.read_text(encoding="utf-8-sig"))
         identifier = plan.pop("id")
-        if plan["schema"] != 1 or identifier != _fingerprint(plan):
+        if plan["schema"] not in (1, 2) or identifier != _fingerprint(plan):
             raise RenderError("The render plan changed or uses an unsupported schema.")
         request = plan["request"]
         output = _destination(request["output"], fresh=False)
@@ -171,23 +171,81 @@ def _inspect_stage(stage, frames):
     return _inspect(stage, frames)
 
 
+def _read_receipt(receipt):
+    if is_link(receipt.lstat()) or not receipt.is_file():
+        raise RenderError("The render receipt must be a regular file.")
+    return receipt.read_text(encoding="ascii", errors="replace").strip()
+
+
+def _publish_stage(stage, output, frames, *, expected_sha256=None):
+    before = stage.lstat()
+    wav = _inspect_stage(stage, frames)
+    digest = wav["sha256"]
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise RenderError("The staged WAV differs from the approved SHA-256. Run render verify again.")
+    receipt = stage.parent / "verified.sha256"
+    try:
+        with receipt.open("x", encoding="ascii") as stream:
+            stream.write(digest + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+    except FileExistsError:
+        if _read_receipt(receipt) != digest:
+            raise RenderError("The staged WAV differs from the render receipt.")
+    after = stage.lstat()
+    if is_link(after) or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+        after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
+    ):
+        raise RenderError("The staged WAV changed before publication.")
+    if os.name == "nt":
+        stage.rename(output)  # Windows rename fails if the destination appeared during render.
+    else:
+        os.link(stage, output)
+    return {"status": "verified_output", "wav": wav | {"path": str(output)}}
+
+
 def verify_render(plan_path):
     plan, output = _load(plan_path)
+    frames = plan["request"]["expected_frames"]
+    if plan["adapter"] != "windows-uia":
+        return {"status": "verified_output", "wav": _inspect(output, frames)}
+
     stage = _stage(plan, output)
-    if not output.exists() and plan["adapter"] == "windows-uia" and stage.parent.exists():
-        result = {"status": "dispatch_unknown", "output": str(output), "staged_path": str(stage)}
-        try:
-            result["wav"] = _inspect_stage(stage, plan["request"]["expected_frames"])
-        except (RenderError, OSError) as error:
-            result["message"] = str(error)
-        else:
-            result["status"] = "verified_staged_wav"
-        return result
-    return {"status": "verified_output", "wav": _inspect(output, plan["request"]["expected_frames"])}
+    try:
+        if os.path.lexists(stage.parent) and is_link(stage.parent.lstat()):
+            raise RenderError("The render staging directory was replaced by a link.")
+        if os.path.lexists(stage) and (os.name == "nt" or not output.exists() or not stage.samefile(output)):
+            wav = _inspect_stage(stage, frames)
+            result = {"status": "verified_staged_wav", "output": str(output), "staged_path": str(stage), "wav": wav}
+            if output.exists():
+                result["message"] = "The destination is occupied. The verified render is still staged."
+            return result
+        if not output.exists():
+            raise RenderError("The render has no published or complete staged WAV.")
+        receipt = stage.parent / "verified.sha256"
+        if plan["schema"] == 1 and not os.path.lexists(receipt):
+            return {"status": "verified_output", "wav": _inspect(output, frames), "provenance": "unrecorded"}
+        wav = _inspect(output, frames)
+        if wav["sha256"] != _read_receipt(receipt):
+            raise RenderError("The published WAV differs from the verified staged render.")
+    except (RenderError, OSError, UnicodeError) as error:
+        return _unknown(output, stage, error)
+    return {"status": "verified_output", "wav": wav}
 
 
-def apply_render(plan_path, adapter):
+def recover_render(plan_path, expected_sha256):
     plan, output = _load(plan_path)
+    if plan["adapter"] != "windows-uia":
+        raise RenderError("Only an automated plan has a recoverable staging file.")
+    _destination(output, fresh=True)
+    return _publish_stage(_stage(plan, output), output, plan["request"]["expected_frames"],
+                          expected_sha256=expected_sha256)
+
+
+def apply_render(plan_path, adapter, *, expected_plan_id=None):
+    plan, output = _load(plan_path)
+    if expected_plan_id is not None and plan["id"] != expected_plan_id:
+        raise RenderError("The render plan differs from the approved plan ID.")
     _destination(output, fresh=True)
     if plan["adapter"] == "guided":
         return {"status": "guided_handoff", "request": plan["request"], "settings": plan["settings"]}
@@ -205,11 +263,7 @@ def apply_render(plan_path, adapter):
         raise RenderError(f"An earlier attempt exists. Inspect the Live dialog and {stage} before retrying.") from error
     try:
         adapter.dispatch(request["set"], plan["observation"], stage)
-        wav = _inspect_stage(stage, request["expected_frames"])
-        if os.name == "nt":
-            stage.rename(output)  # Windows rename fails if the destination appeared during render.
-        else:
-            os.link(stage, output)
+        return _publish_stage(stage, output, request["expected_frames"])
     except DialogError as error:
         if not error.uncertain:
             stage.parent.rmdir()
@@ -217,9 +271,6 @@ def apply_render(plan_path, adapter):
         return _unknown(output, stage, error)
     except (RenderError, OSError, KeyboardInterrupt) as error:
         return _unknown(output, stage, error)
-    return {"status": "verified_output", "wav": wav | {"path": str(output)}}
-
-
 def _unknown(output, stage, error):
     return {"status": "dispatch_unknown", "output": str(output), "staged_path": str(stage),
             "message": str(error) or "Interrupted after apply started. Inspect Live and the staging path."}
@@ -232,7 +283,9 @@ def render_command(args):
             result = plan_render(args.set, args.start_beat, args.length_beats, args.output, args.constant_tempo,
                                  args.adapter, adapter)
         elif args.action == "apply":
-            result = apply_render(args.plan, adapter)
+            result = apply_render(args.plan, adapter, expected_plan_id=args.expected_plan_id)
+        elif args.action == "recover":
+            result = recover_render(args.plan, args.sha256)
         else:
             result = verify_render(args.plan)
     except (RenderError, DialogError, OSError) as error:
