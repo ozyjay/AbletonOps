@@ -2,11 +2,13 @@
 
 Roadmap updated 6 December 2026. SDK routes were last checked separately on 1 November 2026.
 
+Use the [local PowerShell checks](../../README.md#local-development-checks) for development and wheel verification. Automatic GitHub Actions runs are paused.
+
 ## Current work and next milestones
 
 | Workstream | Current status | Next milestone |
 | --- | --- | --- |
-| [LiveControl](../../livecontrol/docs/capabilities.md) | `v0.1.0` is tagged. Earlier Live checks covered core Session clip edits and audition, basic track and scene edits, transport and mixer recall. The backend refactor has offline regression coverage and read-only host checks. | Verify writes on the current build in a disposable Set, starting with the 6 December clip-creation safeguards. Then qualify capture diagnosis and the remaining mix operations. [Verification record](../../livecontrol/docs/verification.md) |
+| [LiveControl](../../livecontrol/docs/capabilities.md) | `v0.2.0` is tagged. Earlier Live checks covered core Session clip edits and audition, basic track and scene edits, transport and mixer recall. The backend refactor has offline regression coverage and read-only host checks. | Verify writes on the current build in a disposable Set, starting with the 6 December clip-creation safeguards. Then qualify capture diagnosis and the remaining mix operations. [Verification record](../../livecontrol/docs/verification.md) |
 | [LiveOps](liveops-proposal.md) | Phases 1 and 2 are implemented. Saved Project and Set inventory and configured library search work offline. | Phase 3 is guided Set lifecycle. Verify New, template, Open, Save, Save As and Save a Copy on disposable fixtures. Live library loads, dependency and archive workflows, and coordinated MCP work follow. |
 | [Musical knowledge](../music/roadmap.md) | The modern house bass A/B was verified in Live. Listening preference is still open. | Record the preference and compare timing or accents on one drum voice with the kick held fixed. |
 | [Articulation Stepper](../../sdk/max-for-live/articulation-stepper/README.md) | Generated Max for Live MIDI Effect and automated tests are available. Further development is deferred. | Live/Max host and Axiom hardware acceptance remain pending when work resumes. |

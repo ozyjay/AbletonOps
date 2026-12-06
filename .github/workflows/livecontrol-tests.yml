@@ -1,13 +1,6 @@
 name: LiveControl tests
 
 on:
-  pull_request:
-    paths:
-      - 'livecontrol/**'
-      - '.github/workflows/livecontrol-tests.yml'
-      - '.github/workflows/livecontrol-release.yml'
-      - 'release-please-config.json'
-      - '.release-please-manifest.json'
   workflow_dispatch:
   workflow_call:
     inputs:

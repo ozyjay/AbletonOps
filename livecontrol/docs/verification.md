@@ -11,6 +11,8 @@ $env:PYTHONPATH = (Resolve-Path .\livecontrol\src).Path
 
 ## Measure checkout and installed coverage
 
+For everyday checkout tests and installed wheel verification, use the [local PowerShell runner](../../README.md#local-development-checks). The commands below produce separate LiveControl checkout and installed coverage reports.
+
 Use the latest stable Python 3.15 patch release for development, packaging and verification. The [Windows CI workflow](../../.github/workflows/livecontrol-tests.yml) checks for the latest 3.15 patch, builds one wheel and runs checkout and installed tests separately. The following PowerShell commands reproduce both jobs in dedicated virtual environments. Use fresh output directories for each run.
 
 ```powershell
@@ -32,7 +34,7 @@ Before release, verify the installed CLI against a disposable Set using the scra
 
 [Release Please](https://github.com/googleapis/release-please-action) tracks the `livecontrol` package from `livecontrol-v0.1.0`. Use Conventional Commit titles for LiveControl changes, such as `fix(livecontrol): correct note bounds` for a patch or `feat(livecontrol): add a command` for a minor release. The release PR updates the manifest, `livecontrol/CHANGELOG.md`, and the marked `__version__` in `src/livecontrol/__init__.py`. Setuptools reads that same version for wheel metadata.
 
-After the release PR merges, the [release workflow](../../.github/workflows/livecontrol-release.yml) creates a tag and a draft GitHub release. It builds and tests the tagged checkout with the existing Windows jobs. The installed check compares the CLI version, wheel metadata and tag. After both jobs pass, the workflow attaches the tested wheel and SHA-256 to the draft. Verify the draft wheel against the disposable Set, record the evidence, and publish the draft when qualification is complete.
+For a GitHub release, manually run the [release workflow](../../.github/workflows/livecontrol-release.yml) on `main` to prepare the release PR. After merging the PR, run it again to create a tag and draft release. It builds and tests the tagged checkout with the Windows jobs. The installed check compares the CLI version, wheel metadata and tag. After both jobs pass, the workflow attaches the tested wheel and SHA-256 to the draft. Verify the draft wheel against the disposable Set, record the evidence, and publish the draft when qualification is complete.
 
 If verification or upload fails, rerun **AbletonOps release** from `main` with the existing draft tag in `release_tag`. That run verifies the tagged source again and refreshes the draft assets. GitHub must allow Actions to create pull requests for Release Please to open its PR. If GitHub marks the checks as awaiting approval on a bot-created PR, approve the workflow run from the PR. [GitHub Actions workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 

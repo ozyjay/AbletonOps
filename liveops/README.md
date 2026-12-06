@@ -80,4 +80,4 @@ Run the Windows tests from the repository root after installing LiveOps.
 
 Release Please tracks LiveOps separately, starting with `liveops-v0.1.0`. Use Conventional Commits such as `fix(liveops): handle a missing folder`. The release PR maintains the changelog and updates the version used by both `liveops --version` and the wheel metadata.
 
-After a release PR merges, **AbletonOps release** verifies the tagged wheel on Windows and attaches it and its SHA-256 checksum to the draft. To retry verification or upload, run the workflow from `main` with the existing LiveOps draft tag as `release_tag`.
+Use the [local PowerShell runner](../README.md#local-development-checks) for checkout and installed wheel checks. For a GitHub release, run **AbletonOps release** manually on `main` to prepare the release PR, then run it again after merging. It verifies the tagged wheel on Windows and attaches it and its SHA-256 checksum to the draft. To retry verification or upload, run it with the existing LiveOps draft tag as `release_tag`.

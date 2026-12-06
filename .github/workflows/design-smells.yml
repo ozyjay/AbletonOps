@@ -1,15 +1,6 @@
 name: Design smells
 
 on:
-  pull_request:
-    paths:
-      - 'livecontrol/src/**'
-      - 'liveops/src/**'
-      - 'sdk/max-for-live/articulation-stepper/build.py'
-      - '.github/ruff-design-smells.toml'
-      - '.github/workflows/design-smells.yml'
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,39 +8,18 @@ permissions:
 
 jobs:
   scan:
-    if: ${{ github.event_name != 'push' || !github.event.deleted }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
-      - name: Check commit cadence
-        id: cadence
-        shell: bash
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
-            before_count=$(git rev-list --count "$BEFORE")
-            after_count=$(git rev-list --count HEAD)
-            if (( before_count / 3 == after_count / 3 )); then
-              echo 'scan=false' >> "$GITHUB_OUTPUT"
-              echo 'This push to main did not cross a three-commit threshold.' >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          fi
-          echo 'scan=true' >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
-        if: steps.cadence.outputs.scan == 'true'
         with:
           python-version: '3.15'
       - name: Install Ruff
-        if: steps.cadence.outputs.scan == 'true'
         run: python -m pip install ruff==0.17.6
       - name: Report design-smell candidates
-        if: steps.cadence.outputs.scan == 'true'
         shell: bash
         run: |
           python -m ruff check --config .github/ruff-design-smells.toml \

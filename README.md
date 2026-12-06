@@ -24,6 +24,21 @@ liveops --version
 
 For the first LiveControl connection, follow the [AbletonOSC setup](livecontrol/README.md#install-on-windows). For saved Sets and library files, see the [LiveOps examples](liveops/README.md).
 
+## Local development checks
+
+Run the [local check script](tools/check-local.ps1) from the repository root in PowerShell 7 with Python 3.15.
+
+```powershell
+.\tools\check-local.ps1 Test
+.\tools\check-local.ps1 Package
+```
+
+`Test` runs both suites against the checkout. `Package` builds both wheels, checks their installed CLI versions, and runs installed tests in fresh virtual environments. Wheels, SHA-256 checksums and the LiveControl coverage report stay in `.local-checks/` alongside the test environments. The script uses a repo-local Python environment when present or `py -3.15`. Pass `-PythonExecutable` to select a different Python 3.15 executable.
+
+Package checks fetch build and coverage dependencies through pip. For an offline run, set `PIP_NO_INDEX=1` and `PIP_FIND_LINKS` to a local directory containing compatible dependency wheels. Use the [disposable Set procedure](livecontrol/docs/verification.md) for checks that need Ableton Live.
+
+GitHub Actions workflows are manual for now. Pushes and pull requests do not start tests, review scans, or release preparation.
+
 ## Start here
 
 - [Musical knowledge base and production roadmap](docs/music/README.md)

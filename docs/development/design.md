@@ -32,7 +32,7 @@ Prioritize findings that can cause wrong output, data loss, or unsafe Live edits
 
 ## Recurring review
 
-The [Design smells workflow](../../.github/workflows/design-smells.yml) scans on relevant pull requests, on manual dispatch, and when a push to `main` crosses a multiple of three commits in its history. It compares the commit counts before and after each push, so a batch that crosses several thresholds produces one report for the new tip. A push that rewrites history also triggers a scan.
+Run the design-smell scan locally when reviewing changes. The [Design smells workflow](../../.github/workflows/design-smells.yml) is available by manual dispatch while automatic GitHub Actions runs are paused.
 
 It scans LiveControl and LiveOps production Python plus the Articulation Stepper build script. Ruff flags cyclomatic complexity over 10, more than 12 branches, and more than 50 statements per function. The run summary lists candidates with file locations. Findings are advisory. Tool and configuration errors fail the scan. [Ruff rule reference](https://docs.astral.sh/ruff/rules/)
 
@@ -45,7 +45,7 @@ python -m pip install ruff==0.17.6
 python -m ruff check --config .github/ruff-design-smells.toml --output-format concise --exit-zero livecontrol/src liveops/src sdk/max-for-live/articulation-stepper/build.py
 ```
 
-In GitHub, open **Actions → Design smells** and select a run to see its summary. Pushes between thresholds show a skip reason. Use **Run workflow** to request a fresh report at any time. [GitHub Actions push trigger](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)
+For a hosted report, open **Actions → Design smells → Run workflow** and select the run to see its summary.
 
 ### Initial triage
 

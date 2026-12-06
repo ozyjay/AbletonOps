@@ -6,6 +6,7 @@ node_modules/
 __pycache__/
 *.pyc
 .venv/
+/.local-checks/
 
 # Large music assets stay outside Git until deliberately managed
 *.wav
