@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "abletonops-liveops"
 dynamic = ["version"]
-description = "Inventory saved Ableton Live Projects and Sets"
+description = "Inventory saved Ableton Live Projects, Sets and library files"
 requires-python = ">=3.15,<3.16"
 readme = "README.md"
 

@@ -1,8 +1,8 @@
 # LiveOps development proposal
 
-**Status:** offline Project and Set inventory implemented. **Source check:** 5 December 2026.
+**Status:** offline Project and Set inventory and library search implemented. **Source check:** 5 December 2026.
 
-[LiveOps](../../liveops/README.md) is a sibling Python package in AbletonOps. Its first command inventories saved Projects and Sets on disk. Later phases extend it to discovering installed content and managing Projects, Sets and their dependencies across sessions. [LiveControl](../../livecontrol/README.md) handles musical operations inside the active Set, including tracks, clips, arrangement, devices and transport. For library loads, LiveOps would resolve the asset and coordinate the load, using LiveControl observations where available to identify the destination and verify the result.
+[LiveOps](../../liveops/README.md) is a sibling Python package in AbletonOps. It inventories saved Projects and Sets and indexes configured library folders on disk. Later phases extend it to discovering installed content and managing Projects, Sets and their dependencies across sessions. [LiveControl](../../livecontrol/README.md) handles musical operations inside the active Set, including tracks, clips, arrangement, devices and transport. For library loads, LiveOps would resolve the asset and coordinate the load, using LiveControl observations where available to identify the destination and verify the result.
 
 The initial host integration target is Windows with Live 12.4.16 Suite, matching the [LiveControl verification record](../../livecontrol/docs/verification.md). That record includes historical `doctor` and `inspect` checks and notes that the installed AbletonOSC revision was unavailable. Qualify each future host operation on a disposable Set before advertising it as supported.
 

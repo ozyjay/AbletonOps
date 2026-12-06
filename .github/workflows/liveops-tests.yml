@@ -55,6 +55,28 @@ jobs:
           }
           ./.test-env/Scripts/python -m unittest discover -s liveops/tests -v
           exit $LASTEXITCODE
+      - name: Smoke test the installed library CLI
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "liveops-library-smoke-$([guid]::NewGuid())"
+          $sampleFolder = Join-Path $fixture 'Samples/Nested'
+          New-Item -ItemType Directory -Path $sampleFolder | Out-Null
+          New-Item -ItemType File -Path (Join-Path $sampleFolder 'Closed Hat.wav') | Out-Null
+          $config = Join-Path $fixture 'library.toml'
+          @'
+          [roots.samples]
+          path = 'Samples'
+          source = 'samples'
+          '@ | Set-Content -LiteralPath $config -Encoding utf8NoBOM
+          $refresh = ./.test-env/Scripts/liveops.exe library refresh --config $config --json
+          if ($LASTEXITCODE -or ($refresh | ConvertFrom-Json).status -ne 'complete') {
+            throw "Installed CLI refresh failed: $refresh"
+          }
+          $search = ./.test-env/Scripts/liveops.exe library search 'closed hat' --config $config --type sample --json
+          if ($LASTEXITCODE) { throw "Installed CLI search failed: $search" }
+          $result = $search | ConvertFrom-Json
+          if ($result.matches.Count -ne 1 -or $result.matches[0].relative_path -cne 'Nested/Closed Hat.wav') {
+            throw "Installed CLI returned unexpected matches: $search"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: liveops-wheel

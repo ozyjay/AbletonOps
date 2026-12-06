@@ -1,6 +1,6 @@
 # LiveOps
 
-LiveOps inventories saved Ableton Live Projects and Sets from disk. It runs offline on Windows with Python 3.15 and has no runtime dependencies.
+LiveOps inventories saved Ableton Live Projects and Sets and searches indexed library folders. It runs offline on Windows with Python 3.15 and has no runtime dependencies.
 
 From the AbletonOps repository root in PowerShell, install LiveOps into its repository virtual environment and choose a folder to scan.
 
@@ -29,6 +29,44 @@ Omit `--json` for indented JSON. Pass `--include-backups` to list Sets from each
 Each Set record includes its absolute `path`, `size_bytes`, and UTC `modified_at` timestamp. A Set belongs to its nearest Project ancestor inside the scan root. To see membership when a Set is stored in a Project subfolder, scan from the Project folder or above it. The scan reads filesystem metadata and skips Project Info contents, symlinks, and junctions. Results reflect saved files observed during the scan. Active Set state and media dependencies are outside this command's scope.
 
 Exit status `0` indicates a complete scan. Exit status `1` indicates a partial scan with findings retained, or an unusable root. Exit status `2` indicates an argument error. With `--json`, argument errors also return a JSON `error` object on stdout.
+
+## Library index
+
+Save a UTF-8 TOML file at `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml`, or pass `--config PATH` to either library command. Edit the example paths to match your folders. TOML single quotes preserve Windows backslashes. Relative paths start from the config directory.
+
+```toml
+[roots.user]
+path = 'C:\Users\You\Documents\Ableton\User Library'
+source = 'user_library'
+
+[roots.samples]
+path = 'E:\Samples'
+source = 'samples'
+```
+
+The available sources are `user_library`, `samples`, `places`, `projects` and `templates`. Root names are case-sensitive. The index has the same basename as the config with a `.sqlite3` suffix. Keep it outside all configured roots.
+
+```powershell
+liveops library refresh --json
+liveops library search 'closed hat' --type sample --json
+liveops library refresh --root samples
+liveops library search --root user --limit 20
+```
+
+Search matches a literal substring in filenames or relative paths, ignoring case. Omit the query to browse. Optional `--root` and `--type` narrow results. Use `next_offset` with `--offset` for the next page. Pages default to 100 results and support up to 1,000. Matches include the root and source, absolute and relative path, type, size, UTC modification time, last-seen time and freshness. Each response includes coverage for the selected roots.
+
+| Type | File extensions |
+| --- | --- |
+| `sample` | `.wav`, `.aif`, `.aiff`, `.flac`, `.ogg`, `.mp3` |
+| `preset`, `rack` | `.adv`, `.adg` |
+| `max_for_live_device`, `clip`, `groove` | `.amxd`, `.alc`, `.agr` |
+| `set`, `template` | `.als`. Files under a `templates` root or under a User Library's top-level `Templates` folder are classified as templates. |
+
+The index identifies files by extension and reads filesystem metadata. Live Browser tags, installed devices and plug-ins, content inside Packs, and file loadability require a separate check. [Ableton file types](https://help.ableton.com/hc/en-us/articles/209769625-Live-specific-file-types) · [Template Sets](https://help.ableton.com/hc/en-us/articles/209067189-Default-Set-and-Template-Sets) · [Audio formats](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats)
+
+Refresh publishes one complete snapshot per root. A successful refresh incorporates additions, renames and removals. If a refresh fails, exceeds its entry limit or is interrupted, search retains the prior results as `stale`. A root with no complete snapshot is `unindexed`. A `scanning` last-attempt status means the attempt has no recorded outcome yet, which can also occur after forced termination. Refresh again to confirm current coverage. Search does not access the roots, and its exit status is `0` even when results are stale or roots are unindexed.
+
+Refresh skips symlinks and junctions and reports them. Descendant skips allow the rest of the root to publish. Roots reached through a link are unavailable to the scan. `--max-entries` defaults to 1,000,000 filesystem entries per root. Refresh reports all issue counts and up to 100 issue details per root. It exits `0` when all selected roots complete, `1` on incomplete scans or index errors, `2` on invalid usage or configuration, and `130` on Ctrl+C. Both commands print indented JSON by default and compact JSON with `--json`.
 
 ## Tests
 

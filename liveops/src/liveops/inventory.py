@@ -1,16 +1,15 @@
 """Discover saved Sets using filesystem metadata under one root."""
 
-from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
 import stat
 from typing import Literal, TypedDict
 
+from .filesystem import is_link, modified_at
+
 
 PROJECT_MARKER = "ableton project info"
 BACKUP_DIRECTORY = "backup"
-LINK_TAGS = {stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT}
-UTC_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class SavedSet(TypedDict):
@@ -37,10 +36,6 @@ class Inventory(TypedDict):
     projects: list[Project]
     loose_sets: list[SavedSet]
     issues: list[Issue]
-
-
-def _is_link(info: os.stat_result) -> bool:
-    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", None) in LINK_TAGS
 
 
 def _directory_entries(directory: Path, issues: list[Issue]) -> list[tuple[Path, os.stat_result]]:
@@ -81,7 +76,7 @@ def scan(root: Path, *, include_backups: bool = False) -> Inventory:
         directory, project, in_backup = pending.pop()
         try:
             # A directory on the stack may have been replaced during the scan.
-            if _is_link(directory.lstat()):
+            if is_link(directory.lstat()):
                 issues.append(Issue(path=str(directory), code="link_skipped", message="Link was skipped."))
                 continue
             entries = _directory_entries(directory, issues)
@@ -94,7 +89,7 @@ def scan(root: Path, *, include_backups: bool = False) -> Inventory:
             continue
 
         is_project_root = not in_backup and any(
-            path.name.casefold() == PROJECT_MARKER and stat.S_ISDIR(info.st_mode) and not _is_link(info)
+            path.name.casefold() == PROJECT_MARKER and stat.S_ISDIR(info.st_mode) and not is_link(info)
             for path, info in entries
         )
         if is_project_root:
@@ -102,7 +97,7 @@ def scan(root: Path, *, include_backups: bool = False) -> Inventory:
             result["projects"].append(project)
 
         for path, info in entries:
-            if _is_link(info):
+            if is_link(info):
                 issues.append(Issue(path=str(path), code="link_skipped", message="Link was skipped."))
             elif stat.S_ISDIR(info.st_mode):
                 name = path.name.casefold()
@@ -113,13 +108,13 @@ def scan(root: Path, *, include_backups: bool = False) -> Inventory:
                     pending.append((path, project, in_backup or is_project_backup))
             elif stat.S_ISREG(info.st_mode) and path.suffix.casefold() == ".als":
                 try:
-                    modified = UTC_EPOCH + timedelta(microseconds=info.st_mtime_ns // 1000)
+                    modified = modified_at(info)
                 except OverflowError:
                     issues.append(Issue(path=str(path), code="entry_unavailable",
                                         message="Modification time is outside the supported date range."))
                     continue
                 saved_set = SavedSet(path=str(path), size_bytes=info.st_size,
-                                     modified_at=modified.isoformat().replace("+00:00", "Z"))
+                                     modified_at=modified)
                 if project is None:
                     result["loose_sets"].append(saved_set)
                 else:
