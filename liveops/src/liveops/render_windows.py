@@ -22,6 +22,7 @@ class WindowsLiveDialog:
         compiler = framework / "csc.exe"
         if not compiler.is_file():
             raise DialogError("The Windows .NET Framework 4.x C# compiler is unavailable.")
+        mutating = stage is not None or action == "save-apply"
         with TemporaryDirectory(prefix="liveops-render-") as directory:
             helper = Path(directory) / "render-dialog.exe"
             try:
@@ -46,15 +47,15 @@ class WindowsLiveDialog:
                                         creationflags=subprocess.CREATE_NO_WINDOW)
             except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
                 raise DialogError("Timed out or cancelled while waiting for Live. Observe the dialog before retrying.",
-                                  uncertain=stage is not None) from error
+                                  uncertain=mutating) from error
             if result.returncode:
                 raise DialogError(result.stderr.strip() or "The Windows render adapter exited unexpectedly.",
-                                  uncertain=stage is not None and result.returncode != 1)
+                                  uncertain=mutating and result.returncode != 1)
             try:
                 return json.loads(result.stdout)
             except ValueError as error:
                 raise DialogError("The Windows render adapter returned invalid evidence.",
-                                  uncertain=stage is not None) from error
+                                  uncertain=mutating) from error
 
     def observe(self, title):
         return self._run("observe", title)
@@ -82,6 +83,12 @@ class WindowsLiveDialog:
 
     def active_saved_set(self, title):
         return self._run("save-as-active", title)
+
+    def observe_save_window(self, title):
+        return self._run("save-observe", title)
+
+    def dispatch_save(self, title, evidence):
+        self._run("save-apply", title, evidence=evidence)
 
 
 WindowsRenderDialog = WindowsLiveDialog

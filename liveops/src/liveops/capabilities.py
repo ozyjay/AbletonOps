@@ -27,6 +27,11 @@ def report() -> dict:
     operations.extend((
         {"command": "set plan-open", "adapter": "live_log", "mode": "preview"},
         {"command": "set verify-open", "adapter": "live_log", "mode": "read_back"},
+        {"command": "set plan-save", "adapter": "windows-uia", "mode": "preview"},
+        {"command": "set apply-save", "adapter": "windows-uia", "mode": "dispatch_and_verify",
+         "host_evidence": {"live_version": "12.4.16", "edition": "Suite", "locale": "English",
+                           "record": "docs/development/liveops-lifecycle-verification.md#host-checks-on-9-december-2026"}},
+        {"command": "set verify-save", "adapter": "windows-uia", "mode": "read_back"},
         {"command": "set apply-open", "adapter": "windows_process", "mode": "cold_open",
          "host_evidence": {"live_version": "12.4.16", "edition": "Suite", "locale": "English",
                            "record": "docs/development/liveops-proposal.md#project-and-set-lifecycle"}},
@@ -57,17 +62,17 @@ def report() -> dict:
             "platform": "Windows",
             "host": "Ableton Live 12 Suite",
             "read_back": "LiveControl via AbletonOSC",
-            "date": "2026-12-06",
+            "date": "2026-12-09",
             "verified": [
-                "new", "open", "first_save", "save", "save_as", "save_copy", "template",
+                "new", "open", "first_save", "save", "automated_save_in_place", "save_as", "save_copy", "template",
                 "dirty_switch_cancel", "dirty_switch_save", "save_collision_decline",
                 "sample_load", "automated_sample_load", "automated_sample_timeout_recovery",
-                "rack_load", "native_device_load", "restored_set_reopen",
+                "rack_load", "native_device_load", "native_preset_load", "restored_set_reopen",
+                "reopen_with_original_sample_unavailable", "plugin_dependency",
                 "collect_all_and_save", "live_verified_retirement",
             ],
             "pending": [
-                "dirty_switch_discard", "native_preset_load",
-                "reopen_with_original_sample_unavailable", "plugin_dependency",
+                "dirty_switch_discard",
                 "coordinated_mcp_writes",
             ],
             "records": [
@@ -78,6 +83,7 @@ def report() -> dict:
         "limitations": [
             "Host evidence describes recorded fixtures.",
             "Guided Live operations require observing the active Set, destination and dialogs in Live.",
+            "Save in place requires the loopback Set identity bridge and a reviewed foreground Live window.",
             "Archive dependency reports classify supplied references and runtime requirements.",
             "Retirement relies on an operator's confirmation of the Live reopen and dependency review.",
             "Windows render dispatch requires a prepared foreground Export dialog and user-asserted constant tempo.",

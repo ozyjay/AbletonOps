@@ -52,10 +52,11 @@ internal static class RenderDialog
 
     private static AutomationElement MainWindow(string title)
     {
+        string expected = title + SuiteSuffix;
         var windows = AutomationElement.RootElement.FindAll(TreeScope.Children,
-            new PropertyCondition(AutomationElement.NameProperty, title + SuiteSuffix));
-        if (windows.Count != 1) throw new InvalidOperationException("Expected one exact Live Set window.");
-        var window = windows[0];
+            new PropertyCondition(AutomationElement.NameProperty, expected));
+        if (windows.Count > 1) throw new InvalidOperationException("Expected one exact Live Set window.");
+        var window = windows.Count == 1 ? windows[0] : NativeMainWindow(expected);
         using (var process = Process.GetProcessById(window.Current.ProcessId))
         {
             var executable = process.MainModule.FileVersionInfo;
@@ -64,6 +65,30 @@ internal static class RenderDialog
                 throw new InvalidOperationException("Expected Ableton Live 12.4.16 Suite.");
         }
         return window;
+    }
+
+    private static AutomationElement NativeMainWindow(string expected)
+    {
+        var processes = Process.GetProcessesByName("Ableton Live 12 Suite");
+        try
+        {
+            var matches = processes.Where(process => process.MainWindowTitle == expected &&
+                process.MainWindowHandle != IntPtr.Zero).ToArray();
+            if (matches.Length == 1)
+            {
+                var process = matches[0];
+                var handle = process.MainWindowHandle;
+                var window = AutomationElement.FromHandle(handle);
+                if (window.Current.Name == expected && window.Current.ProcessId == process.Id &&
+                    new IntPtr(window.Current.NativeWindowHandle) == handle)
+                    return window;
+            }
+            throw new InvalidOperationException("Expected one exact Live Set window.");
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
+        }
     }
 
     private static AutomationElement Named(AutomationElement root, string name)
@@ -105,11 +130,16 @@ internal static class RenderDialog
         return ActiveDialog(owner, title);
     }
 
-    private static void PrepareDocumentDialog(AutomationElement window, bool save)
+    private static void RequireForeground(AutomationElement window)
     {
         if (!window.Current.IsEnabled ||
             !Automation.Compare(window, AutomationElement.FromHandle(GetForegroundWindow())))
             throw new InvalidOperationException("Bring the reviewed Live Set window to the foreground.");
+    }
+
+    private static void PrepareDocumentDialog(AutomationElement window, bool save)
+    {
+        RequireForeground(window);
         SendKeys.SendWait(save ? "^+s" : "^o");
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 5)
@@ -186,6 +216,32 @@ internal static class RenderDialog
     {
         return expected != null && actual.Count == expected.Count &&
             actual.All(entry => expected.ContainsKey(entry.Key) && expected[entry.Key] == entry.Value);
+    }
+
+    private static void RunSave(string[] args, AutomationElement window)
+    {
+        Dictionary<string, string> state;
+        using (var process = Process.GetProcessById(window.Current.ProcessId))
+        {
+            state = new Dictionary<string, string> {
+                {"title", window.Current.Name},
+                {"process", window.Current.ProcessId.ToString()},
+                {"process_started", process.StartTime.ToUniversalTime().Ticks.ToString()},
+                {"window", window.Current.NativeWindowHandle.ToString()},
+                {"enabled", window.Current.IsEnabled.ToString()},
+            };
+        }
+        if (args[0] == "save-apply")
+        {
+            var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
+            if (!args[1].EndsWith("*", StringComparison.Ordinal) || !SameEvidence(state, expected) ||
+                window.Current.Name != args[1] + SuiteSuffix)
+                throw new InvalidOperationException("The reviewed dirty Live Set window changed.");
+            RequireForeground(window);
+            submitted = true;
+            SendKeys.SendWait("^s");
+        }
+        Console.WriteLine(Json.Serialize(state));
     }
 
     private static void RunDocumentDialog(string[] args, AutomationElement window, bool save)
@@ -293,6 +349,11 @@ internal static class RenderDialog
                     {"enabled", window.Current.IsEnabled.ToString()},
                 }));
             }
+            return;
+        }
+        if (args[0] == "save-observe" || args[0] == "save-apply")
+        {
+            RunSave(args, window);
             return;
         }
         var dialog = ActiveDialog(window, ExportName);

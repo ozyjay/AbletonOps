@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 import gzip
 from hashlib import sha256
 from io import StringIO
@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from liveops.cli import main
 from liveops.render_windows import DialogError
@@ -98,3 +98,70 @@ class SaveAsTests(unittest.TestCase):
             self.assertEqual(self.call(*apply, expected=1)["status"], "dispatch_unknown")
             self.assertIn("already attempted", self.call(*apply, expected=1)["error"]["message"])
             adapter.return_value.dispatch_save_as.assert_called_once()
+
+
+class SaveTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.source = self.root / "Song.als"
+        self.plan = self.root / "save.json"
+        self.write_set("Original")
+        self.connection = Mock()
+        self.connection.request.return_value = "1", str(self.source)
+        self.enterContext(patch("liveops.set_save_current._connection", return_value=nullcontext(self.connection)))
+        self.enterContext(patch("liveops.set_save_current.gettempdir", return_value=str(self.root)))
+        self.adapter = self.enterContext(patch("liveops.set_save_current.WindowsLiveDialog")).return_value
+        self.window = {"process": "42", "process_started": "17", "window": "566", "enabled": "True"}
+        self.adapter.observe_save_window.side_effect = lambda name: self.window | {"title": name}
+
+    def write_set(self, name):
+        xml = f'<Ableton><LiveSet><Tracks><MidiTrack><Name><EffectiveName Value="{name}"/></Name></MidiTrack></Tracks></LiveSet></Ableton>'
+        self.source.write_bytes(gzip.compress(xml.encode()))
+
+    def call(self, *args, expected=0):
+        output = StringIO()
+        with redirect_stdout(output):
+            status = main(["set", *map(str, args), "--json"])
+        result = json.loads(output.getvalue())
+        self.assertEqual(status, expected, result)
+        return result
+
+    def preview(self):
+        result = self.call("plan-save", "--root", self.root, "--set", self.source)
+        self.plan.write_text(json.dumps(result), encoding="utf-8")
+        return result
+
+    def apply(self, identifier, expected=0):
+        return self.call("apply-save", "--plan", self.plan, "--expected-plan-id", identifier, expected=expected)
+
+    def test_save_checks_path_and_verifies_the_rewritten_set(self):
+        plan = self.preview()
+        self.assertIn("approved plan", self.apply("wrong", expected=1)["error"]["message"])
+        self.connection.request.return_value = "1", str(self.root / "Other Project" / self.source.name)
+        self.assertIn("expected saved Set path", self.apply(plan["id"], expected=1)["error"]["message"])
+        self.adapter.dispatch_save.assert_not_called()
+        self.connection.request.return_value = "1", str(self.source)
+        self.adapter.dispatch_save.side_effect = lambda *_: self.write_set("Changed")
+        result = self.apply(plan["id"])
+        self.adapter.dispatch_save.assert_called_once_with("Song*", plan["window"])
+        self.assertEqual(result["status"], "save_output_verified")
+        self.assertEqual(result["previous_sha256"], plan["before"]["sha256"])
+        self.assertEqual(result["saved_sha256"], sha256(self.source.read_bytes()).hexdigest())
+
+    def test_external_change_blocks_dispatch_and_truncated_output_fails_verification(self):
+        plan = self.preview()
+        self.source.write_bytes(b"partial write")
+        self.assertIn("changed after preview", self.apply(plan["id"], expected=1)["error"]["message"])
+        self.adapter.dispatch_save.assert_not_called()
+        verified = self.call("verify-save", "--plan", self.plan, expected=1)
+        self.assertIn("complete saved", verified["error"]["message"])
+
+    def test_uncertain_save_is_not_repeated_and_can_be_verified(self):
+        plan = self.preview()
+        self.adapter.dispatch_save.side_effect = DialogError("Lost reply.", uncertain=True)
+        self.assertEqual(self.apply(plan["id"], expected=1)["status"], "dispatch_unknown")
+        self.assertIn("already attempted", self.apply(plan["id"], expected=1)["error"]["message"])
+        self.adapter.dispatch_save.assert_called_once()
+        self.write_set("Changed")
+        result = self.call("verify-save", "--plan", self.plan, "--expected-plan-id", plan["id"])
+        self.assertEqual(result["status"], "save_output_verified")

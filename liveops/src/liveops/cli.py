@@ -23,6 +23,7 @@ from .render import render_command
 from .render_windows import DialogError
 from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_open
 from .set_save import save_as_command
+from .set_save_current import save_command
 from .sample_load import apply_sample_load, plan_sample_load, stage_sample_bridge, verify_automated_sample_load
 
 
@@ -154,7 +155,7 @@ def _render_parser(commands):
 
 
 def _set_parser(commands):
-    actions = commands.add_parser("set", help="Plan or observe a saved Live Set open.").add_subparsers(
+    actions = commands.add_parser("set", help="Open or save a Live Set.").add_subparsers(
         dest="action", required=True)
     plan = actions.add_parser("plan-open", help="Preview the target and record a fresh Live log checkpoint.")
     for name in ("root", "set", "log"):
@@ -162,6 +163,16 @@ def _set_parser(commands):
     plan.add_argument("--from-set", help="Current Set title with Live's Open dialog already prepared.")
     plan.add_argument("--open-dialog", action="store_true", help="Open the dialog in the foreground Live window.")
     plan.add_argument("--json", action="store_true")
+    save = actions.add_parser("plan-save", help="Preview saving changes to the active Set's existing file.")
+    save.add_argument("--root", type=Path, required=True)
+    save.add_argument("--set", type=Path, required=True)
+    save.add_argument("--json", action="store_true")
+    for name in ("apply-save", "verify-save"):
+        action = actions.add_parser(name)
+        action.add_argument("--plan", type=Path, required=True)
+        action.add_argument("--expected-plan-id", required=name == "apply-save",
+                            help="Require the exact previously reviewed plan ID.")
+        action.add_argument("--json", action="store_true")
     save_as = actions.add_parser("plan-save-as", help="Preview a guided Save As beside the source Set.")
     for name in ("root", "source", "destination"):
         save_as.add_argument(f"--{name}", type=Path, required=True)
@@ -230,6 +241,8 @@ def main(argv: list[str] | None = None) -> int:
             result, exit_status = render_command(args)
         elif args.command == "set" and args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
             result, exit_status = save_as_command(args)
+        elif args.command == "set" and args.action in {"plan-save", "apply-save", "verify-save"}:
+            result, exit_status = save_command(args)
         elif args.command == "set":
             try:
                 if args.action == "plan-open":

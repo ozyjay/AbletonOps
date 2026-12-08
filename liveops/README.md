@@ -193,6 +193,21 @@ Use the actual installed executable path and an interactive Windows session with
 
 The prepared-dialog adapter targets English Live 12.4.16 Suite. Resolve any unsaved changes first, then open Live's Open Document dialog. Add `--from-set 'Current Set Title'` to `plan-open` and omit `--live-executable` when applying. LiveOps rechecks that exact dialog, submits the full path, and waits for the log to confirm the exchange. Handle any unexpected prompt directly in Live. Qualification of this route in Live is pending.
 
+## Save an open Set in place
+
+Use the Windows adapter with Live 12.4.16 Suite in English and an already-saved Set with unsaved edits. Install LiveControl in the same Python environment and enable the [loopback-only AbletonOps bridge](#load-a-sample-through-liveops) so LiveOps can check the open Set's full path.
+
+```powershell
+liveops set plan-save --root E:\Projects --set 'E:\Projects\Song Project\Song.als' --json |
+    Set-Content -Encoding utf8 save.json
+$saveId = (Get-Content -Raw save.json | ConvertFrom-Json).id
+liveops set apply-save --plan save.json --expected-plan-id $saveId --json
+```
+
+Keep Live in the foreground for Apply. The plan identifies the active file, its saved SHA-256 and the Live window. Apply checks those again, then sends Live's normal Save shortcut for the current edits. Success reports the previous and new SHA-256 after reading the saved Set and confirming that the same window has cleared its unsaved marker. For a new filename, use Save As.
+
+If the result is `dispatch_unknown`, inspect Live and run `liveops set verify-save --plan save.json --json`. LiveOps records each submission attempt so the same approved plan cannot dispatch twice. Reopen the saved file before issuing new Set observation IDs.
+
 ## Verify a guided Save As
 
 With the source Set active in Live, preview a fresh version beside it. Choose an exact track name that should appear in the saved output. A track name added or changed during the edit gives the check a way to distinguish the new version.

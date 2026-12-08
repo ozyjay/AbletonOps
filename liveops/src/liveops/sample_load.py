@@ -8,8 +8,9 @@ from shutil import copytree, ignore_patterns
 from time import monotonic, sleep
 
 from .filesystem import is_link, linked_directory_component
+from .live_set_identity import SetPathError, require_saved_set_path
 from .load_plan import LoadPlanError, _check_asset_file, _inspect_destination, plan_load, verify_sample_observation
-from .sample_bridge_handler import IDENTITY, LOAD, VERSION
+from .sample_bridge_handler import LOAD
 from .set_open import SetOpenError, verify_set_open
 
 
@@ -30,15 +31,10 @@ def _session():
 
 
 def _identity(connection, expected):
-    from livecontrol.errors import LiveControlError
-
     try:
-        observed = connection.request(IDENTITY)
-    except LiveControlError as error:
-        raise LoadPlanError(f"Enable the loopback-only AbletonOps sample bridge in Live. {error}") from error
-    if (len(observed) != 2 or observed[0] != VERSION or not isinstance(observed[1], str)
-            or not observed[1] or Path(observed[1]) != expected):
-        raise LoadPlanError("The sample bridge does not confirm the expected saved Set path.")
+        require_saved_set_path(connection, expected)
+    except SetPathError as error:
+        raise LoadPlanError(str(error)) from error
 
 
 def _observe(open_plan):

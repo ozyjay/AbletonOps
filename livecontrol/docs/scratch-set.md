@@ -47,6 +47,8 @@ The pinned AbletonOSC revision exposes the global restore operation and lacks Ar
 
 The local verifier at `.local-checks/automation-range/verify_saved_lane.py` can supplement the Live check with two saved copies. Identify the lane's saved target ID and provide the track, target ID and beat range. Put points on both range boundaries and on both sides of the range. A replay based on Live's saved float-event format accepted an interior change and rejected changes to a boundary point and an outside curve setting. It checks saved envelope points. The Live lane edit, parameter playback and restore read-back remain separate host checks.
 
+The 9 December disposable fixture uses Mixer Track Volume on `3-LC Test Signal` in a copy of the 120 BPM render Set. The baseline and editable copies start with identical envelopes at song beats 0, 4, 8, 12 and 16. First open `LC Automation Edit.als` and confirm the Track Volume lane is visible and follows the baseline. In Live, move the point at bar 3 beat 1 vertically and save the edit copy. Beats 4 and 12 are the boundaries. The file paths, parameter target ID and baseline values are in `.local-checks/automation-range/host-fixture.json`. Both copies were prepared offline and still require the Live checks above.
+
 ## Session skill prompts
 
 Rehearse these with the [Session skill](../.agents/skills/livecontrol-session/SKILL.md) and the isolated [workflow scenarios](../tests/test_session_workflows.py). Then use the same prompts on freshly opened disposable copies. Record each CLI command, result and final report. Count previews as zero writes and count each attempted apply once, even when a reply is lost.

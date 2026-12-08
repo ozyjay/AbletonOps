@@ -46,6 +46,9 @@ try {
         foreach ($tool in @('livecontrol', 'liveops')) {
             Write-Host "Running $tool checkout tests"
             $env:PYTHONPATH = Join-Path $repoRoot "$tool/src"
+            if ($tool -eq 'liveops') {
+                $env:PYTHONPATH += [IO.Path]::PathSeparator + (Join-Path $repoRoot 'livecontrol/src')
+            }
             Invoke-Checked $python ($pythonArgs + @('-m', 'unittest', 'discover', '-s', "$tool/tests", '-v'))
         }
         return
@@ -72,7 +75,11 @@ try {
         Invoke-Checked $python ($pythonArgs + @('-I', '-m', 'venv', $environment))
         $installedPython = Join-Path $environment 'Scripts/python.exe'
         $installedCli = Join-Path $environment "Scripts/$tool.exe"
-        Invoke-Checked $installedPython @('-I', '-m', 'pip', 'install', '--no-deps', $wheel.FullName)
+        $installWheels = @($wheel.FullName)
+        if ($tool -eq 'liveops') {
+            $installWheels += (Get-ChildItem -LiteralPath (Join-Path $runDirectory 'livecontrol/dist') -Filter '*.whl' -File).FullName
+        }
+        Invoke-Checked $installedPython (@('-I', '-m', 'pip', 'install', '--no-deps') + $installWheels)
         $metadataVersion = Invoke-Checked $installedPython @('-I', '-c', "from importlib.metadata import version; print(version('abletonops-$tool'))")
         $cliVersion = Invoke-Checked $installedCli @('--version')
         if ($cliVersion -cne "$tool $metadataVersion") {
