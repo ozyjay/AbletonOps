@@ -220,7 +220,7 @@ liveops set verify-save-as --plan save-as.json --json
 
 Between those commands, use **Save Live Set As** in Live and confirm the planned destination. Cancel if Live reports a collision. Verification reads the complete compressed Set, checks the expected track, confirms the source SHA-256 is unchanged, and reports the new file's SHA-256. Confirm the active title in Live and reopen the new file by full path when the next operation requires a fresh Set observation ID.
 
-On Windows with Live 12.4.16 Suite in English, LiveOps can fill and submit the Save As dialog. Use the verified open plan for the source Set and pass the exact current Set title before the edition suffix, including `*` when Live shows unsaved changes. Add `--open-dialog` to open the dialog when Live is foreground, or open the dialog first and omit that flag.
+On Windows with Live 12.4.16 Suite in English, LiveOps can fill and submit the Save As dialog. Use the verified open plan for the source Set and pass the exact current Set title before the edition suffix, including `*` when Live shows unsaved changes. Add `--open-dialog` to open the dialog when Live is foreground. When the dialog is already open, omit that flag. LiveOps can identify the single Save As dialog owned by the reviewed Live window while another window has focus.
 
 ```powershell
 liveops set plan-save-as --root E:\Projects --source 'E:\Projects\Song Project\Song.als' --destination 'E:\Projects\Song Project\Song v2.als' --track-name 'Bass Edit' --set-open-plan open.json --from-set 'Song*' --json |
@@ -239,7 +239,7 @@ The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in 
 .\liveops\.venv\Scripts\python.exe -m pip install .\liveops .\livecontrol
 ```
 
-Stop transport, show Arrangement View and confirm the intended clips, mixer and routing. Open the export dialog and set Main, the range, stereo PCM WAV, 48000 Hz, 24 bit, and No Dither. Turn off Render as Loop, Normalize, Create Analysis File, MP3 and video. Main includes active returns. If running from a foreground terminal, prefix plan and apply with `Start-Sleep -Seconds 5` and switch focus to the prepared Live dialog during that interval.
+Stop transport, show Arrangement View and confirm the intended clips, mixer and routing. Open the export dialog and set Main, the range, stereo PCM WAV, 48000 Hz, 24 bit, and No Dither. Turn off Render as Loop, Normalize, Create Analysis File, MP3 and video. Main includes active returns. LiveOps finds the prepared Export and WAV Save dialogs by their Live window owner if focus changes.
 
 ```powershell
 New-Item -ItemType Directory -Force .\renders | Out-Null
@@ -252,7 +252,7 @@ liveops render verify --plan .\render-plan.json --json
 
 Use the exact Set title from Live, including an unsaved-change asterisk when displayed. Beats are zero-based quarter-note beats in sixteenth-note increments. The translation assumes 4/4 throughout the range. `--constant-tempo` asserts constant tempo across the export range. LiveOps checks the displayed tempo and signature. For this example the dialog shows start `3.1.1`, length `2.0.0`, and the plan expects 192,000 frames. Confirm musical playback, routing and automation in Live before planning.
 
-Apply rechecks the window and dialog, invokes Export and Save, waits up to 120 seconds, verifies the staged WAV, and publishes with a no-overwrite rename. For `dispatch_unknown`, inspect Live's dialog and run verify with the original plan. A complete staging file returns `verified_staged_wav`, including when a different file occupies the destination. Once Live finishes and the destination is clear, run `liveops render recover --plan <plan.json> --sha256 <verified digest> --json` with the `wav.sha256` from verify. This publishes the staged WAV without calling Live again. A new automated plan verifies the final output against the digest recorded in staging before publication. Older plan files can report WAV metadata with `provenance: "unrecorded"`. Keep the plan and staging directory for recovery.
+Apply rechecks the window and dialog, invokes Export and Save, waits up to 120 seconds, verifies the staged WAV, and publishes with a no-overwrite rename. An interruption after Export is invoked can return `dispatch_unknown`. Inspect Live's dialog and run verify with the original plan. A complete staging file returns `verified_staged_wav`, including when a different file occupies the destination. Once Live finishes and the destination is clear, run `liveops render recover --plan <plan.json> --sha256 <verified digest> --json` with the `wav.sha256` from verify. This publishes the staged WAV without calling Live again. A new automated plan verifies the final output against the digest recorded in staging before publication. Older plan files can report WAV metadata with `provenance: "unrecorded"`. Keep the plan and staging directory for recovery.
 
 With `--adapter guided`, plan works offline, apply prints the export handoff, and verify reads the file after a manual export. Omit `--constant-tempo` in guided mode when the expected frame count is unknown. [Host verification](../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)
 

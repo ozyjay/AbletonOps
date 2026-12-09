@@ -65,16 +65,13 @@ def report() -> dict:
             "date": "2026-12-09",
             "verified": [
                 "new", "open", "first_save", "save", "automated_save_in_place", "save_as", "save_copy", "template",
-                "dirty_switch_cancel", "dirty_switch_save", "save_collision_decline",
+                "dirty_switch_cancel", "dirty_switch_save", "dirty_switch_discard", "save_collision_decline",
                 "sample_load", "automated_sample_load", "automated_sample_timeout_recovery",
                 "rack_load", "native_device_load", "native_preset_load", "restored_set_reopen",
                 "reopen_with_original_sample_unavailable", "plugin_dependency",
-                "collect_all_and_save", "live_verified_retirement",
+                "collect_all_and_save", "live_verified_retirement", "coordinated_mcp_writes", "live_mcp_main_render",
             ],
-            "pending": [
-                "dirty_switch_discard",
-                "coordinated_mcp_writes",
-            ],
+            "pending": [],
             "records": [
                 "docs/development/liveops-lifecycle-verification.md",
                 "docs/development/liveops-proposal.md",
@@ -86,6 +83,6 @@ def report() -> dict:
             "Save in place requires the loopback Set identity bridge and a reviewed foreground Live window.",
             "Archive dependency reports classify supplied references and runtime requirements.",
             "Retirement relies on an operator's confirmation of the Live reopen and dependency review.",
-            "Windows render dispatch requires a prepared foreground Export dialog and user-asserted constant tempo.",
+            "Windows render dispatch requires a prepared Export dialog owned by the reviewed Live window and user-asserted constant tempo.",
         ],
     }

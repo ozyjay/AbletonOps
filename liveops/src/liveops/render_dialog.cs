@@ -17,11 +17,16 @@ internal static class RenderDialog
     private const string OpenName = "Open Document:";
     private static readonly string[] SetSaveAsNames = { "Save Live Set As:", "Save Live Set As", "Save Document As:" };
     private const string SuiteSuffix = " - Ableton Live 12 Suite";
+    private const uint RootOwner = 3;
     private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     private static bool submitted;
 
+    private delegate bool WindowCallback(IntPtr window, IntPtr state);
+
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr state);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
 
     private static AutomationElement Find(AutomationElement root, AutomationProperty property, object value,
                                           TreeScope scope = TreeScope.Descendants)
@@ -107,7 +112,46 @@ internal static class RenderDialog
     private static bool OwnedBy(AutomationElement dialog, AutomationElement owner)
     {
         return dialog.Current.ProcessId == owner.Current.ProcessId &&
-            GetAncestor(new IntPtr(dialog.Current.NativeWindowHandle), 3).ToInt64() == owner.Current.NativeWindowHandle;
+            GetAncestor(new IntPtr(dialog.Current.NativeWindowHandle), RootOwner).ToInt64() == owner.Current.NativeWindowHandle;
+    }
+
+    private static bool MatchesDialog(AutomationElement dialog, AutomationElement owner, string[] titles)
+    {
+        return titles.Contains(dialog.Current.Name) && OwnedBy(dialog, owner) && dialog.Current.IsEnabled;
+    }
+
+    private static AutomationElement FindOwnedDialog(AutomationElement owner, params string[] titles)
+    {
+        var ownerHandle = new IntPtr(owner.Current.NativeWindowHandle);
+        var handles = new List<IntPtr>();
+        if (ownerHandle == IntPtr.Zero || !EnumWindows((handle, unused) =>
+        {
+            if (handle != ownerHandle && IsWindowVisible(handle) && GetAncestor(handle, RootOwner) == ownerHandle)
+                handles.Add(handle);
+            return true;
+        }, IntPtr.Zero))
+            throw new InvalidOperationException("Could not enumerate windows owned by the reviewed Live Set.");
+        var dialogs = handles.Select(AutomationElement.FromHandle)
+            .Where(dialog => MatchesDialog(dialog, owner, titles)).ToArray();
+        if (dialogs.Length > 1)
+            throw new InvalidOperationException("More than one matching dialog belongs to the reviewed Live Set.");
+        return dialogs.SingleOrDefault();
+    }
+
+    private static AutomationElement ObserveSaveAs(AutomationElement owner)
+    {
+        var dialog = FindOwnedDialog(owner, SetSaveAsNames);
+        if (dialog == null)
+            throw new InvalidOperationException("Expected one open Save As dialog owned by the reviewed Live Set.");
+        return dialog;
+    }
+
+    private static AutomationElement ObserveExport(AutomationElement owner)
+    {
+        var dialog = FindOwnedDialog(owner, ExportName);
+        if (dialog == null)
+            throw new InvalidOperationException("Expected one open Export Audio/Video dialog owned by the reviewed Live Set.");
+        return dialog;
     }
 
     private static AutomationElement ReviewedSaveAs(AutomationElement owner, Dictionary<string, string> expected)
@@ -117,17 +161,9 @@ internal static class RenderDialog
         if (expected == null || !expected.TryGetValue("dialog", out identity) || !Int32.TryParse(identity, out handle))
             throw new InvalidOperationException("The Save As preview has no valid dialog handle.");
         var dialog = AutomationElement.FromHandle(new IntPtr(handle));
-        if (!SetSaveAsNames.Contains(dialog.Current.Name) || !OwnedBy(dialog, owner) || !dialog.Current.IsEnabled)
+        if (!MatchesDialog(dialog, owner, SetSaveAsNames))
             throw new InvalidOperationException("The reviewed Live Save As dialog changed or is closed.");
         return dialog;
-    }
-
-    private static AutomationElement ActiveDocumentDialog(AutomationElement owner, bool save)
-    {
-        if (!save) return ActiveDialog(owner, OpenName);
-        string title = AutomationElement.FromHandle(GetForegroundWindow()).Current.Name;
-        if (!SetSaveAsNames.Contains(title)) throw new InvalidOperationException("Expected Live's Save As dialog.");
-        return ActiveDialog(owner, title);
     }
 
     private static void RequireForeground(AutomationElement window)
@@ -252,8 +288,13 @@ internal static class RenderDialog
         bool apply = args[0].EndsWith("-apply", StringComparison.Ordinal);
         var expected = apply ? Json.Deserialize<Dictionary<string, string>>(Console.ReadLine()) : null;
         if (args[0].EndsWith("-prepare", StringComparison.Ordinal)) PrepareDocumentDialog(window, save);
-        Func<AutomationElement> resolveDialog = () => save && apply
-            ? ReviewedSaveAs(window, expected) : ActiveDocumentDialog(window, save);
+        Func<AutomationElement> resolveDialog;
+        if (!save)
+            resolveDialog = () => ActiveDialog(window, OpenName);
+        else if (apply)
+            resolveDialog = () => ReviewedSaveAs(window, expected);
+        else
+            resolveDialog = () => ObserveSaveAs(window);
         var dialog = resolveDialog();
         var state = ObserveDocumentDialog(window, dialog);
         if (apply)
@@ -286,28 +327,30 @@ internal static class RenderDialog
         var deadline = Stopwatch.StartNew();
         while (deadline.Elapsed.TotalSeconds < 5)
         {
-            var foreground = AutomationElement.FromHandle(GetForegroundWindow());
-            if (foreground.Current.Name != ExportName) return ActiveDialog(window, SaveName);
+            var save = FindOwnedDialog(window, SaveName);
+            if (save != null) return save;
             Thread.Sleep(100);
         }
         throw new InvalidOperationException("Live did not open the WAV save dialog.");
     }
 
-    private static void Dispatch(AutomationElement window, AutomationElement dialog, string stage)
+    private static void Dispatch(AutomationElement window, AutomationElement dialog, string title, string stage)
     {
-        Invoke(Required(dialog, "Base.FinalButtonsBox.ExportButton"));
+        var exportButton = Required(dialog, "Base.FinalButtonsBox.ExportButton");
+        submitted = true;
+        Invoke(exportButton);
         var save = WaitForSave(window);
         var filename = (ValuePattern)Required(save, "1001").GetCurrentPattern(ValuePattern.Pattern);
         filename.SetValue(stage);
-        if (filename.Current.Value != stage || File.Exists(stage) || Directory.Exists(stage) ||
-            !Automation.Compare(save, ActiveDialog(window, SaveName)))
-            throw new InvalidOperationException("The staging filename or save dialog changed.");
         var button = save.FindFirst(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.AutomationIdProperty, "1"),
             new PropertyCondition(AutomationElement.NameProperty, "Save"),
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
         if (button == null) throw new InvalidOperationException("Expected the Save button.");
-        submitted = true;
+        var currentSave = FindOwnedDialog(window, SaveName);
+        if (filename.Current.Value != stage || File.Exists(stage) || Directory.Exists(stage) ||
+            window.Current.Name != title || currentSave == null || !Automation.Compare(save, currentSave))
+            throw new InvalidOperationException("The staging filename, Live Set or save dialog changed.");
         Invoke(button);
 
         // Live can retain the export or progress dialog until the file is closed.
@@ -356,15 +399,15 @@ internal static class RenderDialog
             RunSave(args, window);
             return;
         }
-        var dialog = ActiveDialog(window, ExportName);
+        var dialog = ObserveExport(window);
         var state = Observe(window, dialog);
         if (args[0] == "apply")
         {
             var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
             if (!SameEvidence(state, expected) ||
-                !Automation.Compare(dialog, ActiveDialog(window, ExportName)))
+                !Automation.Compare(dialog, ObserveExport(window)))
                 throw new InvalidOperationException("Live Set or Export dialog evidence changed.");
-            Dispatch(window, dialog, args[2]);
+            Dispatch(window, dialog, state["title"], args[2]);
         }
         Console.WriteLine(Json.Serialize(state));
     }

@@ -69,3 +69,7 @@ Transferred the project and its Axiom companion guide to the existing local clon
 - Added a regression group checking canonical box IDs, explicit port counts, connection bounds, menu enums, button mode and required device project fields. Twelve automated test groups now pass, including 512 decoder cases.
 
 Remaining: finish user-assisted Set recovery; load the corrected AMXD in a saved/disposable Live test Set; verify its UI controls, MIDI pass-through/output, Set recall and frozen dependency packaging; then test the Axiom encoder. Do not describe the current AMXD as Live-verified yet.
+
+## Automated rerun on 9 December 2026
+
+The existing test suite passed all 13 groups with portable Node.js 24.23.0 on Windows, including 512 decoder cases, SysEx recovery and the generated device checks. The transcript is in `.local-checks/live-extensions-runtime-24.23.0/articulation-stepper-tests.txt`. The Live device and Axiom hardware checks remain deferred.

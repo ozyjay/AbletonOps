@@ -40,7 +40,9 @@ Host inventory and read-back transcripts are under `.local-checks/20261206-17152
 
 ## Host checks on 9 December 2026
 
-The operator quit Live without saving the disposable `LC Audio Fixture Copy`, which held the unsaved track rename `LO Discard Probe`. LiveOps cold-opened the exact sibling `LC Audio Fixture.als`. The log verified the new Set exchange, LiveControl read track 4 as `4-Audio`, and both saved SHA-256 values matched the pre-test values. The discard prompt during an in-app Open remains to be exercised. Evidence is under `.local-checks/explicit-discard-host`.
+The operator quit Live without saving the disposable `LC Audio Fixture Copy`, which held the unsaved track rename `LO Discard Probe`. LiveOps cold-opened the exact sibling `LC Audio Fixture.als`. The log verified the new Set exchange, LiveControl read track 4 as `4-Audio`, and both saved SHA-256 values matched the pre-test values. Evidence is under `.local-checks/explicit-discard-host`.
+
+For the in-app check, the operator opened `LO In-App Discard Destination.als` and confirmed choosing **Don't Save** for `LO In-App Discard Source`. LiveOps observed that exact Set exchange in the same Live process. Track 4 read back as `4-Audio`, the probe name was absent from the saved source, and both Set SHA-256 values matched their pre-test values. Evidence is under `.local-checks/in-app-discard-20261209-220754`.
 
 The in-place Save command uses the active saved path from the loopback AbletonOSC bridge and the Windows window identity. It accepts one reviewed dirty Set, dispatches Live's Save shortcut and verifies the rewritten file in the same window. Checkout and installed tests cover rejection of a same-named Set at another path, an external file change and a second dispatch after an uncertain outcome. [Save in place](../../liveops/README.md#save-an-open-set-in-place)
 
