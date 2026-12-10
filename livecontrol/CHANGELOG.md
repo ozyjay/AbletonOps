@@ -2,19 +2,12 @@
 
 ## [0.3.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.2.0...livecontrol-v0.3.0) (2026-12-10)
 
-
 ### Features
 
-* add Windows CLI release installer and update documentation for installation and usage ([aa04886](https://github.com/ozyjay/AbletonOps/commit/aa0488679d24b04cda528becff1cc83bcdf67d27))
-* enhance LiveOps with improved Save As dialog handling and verification processes ([65a5f0d](https://github.com/ozyjay/AbletonOps/commit/65a5f0d23c511607f338a5e87bcd111e3b9053c4))
-* enhance LiveOps with render recovery capabilities and CLI improvements ([5791956](https://github.com/ozyjay/AbletonOps/commit/579195640a6ca1c2ee30b983dad9c6bcb8d721a4))
-* update roadmap and verification documentation with recent LiveControl clip creation results ([8b249a5](https://github.com/ozyjay/AbletonOps/commit/8b249a5b6b4088e95d49a0e2fab0fd3653f93ae6))
-* update workflows to remove automatic triggers and add local development checks ([cda7e59](https://github.com/ozyjay/AbletonOps/commit/cda7e599eb3d361b6684929959e979c0fc0bc857))
-
-
-### Documentation
-
-* update roadmap and recipe documentation with recent verification results and improvements ([868fd6e](https://github.com/ozyjay/AbletonOps/commit/868fd6e294302ed070ba26e694bd09fd91d17fc2))
+* Shift MIDI notes in place while preserving note IDs and extended note data.
+* Preserve surrounding envelope points and clip boundaries during envelope edits.
+* Expand Remote Script support for Arrangement editing, scene placement, and audio warping.
+* Add verification of the active Set against the expected saved Set.
 
 ## [0.2.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.1.0...livecontrol-v0.2.0) (2026-12-06)
 
