@@ -15,7 +15,7 @@ For a variation of an existing phrase, read the bass and kick MIDI and inspect t
 
 The local `AbletonOps Bass A-B Template.als` uses 124 BPM, 4/4 and one-bar global launch quantization. The `Drums` track has the stock 909 Core Kit and the four-beat drum loop in scene 1. The `Bass` track has Drift's Deep Bass preset with Env 1 attack at 0.10 ms and release at 40.9 ms. Its first two slots are empty. Scene 1 is **A - Downbeat** and scene 2 is **B - Delayed answer**.
 
-Open the template and save a new Set using **Save Live Set As** before applying the commands below. The local `AbletonOps Bass A-B Audition.als` already contains both bass clips. In that Set, skip creation and start at playback. Switch with the individual clips on the Bass track so the drum loop keeps playing.
+Open the template and save a new Set using **Save Live Set As** before applying the commands below. Switch with the individual clips on the Bass track so the drum loop keeps playing.
 
 To rebuild the template, load both stock instruments in Live, name the tracks `Drums` and `Bass`, and set the global tempo, meter and launch quantization as above. Use `clip create --track Drums --scene 1 --notes .\examples\music\modern-house-bass\straight-drums.json --dry-run --json` to check the drum destination, then apply and read back the four-beat loop. The repository carries the recipe and note files. The saved Sets and stock instrument assets are local.
 
@@ -67,3 +67,5 @@ Compare the [straight drum loop](../../../examples/music/modern-house-bass/strai
 On 5 December 2026, the checkout CLI previewed, created and read back both examples against the isolated AbletonOSC test backend. The read-back matched all five note fields and both eight-beat loops. The diff matched the expected six unchanged notes and two shifts. Independent inspection of both exported MIDI files confirmed the intended note-on and note-off events and the eight-beat end of track.
 
 In a subsequent run on 5 December 2026, the installed CLI connected to Live 12.4.16 Suite through AbletonOSC and created both eight-beat bass loops in the audition copy. The Live read-back matched the two expected onset changes from beats 0 and 4 to 0.25 and 4.25. The CLI switched from A to B after two bars and reported B and the drum clip playing. Live showed signal on the Drums, Bass and Main meters. The listener's preference is open. [LiveControl host verification record](../../../livecontrol/docs/verification.md)
+
+On 10 December 2026, saved-file inspection of the local `AbletonOps Bass A-B Audition.als` found that its two bass clips had diverged in pitch. Version A used MIDI pitches 44, 47 and 51, and B used 45, 48 and 52. Rebuild the pair from the checked-in payloads in a fresh template copy for the timing comparison. A hash-verified copy with empty destinations for bass, accented hats and both groove variants is staged under `.local-checks/roadmap-music-host-20261210`.

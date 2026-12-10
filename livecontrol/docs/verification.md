@@ -185,3 +185,15 @@ The rebuilt wheel was installed in the repository environment and exercised on W
 - Scene, mixer, routing and send reads returned values. Device and Arrangement inventories and the locator list were empty. Song selection reported the unselected device as unavailable.
 - The first empty slot was track 1, scene 1. Reading it returned `empty_slot` with exit 1.
 - The `scratch-v1` manifest, MIDI payloads and PCM signal were regenerated under `architecture-scratch-v1`. Live had an unsaved Set open and a disposable run was unavailable. Host writes, live playback and audition, agent workflow rehearsals, and render qualification remain pending. The open Set required no cleanup.
+
+## 10 December 2026 bounded Arrangement automation
+
+On Windows with Live 12.4.16 Suite, the Track Volume breakpoint at song beat 8 was lowered in Live's Arrangement editor on the disposable `LC Automation Edit.als` fixture. Comparing the saved lane on `3-LC Test Signal` with its baseline found exactly one changed point. The points at beats 4 and 12 and the outside points at beats 0 and 16 matched.
+
+LiveControl 0.2.0's AbletonOSC backend read approximately 0.6995 before and after the changed range and a low of 0.5430 inside it. A verified volume write held 0.35 through the automation until `restore-automation` was dispatched. Seven subsequent samples matched the original edited playback within the read-back tolerances. Transport stopped, and the edited Set's saved SHA-256 matched before and after the playback check.
+
+Evidence is under `.local-checks/automation-range` in `host-saved-lane.json` and `host-playback-verified.json`. This check covers one Arrangement mixer envelope edited through Live's UI and a separate restore dispatch and read-back.
+
+## 10 December 2026 house Arrangement and aligned stems
+
+Live 12.4.16 Suite exported the 124 BPM house Arrangement from bar 1 for 16 bars. Live's All Individual Tracks export had return and Main effects disabled for the individual tracks. Local evidence in `.local-checks/roadmap-music-host-20261210` includes the saved Set, the Main render, and the individual exports. LiveControl's installed `delivery inspect-stems` verified stereo 48 kHz PCM and a common length of 1,486,452 frames. PCM checks located the first signal of each musical stem within 42 frames of its first scheduled MIDI note. The Main render peaked at approximately −3.0 dBFS. [Arrangement exercise](../../docs/music/recipes/house-arrangement.md)
