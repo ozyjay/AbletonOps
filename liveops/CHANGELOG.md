@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.1.0...liveops-v0.2.0) (2026-12-10)
+
+### Features
+
+* Plan, apply, and verify Main WAV exports on Windows, including render recovery.
+* Open and verify Live Sets, save in place, and automate and verify Save As on Windows.
+* Plan and verify sample and preset loads, including automated sample import and indexed parameter checks.
+* Snapshot, restore, and retire project archives and inspect saved Set dependencies.
+
 ## 0.1.0 (2026-12-06)
 
 
