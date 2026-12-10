@@ -1,10 +1,11 @@
 import math
 from collections import Counter
+from dataclasses import replace
 import time
 
 from .backend import Backend, Locator, SlotRef, TrackSelector, is_flag, is_number, text_value
 from .errors import LiveControlError
-from .notes import close, same_notes
+from .notes import Clip, close, same_notes
 
 
 TRACK_FIELDS = {
@@ -29,6 +30,33 @@ def value_validator(spec):
     if type(low) is int:
         return lambda value: type(value) is int and low <= value <= high
     return lambda value: is_number(value) and low <= value <= high
+
+
+def _matches_note_shift(before, after, changes):
+    if before.note_id not in changes:
+        return before == after
+    return (close(after.note.start, changes[before.note_id])
+            and replace(before, note=before.note._replace(start=after.note.start)) == after)
+
+
+def _shift_selection(notes, chord, from_beat, chord_window, location):
+    if chord_window is not None and (chord is None or not math.isfinite(chord_window) or chord_window < 0):
+        raise LiveControlError("usage", "--chord-window requires --chord and a finite nonnegative width.")
+    if chord is not None:
+        window = 0.25 if chord_window is None else chord_window
+        groups = []
+        for note in sorted(notes, key=lambda n: n.start):
+            if not groups or note.start - groups[-1][0].start > window:
+                groups.append([])
+            groups[-1].append(note)
+        if not 1 <= chord <= len(groups):
+            raise LiveControlError("invalid_chord", f"{location} contains {len(groups)} onset groups.")
+        return tuple(groups[chord - 1])
+    if from_beat is not None:
+        if not math.isfinite(from_beat):
+            raise LiveControlError("usage", "--from-beat must be finite.")
+        return tuple(note for note in notes if note.start >= from_beat)
+    return notes
 
 
 class Session:
@@ -126,6 +154,8 @@ class Session:
                                    lambda updated: self.backend.set_song_property(field, updated))
 
     def song_command(self, action, mode=None, enabled=None, dry_run=False):
+        if action == "structure":
+            return self.backend.song_structure()
         if action == "read":
             fields = dict.fromkeys(("tempo", "signature_numerator", "signature_denominator",
                                     "root_note", "groove_amount"), is_number)
@@ -383,19 +413,131 @@ class Session:
                                        index, device_index, parameter - 1, updated), guard)
         return {**result, "parameter": parameter, "parameter_name": selected["name"], **edit}
 
-    def arrangement_command(self, action, track=None, *, beat=None, from_name=None, name=None, dry_run=False):
+    def arrangement_command(self, action, track=None, *, beat=None, from_name=None, name=None, dry_run=False,
+                            sections=None):
         if action == "locators":
             return {"time_basis": "song_beats", "locators": [
                 locator._asdict() for locator in self.backend.locators()
             ]}
         if action == "rename-locator":
             return self._rename_locator(beat, from_name, name, dry_run)
+        if action == "place-scenes":
+            return self._place_scenes(sections, dry_run)
         names = self.backend.track_names()
         index = self._track_index(track, names)
+        if action == "take-lanes":
+            lanes = self.backend.take_lanes(index)
+            self._guard_tracks(names)
+            if lanes.get("track") != names[index] or lanes.get("track_index") != index + 1:
+                raise LiveControlError("set_changed", "The take-lane response addressed a different track.")
+            return {"time_basis": "song_beats", **lanes}
         clips = self.backend.arrangement_clips(index)
         self._guard_tracks(names)
         return {"track": names[index], "track_index": index + 1, "time_basis": "song_beats",
                 "clips": [clip._asdict() for clip in clips]}
+
+    def _place_scenes(self, requested, dry_run):
+        scenes = self.backend.scene_names()
+        try:
+            sections = tuple((self._scene_index(int(scene), len(scenes)), float(beat)) for scene, beat in requested)
+        except (TypeError, ValueError) as error:
+            raise LiveControlError("usage", "Supply a scene number and song beat for each --section.") from error
+        if not sections or any(not is_number(beat) or beat < 0 for _, beat in sections):
+            raise LiveControlError("usage", "Choose at least one scene and finite, nonnegative song beats.")
+        preview = self.backend.preview_scene_placements(sections)
+        revision = preview.get("revision")
+        if not isinstance(revision, str) or not isinstance(preview.get("placements"), list):
+            raise LiveControlError("unexpected_reply", "The hook did not return a placement plan.")
+        result = {"time_basis": "song_beats", "placements": preview["placements"], "skipped": preview.get("skipped", [])}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        if self.backend.scene_names() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed. Preview again.")
+        try:
+            applied = self.backend.place_scenes(sections, revision)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("placement_unverified", "Read the Arrangement before retrying.",
+                                   **result, cause=error.code) from error
+        if applied.get("status") != "verified" or applied.get("completed") != result["placements"]:
+            raise LiveControlError("placement_unverified", "Read the Arrangement before retrying.", **result,
+                                   completed=applied.get("completed"), unresolved=applied.get("unresolved"),
+                                   detail=applied.get("message"))
+        return {"status": "verified", **result}
+
+    def envelope_command(self, action, track, scene, volume=False, device=None, parameter=None,
+                         samples=None, start=None, end=None, beat=None, value=None, dry_run=False):
+        if not (volume and device is None and parameter is None
+                or not volume and device is not None and parameter is not None and device > 0 and parameter > 0):
+            raise LiveControlError("usage", "Choose --volume or supply one-based --device and --parameter positions.")
+        slot = self._clip_slot(track, scene)
+        device_index, parameter_index = (None, None) if volume else (device - 1, parameter - 1)
+        if action == "read":
+            if not all(map(is_number, samples or ())):
+                raise LiveControlError("usage", "Sample beats must be finite.")
+            observed = self.backend.read_envelope(slot, device_index, parameter_index, tuple(samples or ()))
+            return {"time_basis": "clip_beats", **{key: item for key, item in observed.items()
+                                                   if key not in ("revision", "target")}}
+        if not all(map(is_number, (start, end, beat, value))) or not start < beat < end:
+            raise LiveControlError("usage", "Supply a finite value and a beat strictly inside the finite edit range.")
+        return self._set_envelope_point(slot, device_index, parameter_index, start, end, beat, value, dry_run)
+
+    def warp_command(self, action, track, scene, beat=None, destination=None, dry_run=False):
+        slot = self._clip_slot(track, scene)
+        location = {"track": track, "scene": scene, "time_basis": "clip_beats"}
+        if action == "read":
+            data = self.backend.warp_markers(slot)
+            markers = data.get("markers")
+            if not isinstance(markers, list) or not all(
+                    isinstance(marker, list) and len(marker) == 2 and all(map(is_number, marker))
+                    for marker in markers):
+                raise LiveControlError("unexpected_reply", "The hook returned invalid warp marker positions.")
+            return {**location, "file_path": data["file_path"], "playback_region": data["playback_region"],
+                    "markers": [{"beat": marker[0], "sample_seconds": marker[1], "hidden": index == len(markers) - 1}
+                                for index, marker in enumerate(markers)]}
+        if not is_number(destination) or (beat is not None and not is_number(beat)):
+            raise LiveControlError("usage", "Warp marker beats and sample seconds must be finite.")
+        args = (slot, action, beat, destination)
+        preview = self.backend.edit_warp_marker(*args, None)
+        revision = preview.pop("revision", None)
+        if not isinstance(revision, str):
+            raise LiveControlError("unexpected_reply", "The hook did not return a warp marker plan.")
+        result = {**location, **preview}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        try:
+            applied = self.backend.edit_warp_marker(*args, revision)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("warp_unverified", "Read the warp markers before retrying.",
+                                   **result, cause=error.code, detail=str(error)) from error
+        if applied.get("status") != "verified" or not isinstance(applied.get("marker"), dict):
+            raise LiveControlError("warp_unverified", "Live reported a different marker list or playback region.",
+                                   **result, observed=applied.get("markers"))
+        return {"status": "verified", **result, "marker": applied["marker"]}
+
+    def _set_envelope_point(self, slot, device, parameter, start, end, beat, value, dry_run):
+        arguments = (slot, device, parameter, start, end, beat, value)
+        preview = self.backend.envelope_point(*arguments, None)
+        revision = preview.pop("revision", None)
+        if not isinstance(revision, str):
+            raise LiveControlError("unexpected_reply", "The hook did not return an envelope plan.")
+        result = {"time_basis": "clip_beats", **preview}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        try:
+            applied = self.backend.envelope_point(*arguments, revision)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("envelope_unverified", "Read the envelope before retrying.",
+                                   **result, cause=error.code, detail=str(error)) from error
+        if applied.get("status") != "verified" or not isinstance(applied.get("point"), dict):
+            raise LiveControlError("envelope_unverified", "Read-back differs from the point or surrounding envelope.",
+                                   **result, observed=applied.get("points"), unresolved=applied.get("unresolved"))
+        return {"status": "verified", **result, "point": applied["point"]}
 
     def _rename_locator(self, beat, from_name, name, dry_run):
         if not is_number(beat) or not isinstance(name, str) or not name.strip() or "\x00" in name:
@@ -679,14 +821,26 @@ class Session:
             "removed": [n._asdict() for n in sorted((source - target).elements())],
         }
 
-    def read(self, track, scene):
+    def read(self, track, scene, extended=False):
         slot = self._clip_slot(track, scene)
-        clip = self._read_midi(slot, f"Track {track!r}, scene {scene}")
-        return {"track": track, "scene": scene, "clip": clip.musical_payload(),
-                "playback_region": self.backend.clip_region(slot),
+        extra = {}
+        if extended:
+            snapshot = self.backend.read_extended_midi(slot)
+            clip = Clip(snapshot.length_beats, tuple(entry.note for entry in snapshot.notes))
+            bounds = snapshot.bounds
+            extra["extended_notes"] = [
+                {"note_id": entry.note_id, **entry.note._asdict(), "probability": entry.probability,
+                 "velocity_deviation": entry.velocity_deviation, "release_velocity": entry.release_velocity}
+                for entry in snapshot.notes
+            ]
+        else:
+            clip = self._read_midi(slot, f"Track {track!r}, scene {scene}")
+            bounds = self.backend.clip_region(slot)
+        return {"track": track, "scene": scene, "clip": clip.musical_payload(), **extra,
+                "playback_region": bounds,
                 "first_note_beat": min((note.start for note in clip.notes), default=None)}
 
-    def shift(self, track, scene, beats, dry_run, chord=None, from_beat=None, chord_window=None):
+    def shift(self, track, scene, beats, dry_run, chord=None, from_beat=None, chord_window=None, in_place=False):
         if not math.isfinite(beats):
             raise LiveControlError("usage", "--beats must be finite.")
         names, scenes = self.backend.track_names(), self.backend.scene_names()
@@ -694,29 +848,18 @@ class Session:
         location = f"Track {track!r}, scene {scene}"
         if not self.backend.slot_occupied(slot):
             raise LiveControlError("empty_slot", f"{location} is empty.")
-        original = self._read_midi(slot, location)
-        bounds = self.backend.clip_region(slot)
-        selected = original.notes
-        if chord_window is not None and (chord is None or not math.isfinite(chord_window) or chord_window < 0):
-            raise LiveControlError("usage", "--chord-window requires --chord and a finite nonnegative width.")
-        if chord is not None:
-            window = 0.25 if chord_window is None else chord_window
-            groups = []
-            for note in sorted(selected, key=lambda n: n.start):
-                if not groups or note.start - groups[-1][0].start > window:
-                    groups.append([])
-                groups[-1].append(note)
-            if not 1 <= chord <= len(groups):
-                raise LiveControlError("invalid_chord", f"{location} contains {len(groups)} onset groups.")
-            selected = tuple(groups[chord - 1])
-        elif from_beat is not None:
-            if not math.isfinite(from_beat):
-                raise LiveControlError("usage", "--from-beat must be finite.")
-            selected = tuple(n for n in selected if n.start >= from_beat)
+        extended = self.backend.read_extended_midi(slot) if in_place else None
+        if extended is None:
+            original = self._read_midi(slot, location)
+            bounds = self.backend.clip_region(slot)
+        else:
+            original = Clip(extended.length_beats, tuple(entry.note for entry in extended.notes))
+            bounds = extended.bounds
+        selected = _shift_selection(original.notes, chord, from_beat, chord_window, location)
         starts = [note.start + beats for note in selected]
         if any(not bounds["start_marker"] <= start < bounds["end_marker"] for start in starts):
             raise LiveControlError("shift_outside_region", f"{location} would have note starts outside its playback region.")
-        shifted = tuple(note._replace(start=self.backend.normalize_note_onset(start))
+        shifted = tuple(note._replace(start=start if in_place else self.backend.normalize_note_onset(start))
                         for note, start in zip(selected, starts))
         if any(not bounds["start_marker"] <= note.start < bounds["end_marker"] for note in shifted):
             raise LiveControlError("shift_outside_region", f"{location} would have note starts outside its playback region.")
@@ -724,9 +867,22 @@ class Session:
                   "note_count": len(shifted), "first_note_beat": min((n.start for n in shifted), default=None)}
         if chord is not None or from_beat is not None:
             result["selected_start_beats"] = sorted({n.start for n in selected})
+        if extended is not None:
+            planned = {before: after.start for before, after in zip(selected, shifted)}
+            changes = {entry.note_id: planned[entry.note] for entry in extended.notes
+                       if entry.note in planned and planned[entry.note] != entry.note.start}
+            result.update(edit_mode="in_place", note_ids=list(changes))
         if dry_run or shifted == selected:
             return {"status": "dry_run" if dry_run else "unchanged", **result}
+        if extended is not None:
+            self._guard_tracks(names)
+            if self.backend.scene_names() != scenes:
+                raise LiveControlError("set_changed", "Scene names or positions changed. Resolve the target again.")
+            return self._shift_in_place(slot, extended, changes, result)
 
+        return self._shift_rebuilt(slot, names, scenes, bounds, original, selected, shifted, result, location)
+
+    def _shift_rebuilt(self, slot, names, scenes, bounds, original, selected, shifted, result, location):
         untouched = tuple((Counter(original.notes) - Counter(selected)).elements())
         remove = self.backend.prepare_remove_notes(slot, original.length_beats, selected, untouched)
         add = self.backend.prepare_add_notes(slot, shifted)
@@ -745,6 +901,27 @@ class Session:
             raise LiveControlError("shift_unverified", f"Could not verify the shift at {location}. Inspect it in Live.",
                                    **result, cause=error.code, unresolved=stage,
                                    observed=self._observe_midi(slot, names, scenes)) from error
+        return {"status": "verified", **result}
+
+    def _shift_in_place(self, slot, original, changes, result):
+        def matches(observed):
+            return (observed.target == original.target and observed.bounds == original.bounds
+                    and observed.length_beats == original.length_beats
+                    and len(observed.notes) == len(original.notes)
+                    and all(_matches_note_shift(before, after, changes)
+                            for before, after in zip(original.notes, observed.notes)))
+
+        try:
+            self.backend.modify_note_starts(slot, original, changes)
+            observed = self._wait_for_property(lambda: self.backend.read_extended_midi(slot), matches)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("shift_unverified", "Read the extended notes before retrying the in-place shift.",
+                                   **result, cause=error.code) from error
+        if not matches(observed):
+            raise LiveControlError("shift_unverified", "Live returned different note IDs, fields, onsets or bounds.",
+                                   **result)
         return {"status": "verified", **result}
 
     def playback_region(self, track, scene, changes, dry_run):

@@ -1,0 +1,101 @@
+"""Live-side handlers staged beside AbletonOSC's Song handler.
+
+This module also runs under Live's bundled Python. Keep it independent of the CLI.
+"""
+
+import json
+import secrets
+from functools import partial
+
+from .remote_script_arrangement import placement_plan, place_scenes
+from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finite, note_record, object_id, session_clip
+from .remote_script_envelope import envelope_point, read_envelope
+from .remote_script_structure import read_structure, read_take_lanes
+from .remote_script_warp import edit_warp_marker, read_warp_markers
+
+
+class LiveEdits:
+    def __init__(self, song):
+        self.song = song
+        self.instance = secrets.token_hex(16)
+
+    def _target(self, *objects):
+        return digest([self.instance, self.song.file_path, *map(object_id, objects)])
+
+    def _midi(self, track_index, scene_index):
+        track, clip = session_clip(self.song, track_index, scene_index)
+        if not clip.is_midi_clip:
+            raise Rejected("Extended notes require a MIDI clip.")
+        if not callable(getattr(clip, "get_all_notes_extended", None)):
+            raise Rejected("Live does not expose extended MIDI notes.")
+        notes = clip.get_all_notes_extended()
+        snapshot = {
+            "target": self._target(track, self.song.scenes[scene_index], clip),
+            "length_beats": clip.length,
+            "bounds": {field: getattr(clip, field) for field in REGION_FIELDS},
+            "notes": sorted(note_record(note) for note in notes),
+        }
+        snapshot["revision"] = digest(snapshot)
+        return track, clip, snapshot
+
+    def read_midi(self, track, scene):
+        return self._midi(track, scene)[2]
+
+    def shift_notes(self, track_index, scene, revision, starts):
+        track, clip, snapshot = self._midi(track_index, scene)
+        if snapshot["revision"] != revision:
+            raise Rejected("The target or its notes changed. Read it again before editing.")
+        if track.is_frozen or clip.is_recording or clip.is_overdubbing:
+            raise Rejected("Finish recording or unfreeze the track before editing notes.")
+        if not callable(getattr(clip, "apply_note_modifications", None)):
+            raise Rejected("Live does not expose in-place note modification.")
+        edits = dict(starts)
+        ids = {row[0] for row in snapshot["notes"]}
+        bounds = snapshot["bounds"]
+        if (not edits or len(edits) != len(starts) or any(type(key) is not int or key not in ids for key in edits)
+                or any(not finite(value) or not bounds["start_marker"] <= value < bounds["end_marker"]
+                       for value in edits.values())):
+            raise Rejected("Note IDs and onsets must match the current clip and playback region.")
+        selected = clip.get_notes_by_id(tuple(edits))
+        if set(edits) != {note.note_id for note in selected}:
+            raise Rejected("The selected note IDs changed.")
+        # Look up and replace vector elements explicitly. The Live vector owns its entries.
+        for index, note in enumerate(selected):
+            note.start_time = edits[note.note_id]
+            selected[index] = note
+        clip.apply_note_modifications(selected)
+        return {"status": "submitted"}
+
+
+def register(handler):
+    if handler.osc_server._local_addr[0] != "127.0.0.1":
+        raise RuntimeError("LiveControl writes require loopback-only AbletonOSC.")
+    edits = LiveEdits(handler.song)
+
+    def callback(operation):
+        def invoke(params):
+            request, payload = params
+            try:
+                result = operation(*json.loads(payload))
+                data = json.dumps(result, allow_nan=False)
+                reply = ("ok", data) if len(data.encode()) <= 64000 else ("unknown", "The observation is too large for OSC.")
+            except Rejected as error:
+                reply = "rejected", str(error)
+            except Exception as error:
+                reply = "unknown", str(error)
+            return (request, *reply)
+        return invoke
+
+    handler.osc_server.add_handler(f"{PREFIX}/notes/read", callback(edits.read_midi))
+    handler.osc_server.add_handler(f"{PREFIX}/notes/shift", callback(edits.shift_notes))
+    def read_plan(sections):
+        return placement_plan(handler.song, edits._target, sections)[0]
+
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/preview", callback(read_plan))
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/place", callback(partial(place_scenes, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/envelope/read", callback(partial(read_envelope, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/envelope/point", callback(partial(envelope_point, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/song/structure", callback(partial(read_structure, handler.song)))
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/take-lanes", callback(partial(read_take_lanes, handler.song)))
+    handler.osc_server.add_handler(f"{PREFIX}/warp/read", callback(partial(read_warp_markers, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/warp/edit", callback(partial(edit_warp_marker, handler.song, edits._target)))

@@ -28,6 +28,44 @@ Download and extract [AbletonOSC at revision `0ca68214bd62c9b5cb641ca34006cfd70b
 
 LiveControl uses UDP on `127.0.0.1`, sends to port `11000` and binds port `11001` for replies. Run one OSC client at a time. If `doctor` times out, check that Live is open and the Control Surface is enabled. Use `livecontrol --timeout 5 doctor --json` to allow five seconds per query. [AbletonOSC protocol](https://github.com/ideoforms/AbletonOSC/tree/0ca68214bd62c9b5cb641ca34006cfd70ba94430#usage)
 
+### Optional LiveControl Remote Script hook
+
+Stage an AbletonOSC copy for extended MIDI, scene placement, Session clip envelopes, take-lane reads and warp markers. Use the pinned original, or stage the [LiveOps sample bridge](../liveops/README.md#load-a-sample-through-liveops) first if you use both tools. The command adds the LiveControl hook to a new directory and configures OSC to listen only on `127.0.0.1`.
+
+```powershell
+livecontrol bridge stage --abletonosc 'E:\Live User Library\Remote Scripts\AbletonOSC' `
+    --output '.local-checks\livecontrol-bridge\AbletonOSC' --json
+```
+
+Close Live, keep the existing `AbletonOSC` folder as a backup outside `Remote Scripts`, then install the staged folder as `AbletonOSC`. Restart Live with the AbletonOSC Control Surface selected. Run `doctor --json` and the extended clip read below on a disposable Set. Restore the original folder and restart Live to roll back. The [host records](docs/verification.md#10-december-2026-in-place-midi-and-scene-placement) describe the Live version and tested behavior.
+
+```powershell
+livecontrol clip read --track Drums --scene 1 --extended --json
+livecontrol clip shift --track Drums --scene 1 --chord 2 --beats 0.125 --in-place --dry-run --json
+```
+
+Remove `--dry-run` to apply. Extended results keep the reusable `clip` payload and add `extended_notes` with Live note IDs, probability, velocity deviation and release velocity. The in-place shift sets only the requested onsets, then verifies IDs, all readable note fields and playback bounds. Live’s note API leaves MPE curve inspection to the saved Set.
+
+```powershell
+livecontrol arrangement place-scenes --section 1 0 --section 2 8 --dry-run --json
+livecontrol arrangement list --track Drums --json
+livecontrol envelope read --track Drums --scene 1 --volume --sample-beat 1.5 --json
+livecontrol envelope set-point --track Drums --scene 1 --volume `
+    --start 0.75 --end 2.25 --beat 1.5 --value 0.55 --dry-run --json
+```
+
+`place-scenes` copies all occupied MIDI and warped audio slots to their own Arrangement tracks. The preview reports empty slots and rejects intersections with existing or planned clips. Stop transport before placing clips. `envelope set-point` takes clip-relative beats and values in the addressed continuous parameter’s native range. Use `--device` and `--parameter` with one-based positions to address a device parameter. Envelope reads report stored breakpoint values and, when requested, native parameter samples. The write checks the surrounding events and reports any unresolved step for inspection before retrying.
+
+```powershell
+livecontrol song structure --json
+livecontrol arrangement take-lanes --track Vocals --json
+livecontrol warp read --track 'Audio' --scene 1 --json
+livecontrol warp add --track 'Audio' --scene 1 --sample-seconds 1 --dry-run --json
+livecontrol warp move --track 'Audio' --scene 1 --beat 2 --to-beat 2.25 --dry-run --json
+```
+
+`song structure` reports track order, parent groups, returns and Main. `arrangement take-lanes` lists the source takes and the main lane, with Arrangement spans and audio paths for comparison before and after a comp edit in Live. `warp add` uses the clip’s current mapping when `--beat` is omitted. `warp move` addresses an interior marker by its existing beat and keeps its sample position fixed. `warp read` identifies Live’s hidden endpoint separately from the visible markers.
+
 ## Inspect, read and create
 
 Track names are exact and must be unique in the Set. Scene numbers start at 1. `inspect` lists the tempo, scenes and each track’s slot occupancy. These commands use a scratch Set with a MIDI track named `Drums`, a source clip in scene 1 and an empty slot in scene 2.

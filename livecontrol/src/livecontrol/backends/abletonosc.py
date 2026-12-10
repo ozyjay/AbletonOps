@@ -7,6 +7,7 @@ from ..backend import ArrangementClip, ClipRegion, Locator, Selection, is_flag, 
 from ..errors import LiveControlError
 from ..notes import Clip, Note, float32
 from ..osc import Connection, encode
+from .abletonosc_extensions import extended_midi, request_extension
 
 
 def _unexpected(address):
@@ -79,6 +80,9 @@ class AbletonOSC:
     def song_property(self, field, valid=is_number):
         return self._property(f"/live/song/get/{field}", valid=valid)
 
+    def song_structure(self):
+        return self._extension("song/structure")
+
     def set_song_property(self, field, value):
         self._send(f"/live/song/set/{field}", value)
 
@@ -137,6 +141,21 @@ class AbletonOSC:
         if len({len(column) for column in columns}) != 1:
             raise LiveControlError("set_changed", "The Arrangement changed during inspection.")
         return tuple(ArrangementClip(*values) for values in zip(*columns))
+
+    def _extension(self, operation, *arguments):
+        response = request_extension(self._connection, operation, *arguments)
+        if not isinstance(response, dict):
+            raise _unexpected(operation)
+        return response
+
+    def preview_scene_placements(self, sections):
+        return self._extension("arrangement/preview", sections)
+
+    def take_lanes(self, track):
+        return self._extension("arrangement/take-lanes", track)
+
+    def place_scenes(self, sections, revision):
+        return self._extension("arrangement/place", sections, revision)
 
     def locators(self):
         address = "/live/song/get/cue_points"
@@ -211,6 +230,26 @@ class AbletonOSC:
                 raise _unexpected(address)
             notes.append(Note(pitch, start, duration, velocity, bool(mute)))
         return Clip(length, tuple(notes))
+
+    def read_extended_midi(self, slot):
+        return extended_midi(self._extension("notes/read", *slot))
+
+    def modify_note_starts(self, slot, original, starts):
+        reply = self._extension("notes/shift", *slot, original.revision, list(starts.items()))
+        if reply != {"status": "submitted"}:
+            raise _unexpected("extended note shift")
+
+    def read_envelope(self, slot, device, parameter, samples):
+        return self._extension("envelope/read", *slot, device, parameter, samples)
+
+    def envelope_point(self, slot, device, parameter, start, end, beat, value, revision):
+        return self._extension("envelope/point", (*slot, device, parameter), start, end, beat, value, revision)
+
+    def warp_markers(self, slot):
+        return self._extension("warp/read", *slot)
+
+    def edit_warp_marker(self, slot, action, beat, destination, revision):
+        return self._extension("warp/edit", *slot, action, beat, destination, revision)
 
     def normalize_region_beat(self, field, beat):
         try:

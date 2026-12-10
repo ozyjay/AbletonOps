@@ -1,0 +1,416 @@
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
+
+from livecontrol.backends.remote_script import register
+from livecontrol.backends.remote_script_common import PREFIX
+from support import AbletonOSCDouble, CLIHarness, dropped
+
+
+class Envelope:
+    def __init__(self):
+        self.events = {beat: self.event(beat, 0.7) for beat in (0, 1, 2, 3, 4)}
+
+    @staticmethod
+    def event(beat, value, curve=None):
+        return SimpleNamespace(time=beat, value=value, control_coefficients=curve or Envelope.coefficients())
+
+    @staticmethod
+    def coefficients(x1=0.5, y1=0.5, x2=0.5, y2=0.5):
+        return SimpleNamespace(x1=x1, y1=y1, x2=x2, y2=y2)
+
+    def events_in_range(self, start, end):
+        return [event for event in self.events.values() if start <= event.time <= end]
+
+    def value_at_time(self, time):
+        return self.events[time].value
+
+    def create_event(self, event):
+        if event.time in self.events:
+            raise AssertionError("Live would duplicate the existing event.")
+        self.events[event.time] = event
+
+    def delete_events_in_range(self, start, end):
+        for beat in tuple(self.events):
+            if start <= beat < end:
+                self.events.pop(beat)
+
+
+class NativeClip:
+    is_midi_clip = True
+    is_audio_clip = is_recording = is_overdubbing = False
+    looping = True
+    length = end_marker = loop_end = 4.0
+    start_marker = loop_start = 0.0
+
+    def __init__(self, name):
+        self.name = name
+        self._live_ptr = id(self)
+        self.notes = [SimpleNamespace(note_id=i, pitch=pitch, start_time=start, duration=0.25, velocity=90,
+                                      mute=False, probability=0.45, velocity_deviation=3, release_velocity=38)
+                      for i, pitch, start in ((1, 36, 0), (2, 42, 2), (3, 42, 2))]
+        self.envelope = Envelope()
+
+    def get_all_notes_extended(self):
+        return deepcopy(self.notes)
+
+    def get_notes_by_id(self, ids):
+        return [deepcopy(note) for note in self.notes if note.note_id in ids]
+
+    def apply_note_modifications(self, updated):
+        by_id = {note.note_id: note for note in updated}
+        self.notes = [by_id.get(note.note_id, note) for note in self.notes]
+
+    def automation_envelope(self, control):
+        return self.envelope
+
+    def create_automation_envelope(self, control):
+        self.envelope = Envelope()
+        self.envelope.events.clear()
+        return self.envelope
+
+
+class NativeAudio(NativeClip):
+    is_midi_clip = is_playing = False
+    is_audio_clip = warping = True
+    file_path = "Samples/Signal.wav"
+    sample_length, sample_rate = 96000, 48000
+    gain, pitch_coarse, pitch_fine = 0.4, 0, 0
+
+    def __init__(self, name):
+        super().__init__(name)
+        self.warp_markers = [SimpleNamespace(beat_time=beat, sample_time=beat / 2) for beat in (0, 1, 3, 4)]
+
+    def sample_to_beat_time(self, sample):
+        return sample / self.sample_rate * 2
+
+    def add_warp_marker(self, marker):
+        self.warp_markers.append(marker)
+
+    def move_warp_marker(self, beat, delta):
+        marker = next(marker for marker in self.warp_markers if marker.beat_time == beat)
+        marker.beat_time += delta
+
+
+class NativeTrack:
+    is_frozen = False
+    is_foldable = False
+    group_track = None
+
+    def __init__(self, name, clips):
+        self.name = name
+        self._live_ptr = id(self)
+        self.clip_slots = [SimpleNamespace(has_clip=clip is not None, clip=clip) for clip in clips]
+        self.arrangement_clips = []
+        self.take_lanes = []
+        self.mixer_device = SimpleNamespace(volume=SimpleNamespace(_live_ptr=10, name="Track Volume",
+                                                                 min=0, max=1, is_quantized=False))
+        self.devices = [SimpleNamespace(parameters=[self.mixer_device.volume])]
+
+    def duplicate_clip_to_arrangement(self, clip, start):
+        copy = deepcopy(clip)
+        copy._live_ptr = id(copy)
+        copy.start_time, copy.end_time = start, start + clip.length
+        self.arrangement_clips.append(copy)
+        return copy
+
+
+class ExtensionDouble(AbletonOSCDouble):
+    def __init__(self, sock):
+        super().__init__(sock)
+        self.callbacks = {}
+        self.traced = NativeClip("Drum Pattern")
+        self.native = NativeTrack("Drums", [self.traced, NativeClip("Fill"), None])
+        self.native_song = SimpleNamespace(
+            tracks=[self.native, NativeTrack("Audio", [None, None, None])],
+            scenes=[SimpleNamespace(name=name, _live_ptr=index) for index, name in enumerate(self.scenes)],
+            file_path="Fixture.als", is_playing=False, record_mode=False, session_record=False,
+            begin_undo_step=lambda: None, end_undo_step=lambda: None,
+            return_tracks=[SimpleNamespace(name="A-Reverb")], master_track=SimpleNamespace(name="Main"),
+        )
+        server = SimpleNamespace(_local_addr=("127.0.0.1", 0), add_handler=self.callbacks.__setitem__)
+        register(SimpleNamespace(song=self.native_song, osc_server=server))
+
+    def handle(self, address, args):
+        if address in self.callbacks:
+            return self.callbacks[address](args)
+        return super().handle(address, args)
+
+
+class RemoteScript(CLIHarness):
+    def test_stage_hook_preserves_source_and_sample_registration(self):
+        with TemporaryDirectory() as directory:
+            source, output = Path(directory) / "Original", Path(directory) / "Staged"
+            (source / "abletonosc").mkdir(parents=True)
+            song = source / "abletonosc/song.py"
+            original = ('from .handler import AbletonOSCHandler\nclass Song:\n    def init_api(self):\n'
+                        '        self.osc_server.add_handler("/live/song/get/track_names", song_get_track_names)\n'
+                        '        register_abletonops_sample(self)\n')
+            song.write_text(original, encoding="utf-8")
+            manager = source / "manager.py"
+            manager.write_text("def start(self):\n    self.osc_server = abletonosc.OSCServer()\n", encoding="utf-8")
+            arguments = ("bridge", "stage", "--abletonosc", source, "--output", output)
+            self.assertEqual(self.call(*arguments)["status"], "staged")
+            self.assertEqual(song.read_text(encoding="utf-8"), original)
+            staged = (output / "abletonosc/song.py").read_text(encoding="utf-8")
+            self.assertIn("register_abletonops_livecontrol(self)", staged)
+            self.assertIn("register_abletonops_sample(self)", staged)
+            self.assertIn('local_addr=("127.0.0.1",', (output / "manager.py").read_text(encoding="utf-8"))
+            self.call(*arguments, code="stage_destination")
+            song.write_text("wrong source", encoding="utf-8")
+            self.call(*arguments[:-1], output.with_name("Bad"), code="stage_failed")
+            song.write_text(original, encoding="utf-8")
+            manager.write_text("unsupported = True\n", encoding="utf-8")
+            self.call(*arguments[:-1], output.with_name("BadManager"), code="stage_failed")
+            self.call(*arguments[:-1], source / "Nested", code="stage_destination")
+
+    def test_in_place_shift_preserves_ids_and_all_other_note_fields(self):
+        read = ("clip", "read", "--track", "Drums", "--scene", "1", "--extended")
+        shift = ("clip", "shift", "--track", "Drums", "--scene", "1", "--in-place", "--from-beat", "1",
+                 "--beats", "0.125")
+        with ExtensionDouble(self.listener) as server:
+            baseline = self.call(*read)["extended_notes"]
+            self.assertEqual(self.call(*shift, "--dry-run")["note_ids"], [2, 3])
+            self.assertEqual(server.counts[f"{PREFIX}/notes/shift"], 0)
+            self.assertEqual(self.call(*shift)["status"], "verified")
+            self.assertEqual(self.call(*read)["extended_notes"], [baseline[0], *(
+                note | {"start": 2.125} for note in baseline[1:])])
+            self.assertEqual(server.counts[f"{PREFIX}/notes/shift"], 1)
+            shift_address = f"{PREFIX}/notes/shift"
+
+            def stale(peer, args):
+                server.traced.notes[0].velocity += 1
+                peer.reply(shift_address, peer.handle(shift_address, args))
+
+            server.next(shift_address, stale)
+            self.call(*shift, code="extension_rejected")
+            self.assertEqual(server.traced.notes[1].start_time, 2.125)
+            server.next(shift_address, dropped)
+            result = self.call(*shift, code="shift_unverified")
+            self.assertEqual(result["error"]["cause"], "extension_timeout")
+            self.assertEqual(server.counts[shift_address], 3)
+
+    def test_note_shift_rechecks_recording_and_verifies_changed_ids(self):
+        shift = ("clip", "shift", "--track", "Drums", "--scene", "1", "--in-place", "--from-beat", "1",
+                 "--beats", "0.125")
+        with ExtensionDouble(self.listener) as server:
+            self.assertEqual(self.call(*shift[:-1], "0")["status"], "unchanged")
+            server.traced.is_recording = True
+            self.call(*shift, code="extension_rejected")
+            server.traced.is_recording = False
+            apply = server.traced.apply_note_modifications
+
+            def replace_note_ids(notes):
+                apply(notes)
+                for index, note in enumerate(server.traced.notes):
+                    note.note_id = 10 + index
+
+            server.traced.apply_note_modifications = replace_note_ids
+            self.call(*shift, code="shift_unverified")
+            self.assertEqual(server.counts[f"{PREFIX}/notes/shift"], 2)
+
+    def test_scene_placement_skips_empty_slots_and_stops_on_overlap(self):
+        args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")
+        with ExtensionDouble(self.listener) as server:
+            plan = self.call(*args, "--dry-run")
+            self.assertEqual([clip["start_beat"] for clip in plan["placements"]], [8, 12])
+            self.assertEqual([slot["track_index"] for slot in plan["skipped"]], [2, 2])
+            self.assertEqual(server.native.arrangement_clips, [])
+            self.call(*args[:-1], "11", code="extension_rejected")
+            self.assertEqual(self.call(*args)["status"], "verified")
+            self.assertEqual([(clip.start_time, clip.end_time) for clip in server.native.arrangement_clips],
+                             [(8, 12), (12, 16)])
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(len(server.native.arrangement_clips), 2)
+
+    def test_scene_placement_observes_partial_copy_without_replaying(self):
+        args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")
+        with ExtensionDouble(self.listener) as server:
+            self.call(*args[:-1], "nan", code="usage")
+            self.call(*args[:-1], "bar", code="usage")
+            self.call("arrangement", "place-scenes", "--section", "3", "4", code="extension_rejected")
+            server.native_song.is_playing = True
+            self.call(*args, code="extension_rejected")
+            server.native_song.is_playing = False
+            copy = server.native.duplicate_clip_to_arrangement
+
+            def moved_copy(clip, start):
+                return copy(clip, start if start == 8 else start + 0.5)
+
+            server.native.duplicate_clip_to_arrangement = moved_copy
+            output = self.call(*args, code="placement_unverified")["error"]
+            self.assertEqual([item["start_beat"] for item in output["completed"]], [8])
+            self.assertEqual(output["unresolved"]["start_beat"], 12)
+            self.assertEqual([clip.start_time for clip in server.native.arrangement_clips], [8, 12.5])
+            self.assertEqual(server.counts[f"{PREFIX}/arrangement/place"], 1)
+
+    def test_scene_placement_rechecks_set_and_supports_warped_audio(self):
+        args = ("arrangement", "place-scenes", "--section", "1", "8")
+        address = f"{PREFIX}/arrangement/place"
+        with ExtensionDouble(self.listener) as server:
+            audio = NativeAudio("Test Signal")
+            track = server.native_song.tracks[1]
+            track.clip_slots[0] = SimpleNamespace(has_clip=True, clip=audio)
+            audio.warping = False
+            self.call(*args, code="extension_rejected")
+            audio.warping = True
+            track.is_frozen = True
+            self.call(*args, code="extension_rejected")
+            track.is_frozen = False
+            audio.start_marker = 0.25
+            self.call(*args, code="extension_rejected")
+            audio.start_marker = 0
+
+            def change_track_order(peer, params):
+                server.native_song.tracks.reverse()
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, change_track_order)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(track.arrangement_clips, [])
+            server.native_song.tracks.reverse()
+            server.next(address, dropped)
+            self.assertEqual(self.call(*args, code="placement_unverified")["error"]["cause"], "extension_timeout")
+            self.assertEqual(self.call(*args)["status"], "verified")
+            self.assertEqual(track.arrangement_clips[0].file_path, audio.file_path)
+
+    def test_extension_reads_reject_malformed_and_stale_replies(self):
+        args = ("clip", "read", "--track", "Drums", "--scene", "1", "--extended")
+        read_address = f"{PREFIX}/notes/read"
+        with ExtensionDouble(self.listener) as server:
+            for reply in (("ok", "not JSON"), ("ok", "[]"), ("ok", "{}"), ("unknown", "host failure")):
+                server.next(read_address, lambda peer, params: peer.reply(read_address, (params[0], *reply)))
+                self.call(*args, code="extension_error" if reply[0] == "unknown" else "unexpected_reply")
+
+            def invalid_note(peer, params):
+                nonce, _, payload = peer.callbacks[read_address](params)
+                snapshot = json.loads(payload)
+                snapshot["notes"][0][1] = 128
+                peer.reply(read_address, (nonce, "ok", json.dumps(snapshot)))
+
+            server.next(read_address, invalid_note)
+            self.call(*args, code="unexpected_reply")
+            server.traced.is_midi_clip = False
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(server.counts[f"{PREFIX}/notes/shift"], 0)
+
+    def test_envelope_point_preserves_boundaries_and_surrounding_events(self):
+        args = ("--track", "Drums", "--scene", "1", "--volume")
+        edit = ("envelope", "set-point", *args, "--start", "1", "--end", "3", "--beat", "2", "--value", "0.55")
+        live_envelope = ModuleType("Live.Envelope")
+        live_envelope.EnvelopeEvent = Envelope.event
+        live_envelope.EnvelopeEventControlCoefficients = Envelope.coefficients
+        with ExtensionDouble(self.listener) as server, patch.dict(sys.modules, {"Live.Envelope": live_envelope}):
+            before = self.call("envelope", "read", *args)["points"]
+            self.assertEqual(self.call(*edit, "--dry-run")["before"], before[2] | {"value": 0.7})
+            self.assertEqual(server.traced.envelope.events[2].value, 0.7)
+            self.call(*edit[:-1], "1.1", code="extension_rejected")
+            self.assertEqual(self.call(*edit)["status"], "verified")
+            after = self.call("envelope", "read", *args, "--sample-beat", "2")
+            self.assertEqual(after["points"], [*before[:2], before[2] | {"stored_value": 0.55}, *before[3:]])
+            self.assertEqual(after["samples"], [{"beat": 2, "value": 0.55}])
+            self.call("envelope", "read", *args, "--sample-beat", "9", code="extension_rejected")
+
+    def test_envelope_aborts_after_unexpected_removal_and_lost_apply(self):
+        lane = ("--track", "Drums", "--scene", "1", "--device", "1", "--parameter", "1")
+        edit = ("envelope", "set-point", *lane, "--start", "1", "--end", "3", "--beat", "2", "--value", "0.55")
+        address = f"{PREFIX}/envelope/point"
+        live_envelope = ModuleType("Live.Envelope")
+        live_envelope.EnvelopeEvent = Envelope.event
+        live_envelope.EnvelopeEventControlCoefficients = Envelope.coefficients
+        with ExtensionDouble(self.listener) as server, patch.dict(sys.modules, {"Live.Envelope": live_envelope}):
+            read = ("envelope", "read", "--track", "Drums", "--scene", "1", "--device", "1")
+            self.call(*read, code="usage")
+            self.call(*read, "--parameter", "1", "--sample-beat", "inf", code="usage")
+            self.call(*edit[:-1], "nan", code="usage")
+            server.traced.envelope = None
+            self.assertTrue(self.call(*edit, "--dry-run")["creates_envelope"])
+            self.assertEqual(self.call(*edit)["status"], "verified")
+            self.assertEqual(self.call(*edit)["status"], "verified")
+            server.traced.envelope = Envelope()
+            server.next(address, dropped, offset=2)
+            output = self.call(*edit, code="envelope_unverified")["error"]
+            self.assertEqual(output["cause"], "extension_timeout")
+
+            envelope = server.traced.envelope
+            delete = envelope.delete_events_in_range
+
+            def delete_neighbor(start, end):
+                delete(start, end)
+                envelope.events.pop(3)
+
+            envelope.delete_events_in_range = delete_neighbor
+            output = self.call(*edit, code="envelope_unverified")["error"]
+            self.assertEqual(output["unresolved"], "remove_point")
+            self.assertNotIn(2, envelope.events)
+
+            server.traced.envelope = Envelope()
+            original = server.traced.envelope.create_event
+
+            def create_wrong_value(event):
+                event.value += 0.1
+                original(event)
+
+            server.traced.envelope.create_event = create_wrong_value
+            output = self.call(*edit, code="envelope_unverified")["error"]
+            self.assertAlmostEqual(output["observed"][2]["stored_value"], 0.65)
+
+    def test_warp_add_and_move_preserve_media_and_other_anchors(self):
+        args = ("--track", "Audio", "--scene", "1")
+        add = ("warp", "add", *args, "--sample-seconds", "1")
+        move = ("warp", "move", *args, "--beat", "2", "--to-beat", "2.25")
+        live_clip = ModuleType("Live.Clip")
+        live_clip.WarpMarker = lambda sample, beat: SimpleNamespace(beat_time=beat, sample_time=sample)
+        with ExtensionDouble(self.listener) as server, patch.dict(sys.modules, {"Live.Clip": live_clip}):
+            track = server.native_song.tracks[1]
+            audio = NativeAudio("Test Signal")
+            track.clip_slots[0] = SimpleNamespace(has_clip=True, clip=audio)
+            before = self.call("warp", "read", *args)
+            self.call("warp", "read", "--track", "Drums", "--scene", "1", code="extension_rejected")
+            self.call(*add[:-1], "0", code="extension_rejected")
+            self.assertEqual(self.call(*add, "--dry-run")["after"], {"beat": 2, "sample_seconds": 1})
+            self.assertEqual(self.call(*add)["status"], "verified")
+            self.call(*move[:-1], "3", code="extension_rejected")
+            audio.is_playing = True
+            self.call(*move, code="extension_rejected")
+            audio.is_playing = False
+            self.assertEqual(self.call(*move)["status"], "verified")
+            after = self.call("warp", "read", *args)
+            inserted = {"beat": 2.25, "sample_seconds": 1, "hidden": False}
+            self.assertEqual(after, before | {"markers": [*before["markers"][:2], inserted, *before["markers"][2:]]})
+            self.call(*add[:-1], "nan", code="usage")
+            self.call(*add[:-1], "3", code="extension_rejected")
+            address = f"{PREFIX}/warp/edit"
+            server.next(address, dropped, offset=2)
+            output = self.call(*move[:-3], "2.25", "--to-beat", "2.5", code="warp_unverified")["error"]
+            self.assertEqual(output["cause"], "extension_timeout")
+            read = f"{PREFIX}/warp/read"
+            server.next(read, lambda peer, params: peer.reply(read, (params[0], "ok", '{"markers":[[]]}')))
+            self.call("warp", "read", *args, code="unexpected_reply")
+
+    def test_read_take_lanes_and_group_structure(self):
+        with ExtensionDouble(self.listener) as server:
+            track = server.native_song.tracks[1]
+            server.native.is_foldable = True
+            track.group_track = server.native
+            structure = self.call("song", "structure")
+            self.assertEqual(structure["tracks"][1]["group_track_index"], 1)
+            self.assertEqual(structure["returns"], [{"return_index": 1, "name": "A-Reverb"}])
+            self.assertEqual(structure["master"], {"name": "Main"})
+            read = ("arrangement", "take-lanes", "--track", "Audio")
+            self.assertEqual(self.call(*read)["lanes"], [])
+            take = NativeAudio("Take 1")
+            take.start_time, take.end_time, take.warping = 8.0, 12.0, False
+            track.take_lanes = [SimpleNamespace(name="First take", arrangement_clips=[take])]
+            self.assertEqual(self.call(*read)["lanes"], [{"lane": 1, "name": "First take", "clips": [
+                {"name": "Take 1", "start_beat": 8, "end_beat": 12, "type": "audio", "file_path": take.file_path,
+                 "start_marker": 0, "end_marker": 4, "marker_time_basis": "seconds"}]}])
+            address = f"{PREFIX}/arrangement/take-lanes"
+            server.next(address, lambda peer, args: peer.reply(address, (args[0], "ok", '{}')))
+            self.call(*read, code="set_changed")
+            server.next(f"{PREFIX}/song/structure", dropped)
+            self.call("song", "structure", code="extension_timeout")

@@ -69,7 +69,9 @@ class CLI(CLIHarness):
         operations = {item["command"]: item for item in result["operations"]}
         self.assertIn("host_evidence", operations["clip create"])
         self.assertIn("host_evidence", operations["clip move"])
-        self.assertNotIn("host_evidence", operations["clip audio-set"])
+        self.assertIn("Fine pitch", operations["clip audio-set"]["host_evidence"]["scope"])
+        self.assertIn("separate inspection", operations["song capture-midi"]["host_evidence"]["scope"].lower())
+        self.assertNotIn("host_evidence", operations["transport loop"])
 
     def test_capabilities_rejects_invalid_timeout_with_json_usage(self):
         with AbletonOSCDouble(self.listener) as server:

@@ -7,6 +7,7 @@ import sys
 from . import __version__
 from .backend import BackendFactory
 from .backends import open_backend
+from .backends.abletonosc_extensions import stage_extension
 from .capabilities import report
 from .delivery import export_midi, inspect_stems
 from .errors import LiveControlError
@@ -37,12 +38,12 @@ def json_scalar(value):
 
 def add_set_commands(commands):
     groups = {
-        "song": ("read", "selection", "recording", "capture-midi", "restore-automation"),
+        "song": ("read", "selection", "structure", "recording", "capture-midi", "restore-automation"),
         "transport": ("status", "play", "stop", "seek", "loop", "launch-scene"),
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
         "device": ("list", "parameters", "set"),
-        "arrangement": ("list", "locators", "rename-locator"),
+        "arrangement": ("list", "locators", "rename-locator", "place-scenes", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
     }
     for group, names in groups.items():
@@ -50,12 +51,16 @@ def add_set_commands(commands):
         for name in names:
             action = actions.add_parser(name)
             action.add_argument("--json", action="store_true")
-            if (group in ("track", "device") and name != "create") or (group == "arrangement" and name == "list"):
+            if (group in ("track", "device") and name != "create") or (group == "arrangement" and name in ("list", "take-lanes")):
                 add_track_selector(action)
             if name == "rename-locator":
                 action.add_argument("--beat", required=True, type=float, help="exact song beat from arrangement locators")
                 action.add_argument("--from-name", required=True, help="current locator name")
                 action.add_argument("--name", required=True, help="new locator name")
+                action.add_argument("--dry-run", action="store_true")
+            if name == "place-scenes":
+                action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
+                                    nargs=2, action="append", required=True)
                 action.add_argument("--dry-run", action="store_true")
             if group == "mix" and name != "snapshot":
                 action.add_argument("--snapshot", required=True)
@@ -102,7 +107,7 @@ def run_set_command(session, args):
         "song": session.song_command, "transport": session.transport_command,
         "track": session.track_command, "scene": session.scene_command,
         "device": session.device_command, "arrangement": session.arrangement_command,
-        "mix": session.mix_command,
+        "mix": session.mix_command, "envelope": session.envelope_command, "warp": session.warp_command,
     }[args.command]
     if args.command == "mix" and "snapshot" in arguments:
         try:
@@ -112,8 +117,48 @@ def run_set_command(session, args):
     return handler(args.action, **arguments)
 
 
+def add_hook_commands(commands):
+    bridge = commands.add_parser("bridge", help="prepare the optional LiveControl Remote Script hook")
+    stage = bridge.add_subparsers(dest="action", required=True).add_parser("stage")
+    stage.add_argument("--abletonosc", required=True, help="source AbletonOSC folder")
+    stage.add_argument("--output", required=True, help="new output folder")
+    stage.add_argument("--json", action="store_true")
+    envelope = commands.add_parser("envelope", help="read and edit Session clip automation")
+    lanes = envelope.add_subparsers(dest="action", required=True)
+    for name in ("read", "set-point"):
+        lane = lanes.add_parser(name)
+        add_track_selector(lane)
+        lane.add_argument("--scene", required=True, type=int)
+        lane.add_argument("--json", action="store_true")
+        target = lane.add_mutually_exclusive_group(required=True)
+        target.add_argument("--volume", action="store_true", help="use the track's mixer volume")
+        target.add_argument("--device", type=int, help="one-based device position")
+        lane.add_argument("--parameter", type=int, help="one-based parameter position when using --device")
+        if name == "read":
+            lane.add_argument("--sample-beat", dest="samples", type=float, action="append")
+        else:
+            lane.add_argument("--start", required=True, type=float)
+            lane.add_argument("--end", required=True, type=float)
+            lane.add_argument("--beat", required=True, type=float)
+            lane.add_argument("--value", required=True, type=float)
+            lane.add_argument("--dry-run", action="store_true")
+
+    warp = commands.add_parser("warp", help="inspect and edit Session audio warp markers")
+    edits = warp.add_subparsers(dest="action", required=True)
+    for name in ("read", "add", "move"):
+        edit = edits.add_parser(name)
+        add_track_selector(edit)
+        edit.add_argument("--scene", required=True, type=int)
+        edit.add_argument("--json", action="store_true")
+        if name != "read":
+            edit.add_argument("--beat", type=float, required=name == "move")
+            edit.add_argument("--sample-seconds" if name == "add" else "--to-beat", dest="destination",
+                              type=float, required=True)
+            edit.add_argument("--dry-run", action="store_true")
+
+
 def parser():
-    root = Parser(prog="livecontrol", description="Inspect and edit Ableton Live Session MIDI.")
+    root = Parser(prog="livecontrol", description="Inspect and edit Ableton Live Sets.")
     root.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     root.add_argument("--timeout", type=float, default=2.0, metavar="SECONDS",
                       help="response deadline per OSC query (default: 2 seconds)")
@@ -124,6 +169,7 @@ def parser():
     inspect.add_argument("--json", action="store_true")
     commands.add_parser("capabilities", help="report available operations and host evidence").add_argument(
         "--json", action="store_true")
+    add_hook_commands(commands)
     preview = commands.add_parser("transform", help="preview a local MIDI note-file transform")
     preview.add_argument("operation", choices=("transpose", "shift", "trim", "stretch",
                                                "quantize", "velocity", "humanize"))
@@ -168,6 +214,8 @@ def parser():
         if name == "create":
             action.add_argument("--notes", required=True, help="path to a JSON note file")
             action.add_argument("--dry-run", action="store_true", help="check the edit without applying it")
+        if name == "read":
+            action.add_argument("--extended", action="store_true", help="include Live note IDs and extended MIDI fields")
         if name == "playback-region":
             action.add_argument("--start", type=float, dest="start_marker", metavar="BEAT")
             action.add_argument("--end", type=float, dest="end_marker", metavar="BEAT")
@@ -181,6 +229,7 @@ def parser():
             action.add_argument("--chord-window", type=float, help="maximum spread from the first onset (default 0.25 beats)")
             action.add_argument("--beats", required=True, type=float,
                                 help="signed offset in beats, negative moves earlier")
+            action.add_argument("--in-place", action="store_true", help="shift by Live note ID using the optional hook")
         if name in ("settings", "audio-set"):
             fields = LAUNCH_FIELDS if name == "settings" else AUDIO_FIELDS
             action.add_argument("--property", choices=fields)
@@ -202,6 +251,8 @@ def run(args, backend_factory: BackendFactory = open_backend):
         raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
     if args.command == "capabilities":
         return report()
+    if args.command == "bridge":
+        return stage_extension(args.abletonosc, args.output)
     if args.command == "transform":
         return transform(load_clip(args.notes), args.operation, args.amount, args.pitch,
                          args.from_beat, args.before_beat, args.grid, args.seed)
@@ -220,7 +271,7 @@ def run(args, backend_factory: BackendFactory = open_backend):
         if args.command != "clip":
             return run_set_command(session, args)
         if args.action == "read":
-            return session.read(args.track, args.scene)
+            return session.read(args.track, args.scene, args.extended)
         if args.action in ("launch", "stop"):
             return session.playback(args.track, args.scene, args.action)
         if args.action == "status":
@@ -253,7 +304,7 @@ def run(args, backend_factory: BackendFactory = open_backend):
             return session.playback_region(args.track, args.scene, changes, args.dry_run)
         if args.action == "shift":
             return session.shift(args.track, args.scene, args.beats, args.dry_run,
-                                 args.chord, args.from_beat, args.chord_window)
+                                 args.chord, args.from_beat, args.chord_window, args.in_place)
         if args.action == "create":
             return session.create(args.track, args.scene, clip, args.dry_run)
         raise LiveControlError("usage", f"Unsupported clip action: {args.action}.")

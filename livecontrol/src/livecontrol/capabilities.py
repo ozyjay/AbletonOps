@@ -29,21 +29,32 @@ def report():
         {"area": area, "command": command, "status": "implemented"}
         for area, *commands in groups for command in commands
     ]
+    hook_operations = (
+        ("midi", "clip read --extended", "clip shift --in-place"),
+        ("arrangement", "arrangement place-scenes", "arrangement take-lanes"),
+        ("automation", "envelope read", "envelope set-point"),
+        ("structure", "song structure"),
+        ("audio", "warp read", "warp add", "warp move"),
+    )
+    operations.extend({"area": area, "command": command, "status": "implemented",
+                       "requires": "LiveControl Remote Script hook"}
+                      for area, *commands in hook_operations for command in commands)
+    operations.append({"area": "setup", "command": "bridge stage", "status": "implemented"})
     for operation in operations:
         evidence = HOST_EVIDENCE.get(operation["command"])
         if evidence is not None:
             operation["host_evidence"] = evidence.copy()
     pending = {
         "set": "tuning, active view and scoped snapshot/diff",
-        "structure": "reorder, group membership, return and master addressing",
-        "midi": "extended notes, in-place transforms, merge, split and groove assignment",
-        "capture": "capture verification, take lanes and comping",
-        "audio": "import, fades, warp markers, replacement and relinking",
+        "structure": "track and scene reorder, group edits, return and master writes",
+        "midi": "in-place transforms beyond shift, merge, split and groove assignment",
+        "capture": "automated capture read-back and comp selection edits",
+        "audio": "fades, warp marker deletion, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
         "devices": "nested racks, chains, pads, macros, loading and reordering",
-        "automation": "Session and Arrangement envelope editing",
-        "arrangement": "locator creation and deletion, placement and timeline edits",
-        "delivery": "automated Set lifecycle, assets, freeze/flatten and rendering",
+        "automation": "Arrangement envelope editing and Session curves beyond individual points",
+        "arrangement": "locator creation and deletion, unwarped audio placement and timeline edits",
+        "delivery": "freeze/flatten and automated per-track stem export",
     }
     return {
         "target": TARGET.copy(),

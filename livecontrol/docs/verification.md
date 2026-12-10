@@ -197,3 +197,37 @@ Evidence is under `.local-checks/automation-range` in `host-saved-lane.json` and
 ## 10 December 2026 house Arrangement and aligned stems
 
 Live 12.4.16 Suite exported the 124 BPM house Arrangement from bar 1 for 16 bars. Live's All Individual Tracks export had return and Main effects disabled for the individual tracks. Local evidence in `.local-checks/roadmap-music-host-20261210` includes the saved Set, the Main render, and the individual exports. LiveControl's installed `delivery inspect-stems` verified stereo 48 kHz PCM and a common length of 1,486,452 frames. PCM checks located the first signal of each musical stem within 42 frames of its first scheduled MIDI note. The Main render peaked at approximately −3.0 dBFS. [Arrangement exercise](../../docs/music/recipes/house-arrangement.md)
+
+## 10 December 2026 in-place MIDI and scene placement
+
+Live 12.4.16 Suite on Windows build 26300 ran the pinned AbletonOSC layout with the optional LiveControl hook and the existing LiveOps sample handler. The locally built 0.2.0 CLI moved the first closed hi-hat on `Drums`, scene 1, from clip beat 0.625 to 0.75. A separate extended read retained note ID 2, pitch 42, 0.125-beat duration, velocity 74, probability approximately 0.42, velocity deviation 4 and release velocity 41. The nine other notes and the four-beat playback region matched. The saved Sets had identical pressure events attached to ID 2 at all four offsets and values.
+
+The installed CLI placed two four-beat MIDI clips from scenes 1 and 2 on the Drums Arrangement track at song beats 0 and 8. The preview reported six empty slots across the two scenes. Independent Arrangement reads confirmed both spans and an empty Bass timeline. An overlapping request was rejected and the subsequent timeline read matched. The expressive Session source also matched after placement. In a separate test, warped `LC Test Signal` landed at beats 24–28 and the earlier clips at beats 8 and 12 kept their spans. A separate Session read confirmed the source path, gain and playback region.
+
+Evidence is in `.local-checks/livecontrol-roadmap-host`, including `saved-expression-and-arrangement.json`, the expressive reads, placement previews and overlap rejection. The Live API supplies onsets and extended note fields at runtime. The saved `.als` comparison supplies the pressure-curve evidence. [Live note API](https://docs.cycling74.com/apiref/lom/clip/#apply_note_modifications) · [Live placement API](https://docs.cycling74.com/apiref/lom/track/#duplicate_clip_to_arrangement)
+
+## 10 December 2026 Session volume envelope
+
+The installed CLI replaced the Track Volume point on `Drums`, scene 1, at clip beat 1.5 in a disposable Set. The native parameter value changed from approximately 0.70 to 0.55. The saved event value changed from approximately 0.50119 to 0.25119. Saved comparison found identical points at the range boundaries at 0.75 and 2.25, at the outer points at 0.25 and 3.5, and at Live’s initial sentinel event. An independent CLI read retained all curve coefficients. During playback, 20 fader samples included an inside minimum of approximately 0.574 and readings of approximately 0.70 outside the interval. Transport stopped and returned to its initial beat.
+
+Live’s event API appends a second event when creating a point at an occupied time. The verified replacement removes the original event inside a window clear of its neighbors, observes the removal, and creates the replacement in the same Live undo step. A read-back compares the surrounding stored events and samples the native parameter value at the edited beat. The evidence is under `.local-checks/livecontrol-roadmap-host` in `envelope-final-*.json`, `envelope-saved-diff.json` and `envelope-playback.json`. [Live envelope runtime reference](https://midiremotescripts.structure-void.com/reference/live12/Live.Envelope.runtime/)
+
+## 10 December 2026 take lanes, comping and track structure
+
+In a copy of the internal take fixture, `arrangement take-lanes` read the original recording on both the main and take lanes. Using Live’s take-lane editor, a four-beat copy of `LC Test Signal.wav` was placed in an alternate lane and promoted at song beats 12–16. The CLI read-back retained both take lanes exactly. The original WAV occupied the main lane on either side of the promoted range, and the alternate WAV occupied the requested four beats. A separate native fade-out on that unwarped main-lane clip changed the saved fade from zero to about 0.916 seconds. The file reference and song beats 12–16 matched the saved baseline.
+
+The `song structure` read confirmed a group created in Live, its two MIDI children, two unchanged return tracks and Main. Evidence is under `.local-checks/livecontrol-roadmap-host` in `comp-before.json`, `comp-after.json`, `comp-fade-saved.json` and `set-structure-grouped.json`. [Live comping workflow](https://www.ableton.com/en/manual/comping/) · [Live TakeLane API](https://docs.cycling74.com/apiref/lom/takelane/)
+
+## 10 December 2026 warp marker editing
+
+On the warped Session copy of the 48 kHz test signal, the LiveControl hook added visible anchors at 0.5, 1.0 and 1.5 seconds at clip beats 1, 2 and 3. It moved the middle anchor to 2.25 beats with the sample position fixed. Independent read-back retained the other visible anchors, the WAV path and the playback region from beats 0–4. The hook converts sample seconds to frames for Live’s mapping method and reports the separate hidden endpoint. The `warp-add-*.json`, `warp-move.json` and `warp-after-move.json` transcripts are under `.local-checks/livecontrol-roadmap-host`. [Clip runtime reference](https://midiremotescripts.structure-void.com/reference/live12/Live.Clip.runtime/)
+
+## 10 December 2026 relink a missing sample
+
+Live opened a new Project copy with `LC Test Signal.wav` offline. Automatic Search was restricted to that Project and found one byte-identical copy under `Samples/Relinked`. The saved Set contained six repaired references across the Session, Arrangement and take lanes. Comparing it with the source Set confirmed the same warp coordinates, clip bounds and fades. Live regenerated some internal warp marker IDs during the relink. The recorded take continued to refer to its copied recording. The evidence is in `.local-checks/livecontrol-roadmap-host/relink-saved.json` and the relink command transcripts. [Ableton’s missing-media workflow](https://help.ableton.com/hc/en-us/articles/360000346779-How-to-find-and-replace-missing-media-files)
+
+## 10 December 2026 checkout and installed wheel qualification
+
+Both isolated runs passed 101 tests on Python 3.15.2. The command matrix recorded both cases passing for all 73 parser leaves and transforms. Checkout coverage was 95.58% statements and 90.05% branches. Installed coverage was 95.49% statements and 90.05% branches. LiveOps passed 59 checkout tests with the updated LiveControl source available.
+
+The locally built wheel reports `livecontrol 0.2.0`, matching its package metadata. Its SHA-256 is `2339f9bef0553ffd08031da80a5399de306c732df020a98950cd9da0df3ef98a`. The wheel and installation reports are under `.local-checks/livecontrol-roadmap-host/package-release`, and the checkout report is under `.local-checks/livecontrol-roadmap-host/checkout-release-evidence`.
