@@ -2,14 +2,12 @@
 
 ## [0.2.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.1.0...liveops-v0.2.0) (2026-12-10)
 
-
 ### Features
 
-* add Windows CLI release installer and update documentation for installation and usage ([aa04886](https://github.com/ozyjay/AbletonOps/commit/aa0488679d24b04cda528becff1cc83bcdf67d27))
-* enhance LiveOps with improved Save As dialog handling and verification processes ([65a5f0d](https://github.com/ozyjay/AbletonOps/commit/65a5f0d23c511607f338a5e87bcd111e3b9053c4))
-* enhance LiveOps with render recovery capabilities and CLI improvements ([5791956](https://github.com/ozyjay/AbletonOps/commit/579195640a6ca1c2ee30b983dad9c6bcb8d721a4))
-* implement set open commands for LiveOps with verification and CLI integration ([e6d6473](https://github.com/ozyjay/AbletonOps/commit/e6d6473144ebac426a05cdd9a6e007746616c805))
-* update workflows to remove automatic triggers and add local development checks ([cda7e59](https://github.com/ozyjay/AbletonOps/commit/cda7e599eb3d361b6684929959e979c0fc0bc857))
+* Plan, apply, and verify Main WAV exports on Windows, including render recovery.
+* Open and verify Live Sets, save in place, and automate and verify Save As on Windows.
+* Plan and verify sample and preset loads, including automated sample import and indexed parameter checks.
+* Snapshot, restore, and retire project archives and inspect saved Set dependencies.
 
 ## 0.1.0 (2026-12-06)
 
