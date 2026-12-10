@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.2.0...livecontrol-v0.3.0) (2026-12-10)
+
+### Features
+
+* Shift MIDI notes in place while preserving note IDs and extended note data.
+* Preserve surrounding envelope points and clip boundaries during envelope edits.
+* Expand Remote Script support for Arrangement editing, scene placement, and audio warping.
+* Add verification of the active Set against the expected saved Set.
+
 ## [0.2.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.1.0...livecontrol-v0.2.0) (2026-12-06)
 
 
