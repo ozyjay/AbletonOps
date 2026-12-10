@@ -8,12 +8,27 @@ Use the [local PowerShell checks](../../README.md#local-development-checks) for 
 
 | Workstream | Current status | Next milestone |
 | --- | --- | --- |
-| [LiveControl](../../livecontrol/docs/capabilities.md) | `livecontrol-v0.3.0` is tagged and includes the optional Remote Script hook. Live verified in-place MIDI editing with saved per-note pressure, MIDI and warped audio scene placement, a bounded Session volume edit, take-lane and group inspection, and warp marker editing. Guided comping, fade editing and missing-media relinking passed in disposable projects. | See the [capability inventory](../../livecontrol/docs/capabilities.md#capability-inventory), including [Browser discovery qualification before guarded loading](../../livecontrol/docs/capabilities.md#proposed-browser-discovery-and-device-loading). |
-| [LiveOps](liveops-proposal.md) | Verified the full MCP workflow through Open, indexed WAV import, a 28-note MIDI edit, Save As and reopen. A competing request returned busy during reopen, and stale Set references were rejected. The Main WAV rendered through MCP matched the CLI reference PCM. Explicit discard during an in-app Open preserved both Set hashes. Live checks also passed for in-place Save, `Fix 64` preset load, Ozone Imager VST3 restore and collected-media playback with the fallback unavailable. | [Browser catalogue and offline search in phase 2, followed by qualified load routes in phase 4](liveops-proposal.md#proposed-browser-catalogue-and-load-workflow). |
+| [LiveControl](../../livecontrol/docs/capabilities.md) | `livecontrol-v0.3.0` is tagged and includes the optional Remote Script hook. Live verified in-place MIDI editing with saved per-note pressure, MIDI and warped audio scene placement, a bounded Session volume edit, take-lane and group inspection, and warp marker editing. Guided comping, fade editing and missing-media relinking passed in disposable projects. | See the [capability inventory](../../livecontrol/docs/capabilities.md#capability-inventory), including [Browser discovery qualification before guarded loading](../../livecontrol/docs/capabilities.md#browser-discovery-and-device-resolution). |
+| [LiveOps](liveops-proposal.md) | Verified the full MCP workflow through Open, indexed WAV import, a 28-note MIDI edit, Save As and reopen. A competing request returned busy during reopen, and stale Set references were rejected. The Main WAV rendered through MCP matched the CLI reference PCM. Explicit discard during an in-app Open preserved both Set hashes. Live checks also passed for in-place Save, `Fix 64` preset load, Ozone Imager VST3 restore and collected-media playback with the fallback unavailable. | [Browser catalogue and offline search in shared roadmap phase 3, followed by qualified load routes in phase 4](liveops-proposal.md#proposed-browser-catalogue-and-load-workflow). |
 | [Musical knowledge](../music/roadmap.md) | Six Session comparisons passed clip-switch and meter checks in Live and received listener approval. The 16-bar house Arrangement, five locators and aligned stems were verified. The listener approved the final Main WAV and liked both RMS-matched bass release settings. | — |
 | Live Extensions SDK | Deferred until 2027. Portable Node.js and npm are verified. | Confirm beta access and SDK terms when work resumes, then qualify the selected-clip prototype. |
 | [Articulation Stepper](../../sdk/max-for-live/articulation-stepper/README.md) | Generated Max for Live MIDI Effect and automated tests are available. Further development is deferred. | Live/Max host and Axiom hardware acceptance remain pending when work resumes. |
 | Move | Deferred. | The on-device kit inventory, pad maps, listening comparisons, integrations and handoff remain open when work resumes. |
+
+## Environment discovery and resource resolution
+
+**Status:** planned, not a host-verified capability. This is the next proposed shared LiveControl/LiveOps workstream; it does not change existing verified operations or the deferred SDK/Move priorities. The [detailed proposal and acceptance gates](liveops-proposal.md#environment-discovery-and-resource-resolution-roadmap) are the shared design contract.
+
+| Phase | Owner | Milestone |
+| --- | --- | --- |
+| 1. Host feasibility | LiveControl | Qualify read-only Browser API access, category coverage, identity lifetime and performance on the supported host. |
+| 2. Runtime discovery | LiveControl | Bounded, paginated observations and exact, session-scoped resource resolution. |
+| 3. Catalogue integration | LiveOps | Extend the existing SQLite index with source-specific snapshots, evidence, freshness and offline search. |
+| 4. Guarded loading | Both | Qualify native insertion and Browser-based loads separately; validate targets and verify once after dispatch. |
+| 5. Local agent integration | LiveOps | Extend existing CLI/MCP workflows with compact results, stale-plan protection and a disposable host acceptance run. |
+| 6. Musical knowledge (later) | LiveOps / musical knowledge | Curated suitability, favourites and audition evidence with provenance. |
+
+Start with native instruments/effects, recognised VST3/VST2 plug-ins, presets and racks. Packs and Max for Live follow where qualified; vendor-specific libraries are deferred. Browser visibility, local installation, current resolvability and verified loads are distinct observations. The existing [LiveControl capability inventory](../../livecontrol/docs/capabilities.md#browser-discovery-and-device-resolution) owns runtime details; LiveOps owns the durable catalogue and orchestration.
 
 ## Development routes
 
