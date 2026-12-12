@@ -3,6 +3,7 @@ from io import StringIO
 import json
 from pathlib import Path
 import socket
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -143,6 +144,24 @@ class CLI(CLIHarness):
             self.assertEqual(result["stems"][0]["duration_seconds"], 0.01)
             failure = self.call(*args, *map(str, paths), code="stem_mismatch")
             self.assertEqual(failure["error"]["mismatches"][0]["observed"], 240)
+
+    def test_inspect_stems_rejects_bad_riff_and_float_and_accepts_extensible_pcm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stem.wav"
+            samples = bytes(12)
+            pcm = struct.pack("<HHIIHH", 1, 2, 48000, 288000, 6, 24)
+            extensible_pcm = (struct.pack("<H", 0xfffe) + pcm[2:] + struct.pack("<HHI", 22, 24, 3)
+                              + bytes.fromhex("0100000000001000800000aa00389b71"))
+            for fmt, riff_size, error in ((pcm, 36, "invalid_stem"),
+                                           (struct.pack("<H", 3) + pcm[2:], None, "invalid_stem"),
+                                           (extensible_pcm, None, None)):
+                body = b"WAVEfmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(samples)) + samples
+                path.write_bytes(b"RIFF" + struct.pack("<I", riff_size or len(body)) + body)
+                if error:
+                    self.call("delivery", "inspect-stems", str(path), code=error)
+                else:
+                    result = self.call("delivery", "inspect-stems", str(path))
+                    self.assertEqual(result["stems"][0]["bit_depth"], 24)
 
     def test_midi_export_writes_note_events_and_preserves_existing_file(self):
         with tempfile.TemporaryDirectory() as directory:

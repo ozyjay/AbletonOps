@@ -227,13 +227,11 @@ The [Save As tests](../../liveops/tests/test_set_save.py) now exercise concurren
 
 The [installed check](../../livecontrol/docs/verification.md#12-december-2026-cli-refactor) used a fresh sibling file in a disposable Project. The interruption and concurrent dispatch checks used doubles. Retain the attempt receipt and inspect the active Set before any new approval.
 
-### Open recovery cases from the review of `d66ce8a`
+### Recovery fixes after the review of `d66ce8a`
 
-Reproduced with temporary files and simulated adapters. These checks did not submit changes to Live.
-
-- **Mixed LiveOps versions.** [`plan_save_as` and `_load_plan`](../../liveops/src/liveops/set_save.py) still use a status and digest that `39ef16a` accepts. The two versions consult different receipts. With the dialog unchanged and no output yet, either version can dispatch after the other loses its reply. Give new previews a discriminator the old loader rejects, update [`_approved_save_reader`](../../sdk/experiments/abletonops_mcp.py) to match and retain verification for existing plans. Test both invocation orders against the prior loader and require at most one dispatch.
-- **Clip staging failure.** [`_clip_create_apply_reader`](../../sdk/experiments/abletonops_mcp.py) consumes the approval before `_run_clip_create` prepares the note file. Stage the notes first, then reserve the ID immediately before launch. Inject a temporary-directory failure and verify zero create calls and a usable approval after restart. A lost reply after launch must still block replay.
-- **Unreadable Set XML.** [`parse_saved_set`](../../liveops/src/liveops/saved_set_xml.py) lets an unknown XML encoding raise `LookupError` through Save As apply and verification. Translate the parser failure to `SavedSetXmlError`. Test a gzip file declaring an unknown encoding and require one JSON result per command, `dispatch_unknown` after submission, a retained receipt and a read-only verification failure.
+- **Mixed LiveOps versions.** Schema 3 uses a new status so both older loaders reject the approved plan before dispatch. The current CLI and bridge accept schemas 1 and 2 for verification. A fresh preview is required before a new submission. The migration probe exercised the loaders from `39ef16a` and `d66ce8a` and the current receipt check after a simulated lost reply. [Save As](../../liveops/src/liveops/set_save.py)
+- **Clip staging failure.** The MCP bridge prepares the notes before reserving the attempt. The same approval can be used after restarting when staging failed. A lost reply after dispatch still prevents replay. The bridge test covers both cases. [MCP tests](../../sdk/experiments/test_abletonops_mcp.py)
+- **Unreadable Set XML.** A saved Set with an unknown XML encoding now produces a structured verification failure. After submission, Save As keeps the receipt and reports `dispatch_unknown`. [Save As tests](../../liveops/tests/test_set_save.py)
 
 ## Phased MVPs and acceptance tests
 

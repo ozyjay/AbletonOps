@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 import wave
@@ -90,6 +91,24 @@ class RenderTests(unittest.TestCase):
         malformed(None, None, self.output)
         failure = self.cli("verify", "--plan", str(self.plan_path), expected=1)
         self.assertEqual(failure["error"]["code"], "render_unavailable")
+
+    def test_invalid_riff_size_and_float_encoding_preserve_staging(self):
+        for field, value in ((4, struct.pack("<I", 36)), (20, struct.pack("<H", 3))):
+            with self.subTest(field=field):
+                def malformed(_title, _evidence, stage):
+                    write_wav(stage)
+                    with stage.open("r+b") as stream:
+                        stream.seek(field)
+                        stream.write(value)
+
+                self.output = self.root / f"export-{field}.wav"
+                self.plan()
+                self.dialog.dispatch = malformed
+                result = apply_render(self.plan_path, self.dialog)
+                self.assertEqual(result["status"], "dispatch_unknown")
+                self.assertEqual(verify_render(self.plan_path)["status"], "dispatch_unknown")
+                self.assertFalse(self.output.exists())
+                self.assertTrue(Path(result["staged_path"]).is_file())
 
     def test_stale_dialog_and_tampered_request_do_not_dispatch(self):
         plan = self.plan()

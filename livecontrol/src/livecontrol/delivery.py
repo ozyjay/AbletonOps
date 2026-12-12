@@ -61,6 +61,8 @@ def export_midi(clip, output):
 def _wav_metadata(path: Path) -> dict:
     try:
         with wave.open(str(path), "rb") as file:
+            if file.getformat() == wave.WAVE_FORMAT_IEEE_FLOAT:
+                raise ValueError("Expected integer PCM encoding.")
             frames = file.getnframes()
             rate = file.getframerate()
             channels = file.getnchannels()
@@ -70,7 +72,11 @@ def _wav_metadata(path: Path) -> dict:
             if frames <= 0:
                 raise ValueError("The render is empty.")
             file.setpos(frames - 1)
-            if len(file.readframes(1)) != channels * width:
+            try:
+                last_frame = file.readframes(1)
+            except RuntimeError as error:
+                raise ValueError("The frame offset exceeds the RIFF chunk.") from error
+            if len(last_frame) != channels * width:
                 raise ValueError("The render ends before the frame count in its header.")
     except (wave.Error, OSError, ValueError, EOFError) as error:
         raise LiveControlError("invalid_stem", f"Invalid PCM WAV file {path}. {error}") from error

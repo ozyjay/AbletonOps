@@ -54,7 +54,7 @@ livecontrol envelope set-point --track Drums --scene 1 --volume `
     --start 0.75 --end 2.25 --beat 1.5 --value 0.55 --dry-run --json
 ```
 
-Re-stage the hook for this build before using `place-scenes`. The CLI rejects an older preview that cannot verify warped audio timing. Placement checks source marker positions again at dispatch and compares the visible marker pairs on each copy. Live's computed auxiliary endpoint is excluded. After `placement_unverified`, inspect the completed clips and unresolved span before considering any further copy.
+Re-stage the hook for this build before using `place-scenes`. The CLI requires a hook that verifies playback regions. Placement checks the source region and visible warp markers again at dispatch, then compares them on each copy. Live's computed auxiliary warp endpoint is excluded. After `placement_unverified`, inspect the completed clips and unresolved span before considering any further copy.
 
 `place-scenes` copies all occupied MIDI and warped audio slots to their own Arrangement tracks. The preview reports empty slots and rejects intersections with existing or planned clips. Stop transport before placing clips. `envelope set-point` takes clip-relative beats and values in the addressed continuous parameter’s native range. Use `--device` and `--parameter` with one-based positions to address a device parameter. Envelope reads report stored breakpoint values and, when requested, native parameter samples. The write checks the surrounding events and reports any unresolved step for inspection before retrying.
 

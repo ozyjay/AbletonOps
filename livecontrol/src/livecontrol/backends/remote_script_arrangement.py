@@ -4,7 +4,7 @@ from math import isclose
 from typing import NamedTuple
 
 from .remote_script_warp import marker_pairs
-from .remote_script_common import Rejected, at, digest, finite, note_record, object_id
+from .remote_script_common import REGION_FIELDS, Rejected, at, digest, finite, note_record, object_id
 
 
 class Placement(NamedTuple):
@@ -19,18 +19,23 @@ def _timeline(track):
 
 
 def _content(clip):
+    region = tuple(getattr(clip, field) for field in REGION_FIELDS)
     if clip.is_midi_clip:
-        return digest(sorted(note_record(note)[1:] for note in clip.get_all_notes_extended())), ()
+        return digest(sorted(note_record(note)[1:] for note in clip.get_all_notes_extended())), region, ()
     properties = [clip.file_path, clip.warping, clip.gain, clip.pitch_coarse, clip.pitch_fine]
     # Live appends a computed endpoint after the editable markers.
-    return digest(properties), tuple(marker_pairs(clip)[:-1])
+    return digest(properties), region, tuple(marker_pairs(clip)[:-1])
 
 
 def _matches_content(clip, expected):
-    properties, markers = _content(clip)
-    return (properties == expected[0] and len(markers) == len(expected[1])
+    properties, region, markers = _content(clip)
+    wanted_properties, wanted_region, wanted_markers = expected
+    return (properties == wanted_properties and region[-1] == wanted_region[-1]
             and all(isclose(actual, wanted, rel_tol=0, abs_tol=1e-6)
-                    for pair, original in zip(markers, expected[1])
+                    for actual, wanted in zip(region[:-1], wanted_region[:-1]))
+            and len(markers) == len(wanted_markers)
+            and all(isclose(actual, wanted, rel_tol=0, abs_tol=1e-6)
+                    for pair, original in zip(markers, wanted_markers)
                     for actual, wanted in zip(pair, original)))
 
 
@@ -91,7 +96,8 @@ def placement_plan(song, identity, sections):
     entries = [operation.output for operation in operations]
     revision = digest([identity(*tracks, *scenes), timelines, skipped, entries,
                        [(object_id(item.source), item.content) for item in operations]])
-    return {"revision": revision, "placements": entries, "skipped": skipped, "warp_check": True}, operations
+    return {"revision": revision, "placements": entries, "skipped": skipped,
+            "warp_check": True, "playback_region_check": True}, operations
 
 
 def _verify_copy(operation, before, result):

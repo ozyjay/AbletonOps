@@ -1,7 +1,7 @@
 """Local MCP stdio prototype for AbletonOps discovery, search and inspection."""
 
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -198,9 +198,11 @@ def _approved_save_reader(options, arguments, attempted, *, verify):
         raise RequestError(-32602, "Supply the exact automated Save As plan ID approved for this server.")
     try:
         plan = json.loads(options.approved_save_as_plan.read_text(encoding="utf-8-sig"))
-        if plan.pop("id") != plan_id or _clip_plan_id(plan) != plan_id or plan["status"] != "save_as_plan":
+        format_pair = plan.get("schema", 1), plan["status"]
+        if (format_pair not in {(1, "save_as_plan"), (2, "save_as_plan"), (3, "save_as_plan_v3")}
+                or plan.pop("id") != plan_id or _clip_plan_id(plan) != plan_id):
             raise ValueError
-        if not verify and plan.get("schema") != 2:
+        if not verify and plan.get("schema") != 3:
             raise RequestError(-32602, "Verify the old Save As outcome and obtain a fresh preview.")
         source = Path(plan["source"])
         observation_id = plan["prepared_dialog"]["observation_id"]
@@ -267,15 +269,13 @@ def _inspect_session(options):
     return process, inventory
 
 
-def _run_clip_create(options, track, scene, notes, *, dry_run):
+@contextmanager
+def _clip_create_command(options, track, scene, notes):
     with TemporaryDirectory(prefix="abletonops-clip-") as temporary:
         path = Path(temporary) / "notes.json"
         path.write_text(json.dumps(notes, sort_keys=True, allow_nan=False), encoding="utf-8")
-        command = [options.livecontrol, "clip", "create", f"--track={track}", "--scene", str(scene),
-                   "--notes", path, "--json"]
-        if dry_run:
-            command.append("--dry-run")
-        return subprocess.run(command, capture_output=True, timeout=20 if dry_run else None, check=False)
+        yield [options.livecontrol, "clip", "create", f"--track={track}", "--scene", str(scene),
+               "--notes", path, "--json"]
 
 
 def _check_clip_shape(clip: dict) -> None:
@@ -308,7 +308,8 @@ def _clip_create_preview_reader(options, arguments):
         inspected, inventory = _inspect_session(options)
         if inventory is None:
             return inspected, {}
-        preview = _run_clip_create(options, arguments["track"], arguments["scene"], arguments["clip"], dry_run=True)
+        with _clip_create_command(options, arguments["track"], arguments["scene"], arguments["clip"]) as command:
+            preview = subprocess.run([*command, "--dry-run"], capture_output=True, timeout=20, check=False)
         return preview, {"clip": arguments["clip"], "before": inventory}
 
     return read
@@ -343,14 +344,15 @@ def _clip_create_apply_reader(options, plan, state):
             return inspected, {}
         if inventory != plan["before"]:
             raise SetObservationError("The Session inventory changed after the clip preview.")
-        if _read_set_observation(options) != (opened_set, plan["observation_id"]):
-            raise SetObservationError("The Set changed before clip creation.")
-        try:
-            reserve_clip_attempt(options.approved_clip_create_id)
-        except FileExistsError as error:
-            raise RequestError(-32602, "This clip plan was already attempted. Inspect the destination.") from error
-        state["clip_create_attempted"] = True
-        process = _run_clip_create(options, plan["track"], plan["scene"], plan["clip"], dry_run=False)
+        with _clip_create_command(options, plan["track"], plan["scene"], plan["clip"]) as command:
+            if _read_set_observation(options) != (opened_set, plan["observation_id"]):
+                raise SetObservationError("The Set changed before clip creation.")
+            try:
+                reserve_clip_attempt(options.approved_clip_create_id)
+            except FileExistsError as error:
+                raise RequestError(-32602, "This clip plan was already attempted. Inspect the destination.") from error
+            state["clip_create_attempted"] = True
+            process = subprocess.run(command, capture_output=True, timeout=None, check=False)
         return process, {"plan_id": options.approved_clip_create_id}
 
     return read
@@ -464,7 +466,7 @@ def _retire_observation(observation_id):
 
 
 def _finish_save_as(state, plan, observation_id):
-    if plan.get("status") != "save_as_plan" or not isinstance(plan.get("id"), str):
+    if plan.get("status") not in ("save_as_plan", "save_as_plan_v3") or not isinstance(plan.get("id"), str):
         raise ValueError("Expected a Save As plan.")
     _retire_observation(observation_id)
     state["save_as_plan"] = plan

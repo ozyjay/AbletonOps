@@ -406,6 +406,14 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(rejected["error"]["code"], -32602)
         path.write_text(json.dumps(preview))
 
+        checks = iter([opened, before])
+        with (patch("abletonops_mcp.TemporaryDirectory", side_effect=PermissionError("notes directory")),
+              patch("abletonops_mcp.subprocess.run", side_effect=lambda *_a, **_k:
+                    subprocess.CompletedProcess([], 0, json.dumps(next(checks)).encode())) as cli):
+            failed = self.exchange(init, ready, apply, set_open_plan="open-plan.json", approved_clip=approval)[-1]
+        self.assertEqual(failed["result"]["structuredContent"]["error"]["code"], "cli_unavailable")
+        self.assertEqual(cli.call_count, 2)
+
         results = iter([opened, {"tracks": []}, opened, before, opened, {"status": "verified"},
                         opened | {"observation_id": "next"}])
 
@@ -532,7 +540,7 @@ class BridgeTests(unittest.TestCase):
         init = request(1, "initialize", protocolVersion="2025-06-18")
         ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
         path = Path(self.enterContext(TemporaryDirectory())) / "save.json"
-        plan = {"schema": 2, "status": "save_as_plan", "source": "Fixture.als",
+        plan = {"schema": 3, "status": "save_as_plan_v3", "source": "Fixture.als",
                 "prepared_dialog": {"observation_id": "reviewed"}}
         plan_id = _clip_plan_id(plan)
         path.write_text(json.dumps(plan | {"id": plan_id}), encoding="utf-8")

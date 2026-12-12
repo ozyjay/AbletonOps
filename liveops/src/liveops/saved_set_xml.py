@@ -16,5 +16,5 @@ def parse_saved_set(path, target):
             while chunk := stream.read(64 * 1024):
                 parser.feed(chunk)
             return parser.close()
-    except (ElementTree.ParseError, gzip.BadGzipFile, EOFError, CompressionError) as error:
+    except (ElementTree.ParseError, gzip.BadGzipFile, EOFError, CompressionError, LookupError) as error:
         raise SavedSetXmlError("The file is not a complete saved Ableton Set.") from error

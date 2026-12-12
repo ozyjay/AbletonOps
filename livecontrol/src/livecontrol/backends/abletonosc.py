@@ -161,8 +161,8 @@ class AbletonOSC:
 
     def preview_scene_placements(self, sections):
         preview = self._extension("arrangement/preview", sections)
-        if preview.get("warp_check") is not True:
-            raise LiveControlError("extension_rejected", "Update the LiveControl hook for verified warp placement.")
+        if preview.get("playback_region_check") is not True:
+            raise LiveControlError("extension_rejected", "Update the LiveControl hook for verified playback regions.")
         return preview
 
     def take_lanes(self, track):

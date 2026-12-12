@@ -10,13 +10,10 @@ The checkout at `39ef16a` reproduced three failures. The [qualification record](
 - [Portable notes](../src/livecontrol/notes.py) use one wire-precision release check. A velocity edit to a one-beat clip with a start of 0.2 and duration of 0.8 exports through tick 960. The [musical tests](../tests/test_musical.py) reject durations 0.801 and 0.800000001 for the same original onset.
 - [WAV inspection](../src/livecontrol/delivery.py) rejects a zero sample rate. Both CLIs emit one JSON error and exit 1 for guided verification. The [automated render test](../../liveops/tests/test_render.py) checks that an uncertain render retains its stage without publication.
 
-## Open recovery cases from the review of `d66ce8a`
+## Recovery fixes after the review of `d66ce8a`
 
-These cases were reproduced with temporary WAVs and the native clip double. Qualify playback-region comparisons on a disposable Live Set before release.
-
-- **Placement read-back.** [`_content` and `_matches_content`](../src/livecontrol/backends/remote_script_arrangement.py) accept a loop shifted from beats 0–2 to 1–3 with the same length and warp markers. Include the effective playback region in the revision and compare it on the copy. Shift the source after preview and require zero writes. Shift only the returned copy and require `placement_unverified` with one unresolved copy.
-- **Incomplete WAV.** In [`_wav_metadata`](../src/livecontrol/delivery.py), a RIFF size of 36 with a nonempty data chunk raises `RuntimeError` while seeking the last frame. Translate this failure at the wave reader boundary. Require `invalid_stem` from inspection and `dispatch_unknown` with the original stage intact from automated [render apply and verify](../../liveops/src/liveops/render.py).
-- **WAV format.** Python 3.15 reads a 24-bit WAV with format tag 3 as IEEE float. [`_wav_metadata`](../src/livecontrol/delivery.py) checks width alone for bit depth, allowing LiveOps to publish it as verified PCM. Reject float encoding explicitly. Change only the format tag on the render fixture and require no publication. Keep integer PCM and supported extensible PCM fixtures passing.
+- **Placement read-back.** The preview revision and copy checks include the playback region. The native clip double shifts a loop from beats 0–2 to 1–3 with its length and warp markers unchanged. A source change before submission prevents any writes. A change in the returned copy reports that placement as unresolved. [Placement tests](../tests/test_remote_script.py)
+- **Malformed WAVs.** The CLI reports `invalid_stem` for inconsistent RIFF sizes and IEEE-float WAVs. Supported extensible PCM still passes. The automated render checks confirm both failures return `dispatch_unknown` and retain the original stage without publishing it. [LiveControl tests](../tests/test_livecontrol.py) · [LiveOps render tests](../../liveops/tests/test_render.py)
 
 ## Evidence at the baseline
 

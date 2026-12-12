@@ -305,6 +305,40 @@ class RemoteScript(CLIHarness):
             self.assertEqual(result["unresolved"]["name"], "Signal")
             self.assertEqual(len(track.arrangement_clips), 1)
 
+    def test_placement_detects_a_shifted_region_with_unchanged_length(self):
+        args = ("arrangement", "place-scenes", "--section", "1", "8")
+        address = f"{PREFIX}/arrangement/place"
+        with ExtensionDouble(self.listener) as server:
+            track = server.native
+            source = NativeAudio("Signal")
+            source.end_marker = source.loop_end = source.length = 2.0
+            track.clip_slots[0].clip = source
+
+            def shift(clip):
+                clip.start_marker = clip.loop_start = 1.0
+                clip.end_marker = clip.loop_end = 3.0
+
+            def change_source(peer, params):
+                shift(source)
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, change_source)
+            self.call(*args, code="extension_rejected")
+            self.assertFalse(track.arrangement_clips)
+            source.start_marker = source.loop_start = 0.0
+            source.end_marker = source.loop_end = 2.0
+            duplicate = track.duplicate_clip_to_arrangement
+
+            def change_copy(clip, start):
+                copy = duplicate(clip, start)
+                shift(copy)
+                return copy
+
+            track.duplicate_clip_to_arrangement = change_copy
+            result = self.call(*args, code="placement_unverified")["error"]
+            self.assertEqual(result["unresolved"]["name"], "Signal")
+            self.assertEqual(len(track.arrangement_clips), 1)
+
     def test_extension_reads_reject_malformed_and_stale_replies(self):
         args = ("clip", "read", "--track", "Drums", "--scene", "1", "--extended")
         read_address = f"{PREFIX}/notes/read"

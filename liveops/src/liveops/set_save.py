@@ -94,7 +94,7 @@ def plan_save_as(root, source, destination, track_name, *, open_plan=None, from_
     digest = _digest(source)
     if _file_identity(source) != identity or os.path.lexists(destination):
         raise SetSaveError("The source or destination changed during preview.")
-    plan = {"schema": 2, "status": "save_as_plan", "root": str(root), "source": str(source), "destination": str(destination),
+    plan = {"schema": 3, "status": "save_as_plan_v3", "root": str(root), "source": str(source), "destination": str(destination),
             "source_sha256": digest, "track_name": track_name}
     if (open_plan is None) != (from_set is None) or (open_dialog and open_plan is None):
         raise SetSaveError("Provide --set-open-plan and --from-set together for a prepared Save As.")
@@ -114,7 +114,8 @@ def _load_plan(plan_path, expected_id=None):
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
         identifier = plan.pop("id")
-        if plan.get("schema", 1) not in (1, 2) or plan["status"] != "save_as_plan" or identifier != _plan_id(plan):
+        format_pair = plan.get("schema", 1), plan["status"]
+        if format_pair not in {(1, "save_as_plan"), (2, "save_as_plan"), (3, "save_as_plan_v3")} or identifier != _plan_id(plan):
             raise SetSaveError("The Save As plan changed. Preview it again.")
         if expected_id is not None and identifier != expected_id:
             raise SetSaveError("The Save As plan differs from the approved plan ID.")
@@ -147,7 +148,7 @@ def verify_save_as(plan_path, expected_id=None):
 
 def apply_save_as(plan_path, expected_id):
     plan, source, destination = _load_plan(plan_path, expected_id)
-    if plan.get("schema") != 2:
+    if plan.get("schema") != 3:
         raise SetSaveError("Verify the old Save As outcome and capture a fresh preview before applying.")
     prepared = plan.get("prepared_dialog")
     if not prepared:

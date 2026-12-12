@@ -233,7 +233,7 @@ $saveId = (Get-Content -Raw save-as.json | ConvertFrom-Json).id
 liveops set apply-save-as --plan save-as.json --expected-plan-id $saveId --json
 ```
 
-New previews use schema 2. For an older preview, first inspect Live and run `verify-save-as`. If the save still needs to happen, resolve any pending dialog and prepare a fresh preview. Apply rejects old plans. Keep the plan and any old receipt for diagnosis. Do not send a plan to an older executable for retry.
+New previews use schema 3 and report `save_as_plan_v3`. Older executables reject this format before dispatch. Use current LiveOps and the current MCP bridge together. For a schema 1 or 2 preview, inspect Live and run `verify-save-as` with the current CLI. If the save still needs to happen, resolve any pending dialog and prepare a fresh preview. Keep the old plan and receipt for diagnosis.
 
 LiveOps exclusively reserves the plan ID under `%LOCALAPPDATA%\AbletonOps\LiveOps\save-as-attempts` before submission. Copies in other folders share the reservation for that user. A definite pre-submission refusal releases it. Success, an uncertain reply or interruption after submission keeps it. If the receipt exists, use read-only verification. Moving machines or deleting receipts loses that local history.
 

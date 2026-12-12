@@ -274,3 +274,19 @@ Keep the [original 84 requests](../../docs/development/liveops-proposal.md#local
 Both met the 95% aggregate gate. The executor recorded zero writes and zero Live calls for offline tasks. E4B added unwanted notes to six previews and missed three timeout checks. E2B attempted two previews after timeouts and inspected twice when instructed to stop at an occupied slot. The prompts are related observations. Keep inspection, approval and execution separate regardless of scores. Local results are in `e4b-final.jsonl` and `e2b-final.jsonl`.
 
 A separate OpenCode 2.4.3 check used Gemma E4B and a temporary agent restricted to the test MCP tools. The offline request listed `Review.als` and excluded `Old.als` from Backup. The preview session acquired the current Set observation and returned a four-beat, zero-note dry run on `3-MIDI`, scene 2. Session inventory remained unchanged. The operator-side placement and Save As checks used separate CLI invocations. OpenCode had no apply capability.
+
+
+## 12 December 2026 recovery fixes
+
+Python 3.15.2 on Windows with Live 12.4.16 Suite. Checkout passed 108 LiveControl, 69 LiveOps and 16 MCP tests. Both installed wheels passed the package checks. The LiveControl wheel ran 107 cases in the package suite and the additional malformed and extensible WAV case through the same installed executable. LiveOps ran 69 cases. Both CLI versions matched their wheel metadata. The Ruff scan matched the 17 existing findings.
+
+| Local wheel | SHA-256 |
+| --- | --- |
+| LiveControl 0.3.0 | `d6e3a67e928778864e838db9346f497f934c4cf400a08e495f3951ca6e530ebe` |
+| LiveOps 0.2.0 | `ea306d7eaa636fa787cfaf9eaff561be36edee0b8cca7066e0477371bad04dc3` |
+
+The installed CLI opened a disposable copy of the Take and Warp Project. The check temporarily loaded the candidate placement and warp modules into the existing loopback AbletonOSC installation. The installed revision remains unconfirmed. Both module files matched their original hashes after startup.
+
+A single placement of scene 1 at beat 80 verified two MIDI clips spanning 80–88 and one warped audio clip spanning 80–84. Prior spans, the track 5 sentinel and the Session source's warp and playback-region read-back matched the baseline. A schema 3 Save As submitted once and verified independently. The source retained SHA-256 `e52570b2b9070107c00dc29ea20f947bd9dd0d1cf5258a197be91a4bd3509a87`. The saved copy was `feafaffa61d016abd8429b77ea91e94b90214bc21b252a6fa1de67662894f517`. The receipt remained and Live closed normally.
+
+The loop-shift failures and uncertain submissions were exercised with doubles. The older loaders from `39ef16a` and `d66ce8a` rejected the new plan before dispatch in an isolated probe. See the [LiveControl regressions](test-suite-plan.md#recovery-fixes-after-the-review-of-d66ce8a) and [LiveOps regressions](../../docs/development/liveops-proposal.md#recovery-fixes-after-the-review-of-d66ce8a). Local evidence is under `.local-checks/recovery-20261212/` and `.local-checks/20261212-204847-43dcbbb8/`.

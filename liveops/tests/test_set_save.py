@@ -147,15 +147,31 @@ class SaveAsTests(unittest.TestCase):
 
     def test_legacy_plan_is_verification_only(self):
         dialog, plan = self.prepared()
-        plan.pop("schema", None)
+        self.assertEqual((plan.pop("schema"), plan["status"]), (3, "save_as_plan_v3"))
         plan.pop("id")
-        identifier = sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
-        self.plan.write_text(json.dumps(plan | {"id": identifier}))
-        result = self.call("apply-save-as", "--plan", self.plan, "--expected-plan-id", identifier, expected=1)
-        self.assertIn("preview", result["error"]["message"].lower())
-        dialog.dispatch_save_as.assert_not_called()
         self.write_destination("Edit Marker")
-        self.assertEqual(self.call("verify-save-as", "--plan", self.plan)["status"], "save_as_output_verified")
+        for schema in ({}, {"schema": 2}):
+            legacy = plan | schema | {"status": "save_as_plan"}
+            identifier = sha256(json.dumps(legacy, sort_keys=True).encode()).hexdigest()
+            self.plan.write_text(json.dumps(legacy | {"id": identifier}))
+            result = self.call("apply-save-as", "--plan", self.plan, "--expected-plan-id", identifier, expected=1)
+            self.assertIn("preview", result["error"]["message"].lower())
+            self.assertEqual(self.call("verify-save-as", "--plan", self.plan)["status"], "save_as_output_verified")
+        dialog.dispatch_save_as.assert_not_called()
+
+    def test_unknown_xml_encoding_keeps_attempt_and_structured_results(self):
+        dialog, plan = self.prepared()
+        malformed = gzip.compress(b'<?xml version="1.0" encoding="not-an-encoding"?><Ableton/>')
+        dialog.dispatch_save_as.side_effect = lambda *_: self.destination.write_bytes(malformed)
+        apply = ("apply-save-as", "--plan", self.plan, "--expected-plan-id", plan["id"])
+        with (patch("liveops.set_save.monotonic", side_effect=[0, 0, 31]),
+              patch("liveops.set_save.sleep")):
+            self.assertEqual(self.call(*apply, expected=1)["status"], "dispatch_unknown")
+        result = self.call("verify-save-as", "--plan", self.plan, expected=1)
+        self.assertIn("complete saved", result["error"]["message"])
+        self.destination.unlink()
+        self.assertIn("already attempted", self.call(*apply, expected=1)["error"]["message"])
+        dialog.dispatch_save_as.assert_called_once()
 
 
 class SaveTests(unittest.TestCase):
