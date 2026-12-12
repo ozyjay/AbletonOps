@@ -31,3 +31,35 @@ def read_take_lanes(song, track_index):
             "main_clips": [_clip_summary(clip) for clip in track.arrangement_clips],
             "lanes": [{"lane": index, "name": lane.name, "clips": [_clip_summary(clip) for clip in lane.arrangement_clips]}
                       for index, lane in enumerate(track.take_lanes, start=1)]}
+
+
+def read_device_tree(song, track_index, device_index):
+    track = at(song.tracks, track_index, "track")
+    devices = track.devices
+    selection = (enumerate(devices, start=1) if device_index is None
+                 else ((device_index + 1, at(devices, device_index, "device")),))
+    return {"track_index": track_index + 1, "track": track.name,
+            "devices": [_device_node(index, device) for index, device in selection]}
+
+
+def _device_node(index, device):
+    node = {"device": index, "name": device.name, "class_name": device.class_name}
+    if device.can_have_chains:
+        drum_rack = device.can_have_drum_pads
+        node["chains"] = [_chain_node(position, chain, drum_rack)
+                          for position, chain in enumerate(device.chains, start=1)]
+        node["return_chains"] = [_chain_node(position, chain)
+                                 for position, chain in enumerate(device.return_chains, start=1)]
+        if drum_rack:
+            node["drum_pads"] = [{"note": pad.note, "name": pad.name}
+                                 for pad in device.drum_pads if len(pad.chains)]
+    return node
+
+
+def _chain_node(index, chain, drum_rack=False):
+    node = {"chain": index, "name": chain.name,
+            "devices": [_device_node(position, device) for position, device in enumerate(chain.devices, start=1)]}
+    if drum_rack:
+        node["receive_note"] = getattr(chain, "in_note", None)
+        node["play_note"] = getattr(chain, "out_note", None)
+    return node

@@ -142,6 +142,48 @@ class ExtensionDouble(AbletonOSCDouble):
 
 
 class RemoteScript(CLIHarness):
+    def test_read_nested_device_tree(self):
+        hat_sample = SimpleNamespace(name="909 Hat", class_name="OriginalSimpler", can_have_chains=False)
+        hat_chain = SimpleNamespace(name="Closed Hi Hat", in_note=42, out_note=60, devices=[hat_sample])
+        all_notes = SimpleNamespace(name="All Notes", in_note=-1, out_note=60, devices=[])
+        pad = SimpleNamespace(note=42, name="Closed Hi Hat", chains=[hat_chain])
+        empty = SimpleNamespace(note=43, name="Empty", chains=[])
+        drum_rack = SimpleNamespace(name="909 Core Kit", class_name="DrumGroupDevice", can_have_chains=True,
+                                    can_have_drum_pads=True, chains=[hat_chain, all_notes],
+                                    drum_pads=[pad, empty], return_chains=[])
+        outer_rack = SimpleNamespace(
+            name="909 Flavour Kit", class_name="InstrumentGroupDevice", can_have_chains=True,
+            can_have_drum_pads=False, chains=[SimpleNamespace(name="Kit", devices=[drum_rack])],
+            return_chains=[SimpleNamespace(name="Room", devices=[])],
+        )
+        read = ("device", "tree", "--track", "Drums")
+        with ExtensionDouble(self.listener) as server:
+            server.native.devices = [hat_sample, outer_rack]
+            tree = self.call(*read)
+            self.assertEqual(tree["track_index"], 1)
+            self.assertEqual([node["device"] for node in tree["devices"]], [1, 2])
+            rack = tree["devices"][1]
+            self.assertEqual(rack["return_chains"], [{"chain": 1, "name": "Room", "devices": []}])
+            drum = rack["chains"][0]["devices"][0]
+            self.assertEqual(drum["drum_pads"], [{"note": 42, "name": "Closed Hi Hat"}])
+            self.assertEqual(drum["chains"][0], {"chain": 1, "name": "Closed Hi Hat", "receive_note": 42,
+                                                 "play_note": 60, "devices": [tree["devices"][0]]})
+            self.assertEqual(drum["chains"][1]["receive_note"], -1)
+            self.assertEqual(self.call(*read, "--device", "2")["devices"], [rack])
+            self.call(*read, "--device", "0", code="usage")
+            self.call(*read, "--device", "3", code="extension_rejected")
+            address = f"{PREFIX}/device/tree"
+            server.next(address, lambda peer, _: peer.reply("/live/error", (f"Unknown OSC address: {address}",)))
+            self.call(*read, code="extension_unavailable")
+            server.next(address, lambda peer, args: peer.reply(address, (args[0], "ok", '{}')))
+            self.call(*read, code="unexpected_reply")
+            server.next(address, lambda peer, args: peer.reply(
+                address, (args[0], "ok", '{"track_index":1,"track":"Moved","devices":[]}')))
+            self.call(*read, code="set_changed")
+            server.next(address, dropped)
+            self.call(*read, code="extension_timeout")
+            self.assertEqual({path for path, _ in server.writes}, {address})
+
     def test_stage_hook_preserves_source_and_sample_registration(self):
         with TemporaryDirectory() as directory:
             source, output = Path(directory) / "Original", Path(directory) / "Staged"

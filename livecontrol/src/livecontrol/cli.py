@@ -43,7 +43,7 @@ def add_set_commands(commands):
         "transport": ("status", "play", "stop", "seek", "loop", "launch-scene"),
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
-        "device": ("list", "parameters", "set"),
+        "device": ("list", "tree", "parameters", "set"),
         "arrangement": ("list", "locators", "rename-locator", "place-scenes", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
     }
@@ -106,7 +106,7 @@ def _add_edit_arguments(action, group, name):
                             choices=("input-type", "input-channel", "output-type", "output-channel"))
         action.add_argument("--value", required=True)
     if group == "device" and name != "list":
-        action.add_argument("--device", required=True, type=int)
+        action.add_argument("--device", required=name != "tree", type=int, help="one-based top-level device position")
         if name == "set":
             action.add_argument("--parameter", required=True, type=int)
             action.add_argument("--value", required=True, type=float)

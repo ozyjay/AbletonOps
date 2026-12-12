@@ -30,7 +30,7 @@ LiveControl uses UDP on `127.0.0.1`, sends to port `11000` and binds port `11001
 
 ### Optional LiveControl Remote Script hook
 
-Stage an AbletonOSC copy for extended MIDI, scene placement, Session clip envelopes, take-lane reads and warp markers. Use the pinned original, or stage the [LiveOps sample bridge](../liveops/README.md#load-a-sample-through-liveops) first if you use both tools. The command adds the LiveControl hook to a new directory and configures OSC to listen only on `127.0.0.1`.
+Stage an AbletonOSC copy for extended MIDI, scene placement, Session clip envelopes, take-lane reads, warp markers and rack inspection. Use the pinned original, or stage the [LiveOps sample bridge](../liveops/README.md#load-a-sample-through-liveops) first if you use both tools. The command adds the LiveControl hook to a new directory and configures OSC to listen only on `127.0.0.1`.
 
 ```powershell
 livecontrol bridge stage --abletonosc 'E:\Live User Library\Remote Scripts\AbletonOSC' `
@@ -45,6 +45,13 @@ livecontrol clip shift --track Drums --scene 1 --chord 2 --beats 0.125 --in-plac
 ```
 
 Remove `--dry-run` to apply. Extended results keep the reusable `clip` payload and add `extended_notes` with Live note IDs, probability, velocity deviation and release velocity. The in-place shift sets only the requested onsets, then verifies IDs, all readable note fields and playback bounds. Live’s note API leaves MPE curve inspection to the saved Set.
+
+```powershell
+livecontrol device tree --track Drums --json
+livecontrol device tree --track Drums --device 1 --json
+```
+
+`device tree` reads nested devices, rack chains and return chains from the running Set. Device and chain numbers are one-based within their parent. `drum_pads` lists populated pads that Live exposes, using MIDI note numbers 0–127. Drum chains report `receive_note` and `play_note` when Live exposes them. A receive value of `-1` means All Notes. Live can expose drum chains even when it provides no pad list for an inner Drum Rack. An optional `--device` limits the tree to one top-level device if the track exceeds the hook's OSC reply limit. Re-stage the hook for this command. `device list` still provides the top-level inventory through stock AbletonOSC. [Rack Device](https://docs.cycling74.com/apiref/lom/rackdevice/) · [Drum Chain](https://docs.cycling74.com/apiref/lom/drumchain/)
 
 ```powershell
 livecontrol arrangement place-scenes --section 1 0 --section 2 8 --dry-run --json

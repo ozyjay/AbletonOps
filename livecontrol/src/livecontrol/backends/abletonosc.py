@@ -127,6 +127,17 @@ class AbletonOSC:
     def device_names(self, track):
         return self._vector("/live/track/get/devices/name", (track,))
 
+    def device_tree(self, track, device):
+        try:
+            result = self._extension("device/tree", track, device)
+        except LiveControlError as error:
+            if error.code != "abletonosc_error" or "Unknown OSC address:" not in str(error):
+                raise
+            raise LiveControlError("extension_unavailable", "Re-stage the LiveControl hook to use device tree.") from error
+        if result.get("track_index") != track + 1 or not isinstance(result.get("devices"), list):
+            raise _unexpected("device tree")
+        return result
+
     def device_parameters(self, track, device):
         fields = {"name": text_value, "value": is_number, "min": is_number,
                   "max": is_number, "is_quantized": is_flag}

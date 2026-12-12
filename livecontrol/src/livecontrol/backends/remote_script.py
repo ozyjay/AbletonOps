@@ -10,7 +10,7 @@ from functools import partial
 from .remote_script_arrangement import placement_plan, place_scenes
 from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finite, note_record, object_id, session_clip
 from .remote_script_envelope import envelope_point, read_envelope
-from .remote_script_structure import read_structure, read_take_lanes
+from .remote_script_structure import read_device_tree, read_structure, read_take_lanes
 from .remote_script_warp import edit_warp_marker, read_warp_markers
 
 
@@ -96,6 +96,7 @@ def register(handler):
     handler.osc_server.add_handler(f"{PREFIX}/envelope/read", callback(partial(read_envelope, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/envelope/point", callback(partial(envelope_point, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/song/structure", callback(partial(read_structure, handler.song)))
+    handler.osc_server.add_handler(f"{PREFIX}/device/tree", callback(partial(read_device_tree, handler.song)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/take-lanes", callback(partial(read_take_lanes, handler.song)))
     handler.osc_server.add_handler(f"{PREFIX}/warp/read", callback(partial(read_warp_markers, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/warp/edit", callback(partial(edit_warp_marker, handler.song, edits._target)))

@@ -35,6 +35,7 @@ def report():
         ("arrangement", "arrangement place-scenes", "arrangement take-lanes"),
         ("automation", "envelope read", "envelope set-point"),
         ("structure", "song structure"),
+        ("devices", "device tree"),
         ("audio", "warp read", "warp add", "warp move"),
     )
     operations.extend({"area": area, "command": command, "status": "implemented",
@@ -52,7 +53,7 @@ def report():
         "capture": "automated capture read-back and comp selection edits",
         "audio": "fades, warp marker deletion, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
-        "devices": "nested racks, chains, pads, macros, loading and reordering",
+        "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
         "automation": "Arrangement envelope editing and Session curves beyond individual points",
         "arrangement": "locator creation and deletion, unwarped audio placement and timeline edits",
         "delivery": "freeze/flatten and automated per-track stem export",

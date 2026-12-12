@@ -382,6 +382,8 @@ class Session:
     def device_command(self, action, track, device=None, parameter=None, value=None, dry_run=False):
         names = self.backend.track_names()
         index = self._track_index(track, names)
+        if action == "tree":
+            return self._device_tree(index, names[index], device)
         devices = self.backend.device_names(index)
         result = {"track": names[index], "track_index": index + 1}
         if action == "list":
@@ -412,6 +414,14 @@ class Session:
                                    lambda updated: self.backend.set_parameter_value(
                                        index, device_index, parameter - 1, updated), guard)
         return {**result, "parameter": parameter, "parameter_name": selected["name"], **edit}
+
+    def _device_tree(self, index, name, device):
+        if device is not None and device < 1:
+            raise LiveControlError("usage", "Choose an existing one-based device number.")
+        observed = self.backend.device_tree(index, None if device is None else device - 1)
+        if observed.get("track") != name:
+            raise LiveControlError("set_changed", "The selected track changed during device inspection.")
+        return observed
 
     def arrangement_command(self, action, track=None, *, beat=None, from_name=None, name=None, dry_run=False,
                             sections=None):
