@@ -9,3 +9,5 @@ Use the production factory in `backends/__init__.py` for backend lifecycle. Obse
 Use the latest stable Python 3.15 patch release for development, packaging and tests. Run the isolated tests against the checkout after changing command or protocol behavior. For release testing, reinstall the checkout before exercising the installed executable. Record the two results separately. See [verification](docs/verification.md).
 
 For requests to operate the open Set, use the [livecontrol-session skill](.agents/skills/livecontrol-session/SKILL.md).
+
+When updating the session skill, carry the same workflow changes into the copy OpenCode loads from `E:/Data/AbletonProjects/.agents/skills/livecontrol-session/SKILL.md`. Keep the absolute AbletonOps documentation links in the OpenCode copy and verify both copies after editing.
