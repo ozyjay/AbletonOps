@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.2.0...liveops-v0.3.0) (2026-12-12)
+
+
+### Features
+
+* Enhance AbletonOps MCP with new clip handling and validation ([d66ce8a](https://github.com/ozyjay/AbletonOps/commit/d66ce8a9865ef60821d5353bdfe8448212d924fb))
+* update LiveOps and LiveControl for schema 3 support and recovery fixes ([77b0b94](https://github.com/ozyjay/AbletonOps/commit/77b0b94fea0372b1c459110545657f9fd6e234d5))
+
 ## [0.2.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.1.0...liveops-v0.2.0) (2026-12-10)
 
 ### Features
