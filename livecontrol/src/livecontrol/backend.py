@@ -4,6 +4,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 import math
+from pathlib import Path
 from typing import Literal, NamedTuple, NotRequired, Protocol, TypedDict
 
 from .notes import Clip, Note
@@ -112,6 +113,9 @@ class Backend(Protocol):
     name: str
     observation_timeout: float
 
+    def saved_path(self) -> Path: ...
+    def submit_sample(self, plan_id: str, path: Path, index: int, track: str,
+                      scene: int, sample: Path) -> tuple: ...
     def probe(self) -> None: ...
     def track_names(self) -> tuple[str, ...]: ...
     def scene_names(self) -> tuple[str, ...]: ...

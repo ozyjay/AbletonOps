@@ -15,6 +15,7 @@ from liveops.render_windows import DialogError
 class SaveAsTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict("os.environ", {"LOCALAPPDATA": str(self.root)}))
         self.source = self.root / "Song.als"
         self.destination = self.root / "Song v2.als"
         self.plan = self.root / "save-as.json"
@@ -100,6 +101,63 @@ class SaveAsTests(unittest.TestCase):
             adapter.return_value.dispatch_save_as.assert_called_once()
 
 
+    def prepared(self):
+        opened = self.root / "open.json"
+        opened.touch()
+        self.enterContext(patch("liveops.set_save.verify_set_open", return_value={
+            "status": "open_observed", "set": str(self.source), "observation_id": "first"}))
+        dialog = self.enterContext(patch("liveops.set_save.WindowsLiveDialog")).return_value
+        dialog.observe_save_as.return_value = {}
+        plan = self.call(*self.args, "--set-open-plan", opened, "--from-set", "Song")
+        self.plan.write_text(json.dumps(plan))
+        return dialog, plan
+
+    def test_concurrent_copies_share_one_attempt(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from liveops.set_save import apply_save_as, SetSaveError
+
+        dialog, plan = self.prepared()
+        copy = self.root / "copy" / self.plan.name
+        copy.parent.mkdir()
+        copy.write_bytes(self.plan.read_bytes())
+        dialog.dispatch_save_as.side_effect = DialogError("Lost reply", uncertain=True)
+
+        def apply(path):
+            try:
+                return apply_save_as(path, plan["id"])["status"]
+            except SetSaveError as error:
+                self.assertIn("already attempted", str(error))
+                return "blocked"
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertCountEqual(pool.map(apply, (self.plan, copy)), ["dispatch_unknown", "blocked"])
+        self.assertEqual(apply(copy), "blocked")
+        dialog.dispatch_save_as.assert_called_once()
+
+    def test_interrupt_during_sleep_and_readback_keeps_receipt(self):
+        for target in ("sleep", "_verify_output"):
+            dialog, plan = self.prepared()
+            apply = ("apply-save-as", "--plan", self.plan, "--expected-plan-id", plan["id"])
+            with patch("liveops.set_save." + target, side_effect=KeyboardInterrupt):
+                self.assertEqual(self.call(*apply, expected=1)["status"], "dispatch_unknown")
+            self.assertIn("already attempted", self.call(*apply, expected=1)["error"]["message"])
+            dialog.dispatch_save_as.assert_called_once()
+            # Distinct source contents produce an independent second plan.
+            self.source.write_bytes(b"changed")
+
+    def test_legacy_plan_is_verification_only(self):
+        dialog, plan = self.prepared()
+        plan.pop("schema", None)
+        plan.pop("id")
+        identifier = sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+        self.plan.write_text(json.dumps(plan | {"id": identifier}))
+        result = self.call("apply-save-as", "--plan", self.plan, "--expected-plan-id", identifier, expected=1)
+        self.assertIn("preview", result["error"]["message"].lower())
+        dialog.dispatch_save_as.assert_not_called()
+        self.write_destination("Edit Marker")
+        self.assertEqual(self.call("verify-save-as", "--plan", self.plan)["status"], "save_as_output_verified")
+
+
 class SaveTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
@@ -107,7 +165,7 @@ class SaveTests(unittest.TestCase):
         self.plan = self.root / "save.json"
         self.write_set("Original")
         self.connection = Mock()
-        self.connection.request.return_value = "1", str(self.source)
+        self.connection.saved_path.return_value = self.source
         self.enterContext(patch("liveops.set_save_current._connection", return_value=nullcontext(self.connection)))
         self.enterContext(patch("liveops.set_save_current.gettempdir", return_value=str(self.root)))
         self.adapter = self.enterContext(patch("liveops.set_save_current.WindowsLiveDialog")).return_value
@@ -137,10 +195,10 @@ class SaveTests(unittest.TestCase):
     def test_save_checks_path_and_verifies_the_rewritten_set(self):
         plan = self.preview()
         self.assertIn("approved plan", self.apply("wrong", expected=1)["error"]["message"])
-        self.connection.request.return_value = "1", str(self.root / "Other Project" / self.source.name)
+        self.connection.saved_path.return_value = self.root / "Other Project" / self.source.name
         self.assertIn("expected saved Set path", self.apply(plan["id"], expected=1)["error"]["message"])
         self.adapter.dispatch_save.assert_not_called()
-        self.connection.request.return_value = "1", str(self.source)
+        self.connection.saved_path.return_value = self.source
         self.adapter.dispatch_save.side_effect = lambda *_: self.write_set("Changed")
         result = self.apply(plan["id"])
         self.adapter.dispatch_save.assert_called_once_with("Song*", plan["window"])

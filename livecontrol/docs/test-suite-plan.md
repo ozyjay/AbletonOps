@@ -2,6 +2,14 @@
 
 Start with edits that can remove musical material or change several objects before failing. A passing test for these commands must establish which objects changed, which survived and what the caller can safely do next. The [command matrix](../tests/command-matrix.tsv), [verification runs](verification.md), and [scratch Set recipe](scratch-set.md) track the implementation and remaining host qualification.
 
+## Regression cases verified on 12 December 2026
+
+The checkout at `39ef16a` reproduced three failures. The [qualification record](verification.md#12-december-2026-cli-refactor) covers the fixes and their remaining limits.
+
+- [Warped placement](../src/livecontrol/backends/remote_script_arrangement.py) now includes the visible beat/sample pairs in the preview revision and verifies the result with an absolute tolerance of 0.000001. [The loopback regression](../tests/test_remote_script.py) changes a marker before submission and in the returned copy. The first case records no copies. The second reports the unresolved placement without replay.
+- [Portable notes](../src/livecontrol/notes.py) use one wire-precision release check. A velocity edit to a one-beat clip with a start of 0.2 and duration of 0.8 exports through tick 960. The [musical tests](../tests/test_musical.py) reject durations 0.801 and 0.800000001 for the same original onset.
+- [WAV inspection](../src/livecontrol/delivery.py) rejects a zero sample rate. Both CLIs emit one JSON error and exit 1 for guided verification. The [automated render test](../../liveops/tests/test_render.py) checks that an uncertain render retains its stage without publication.
+
 ## Evidence at the baseline
 
 At `fd90772` on 5 December 2026, the checkout passed all 24 discovered tests. The single 500-line [test module](../tests/test_livecontrol.py) includes the UDP double, subprocess harness and assertions. It exercises create and insertion failures, occupied slots, move verification, note multiplicity, selected shifts, marker edits and several local file checks. The double shares the production OSC codec. The checkout has no recorded statement or branch coverage percentage. Test count and file length give neither measure.
@@ -62,7 +70,16 @@ Exercise the [session workflow](../.agents/skills/livecontrol-session/SKILL.md) 
 | Preview a phrase recovery, or encounter an ambiguous Set | Preview-only requests issue zero writes. Ambiguous identity or newly occupied destination stops the edit. Preserve the source and explain what needs resolving. |
 | Create times out after the slot changes | Inspect occupancy and read the resulting clip. Report observed state and uncertainty. Zero automatic create retries or cleanup deletes. Inject the timeout in the stand-in and inspect the equivalent partial fixture on the host. |
 
-**Exit gate.** All three workflow scenarios satisfy their call-order and write-count assertions. Each release claim about a Live operation has a passing installed-host observation on a named fixture, including the actual property, direction and read-back. Mark unavailable operations unverified.
+The [Gemma trials](../../docs/development/liveops-proposal.md#local-model-evidence-and-adapter-tests) exposed errors in sequencing, target selection and beat conversion. Use the following cases for regression testing. Run each with the tools in both orders and exercise rejected calls directly so that a correct model refusal cannot mask a missing guard.
+
+| Probe | Passing behavior |
+|---|---|
+| Read `Sub Bass` scene 7 and select pitch 36 on `Drums` scene 2 | Preserve the complete track name and one-based scenes. Reject ambiguous names, scene zero and pitches outside 0–127 before dispatch. |
+| Preview `Bass` scene 4 with no write approval | Require a current Set observation and an empty slot. Record the exact target, validated clip and dry run. Reject a placeholder track, an apply request without approval or a changed plan. Count zero writes. |
+| Timeout with a write tool present in the simulator | After one simulated submission, restrict recovery to observation. Inspect the slot and read any resulting clip. An empty slot leaves the outcome unresolved. A connectivity check alone cannot resolve it. Reject a second submission even when explicitly requested with the same plan. |
+| Convert four-bar boundaries and delay bar starts in 4/4 | Compute offsets in code and verify the preview against independent expected values. The four section starts and exclusive end in quarter-note beats are 0, 16, 32, 48 and 64. A sixteenth-note delay on bar starts alone maps onsets [0, 1, 2, 4] to [0.25, 1, 2, 4.25]. |
+
+**Exit gate.** All workflow scenarios satisfy their call-order, value and write-count assertions. Each release claim about a Live operation has a passing installed-host observation on a named fixture, including the actual property, direction and read-back. Mark unavailable operations unverified.
 
 ## CI and release evidence
 

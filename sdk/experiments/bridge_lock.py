@@ -39,6 +39,14 @@ def retire_set_observation(observation_id):
         pass
 
 
+def reserve_clip_attempt(plan_id: str) -> None:
+    """Share the attempt across restarts and cooperating servers for this user."""
+    directory = Path(gettempdir()) / "abletonops-clip-attempts"
+    directory.mkdir(exist_ok=True)
+    with (directory / sha256(plan_id.encode()).hexdigest()).open("xb"):
+        pass
+
+
 @contextmanager
 def live_bridge_lock(timeout_ms=2000):
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)

@@ -94,7 +94,7 @@ def plan_save_as(root, source, destination, track_name, *, open_plan=None, from_
     digest = _digest(source)
     if _file_identity(source) != identity or os.path.lexists(destination):
         raise SetSaveError("The source or destination changed during preview.")
-    plan = {"status": "save_as_plan", "root": str(root), "source": str(source), "destination": str(destination),
+    plan = {"schema": 2, "status": "save_as_plan", "root": str(root), "source": str(source), "destination": str(destination),
             "source_sha256": digest, "track_name": track_name}
     if (open_plan is None) != (from_set is None) or (open_dialog and open_plan is None):
         raise SetSaveError("Provide --set-open-plan and --from-set together for a prepared Save As.")
@@ -114,7 +114,7 @@ def _load_plan(plan_path, expected_id=None):
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
         identifier = plan.pop("id")
-        if plan["status"] != "save_as_plan" or identifier != _plan_id(plan):
+        if plan.get("schema", 1) not in (1, 2) or plan["status"] != "save_as_plan" or identifier != _plan_id(plan):
             raise SetSaveError("The Save As plan changed. Preview it again.")
         if expected_id is not None and identifier != expected_id:
             raise SetSaveError("The Save As plan differs from the approved plan ID.")
@@ -147,6 +147,8 @@ def verify_save_as(plan_path, expected_id=None):
 
 def apply_save_as(plan_path, expected_id):
     plan, source, destination = _load_plan(plan_path, expected_id)
+    if plan.get("schema") != 2:
+        raise SetSaveError("Verify the old Save As outcome and capture a fresh preview before applying.")
     prepared = plan.get("prepared_dialog")
     if not prepared:
         raise SetSaveError("Preview the prepared Save As dialog before applying.")
@@ -159,13 +161,7 @@ def apply_save_as(plan_path, expected_id):
             or os.path.lexists(destination)):
         raise SetSaveError("The original Set or destination changed after preview.")
 
-    # An uncertain submission leaves its receipt so the same plan cannot dispatch again.
-    attempt = plan_path.resolve().with_name(".liveops-save-as-" + expected_id)
-    try:
-        with attempt.open("xb"):
-            pass
-    except FileExistsError as error:
-        raise SetSaveError("This Save As was already attempted. Run verify-save-as before considering another plan.") from error
+    attempt = _reserve_attempt(expected_id)
     try:
         adapter.dispatch_save_as(title, evidence, destination)
     except DialogError as error:
@@ -176,21 +172,42 @@ def apply_save_as(plan_path, expected_id):
     except (OSError, KeyboardInterrupt) as error:
         return _unverified(destination, error)
 
-    deadline = monotonic() + 30
-    error = "Live did not confirm the save."
-    while monotonic() < deadline:
-        try:
-            checked = _verify_output(plan, source, destination)
-            active = adapter.active_saved_set(destination.stem)
-            if (active.get("enabled") != "True" or any(
-                    active.get(key) != evidence[key] for key in ("process", "process_started"))):
-                raise SetSaveError("The saved Set is unconfirmed in the original Live process.")
-            return checked | {"active_title": destination.stem}
-        except (OSError, DialogError, SetSaveError) as problem:
-            error = str(problem)
-            sleep(0.25)
-        except KeyboardInterrupt as problem:
-            return _unverified(destination, problem)
+    return _wait_for_save_as(plan, source, destination, adapter, evidence)
+
+
+def _reserve_attempt(expected_id: str) -> Path:
+    # An uncertain submission leaves its receipt so the same plan cannot dispatch again.
+    local = os.environ.get("LOCALAPPDATA")
+    if not local or not Path(local).is_absolute():
+        raise SetSaveError("A local application data directory is required to record Save As attempts.")
+    directory = Path(local) / "AbletonOps" / "LiveOps" / "save-as-attempts"
+    directory.mkdir(parents=True, exist_ok=True)
+    attempt = directory / expected_id
+    try:
+        with attempt.open("xb"):
+            pass
+    except FileExistsError as error:
+        raise SetSaveError("This Save As was already attempted. Run verify-save-as before considering another plan.") from error
+    return attempt
+
+
+def _wait_for_save_as(plan, source, destination, adapter, evidence) -> dict:
+    try:
+        deadline = monotonic() + 30
+        error = "Live did not confirm the save."
+        while monotonic() < deadline:
+            try:
+                checked = _verify_output(plan, source, destination)
+                active = adapter.active_saved_set(destination.stem)
+                if (active.get("enabled") != "True" or any(
+                        active.get(key) != evidence[key] for key in ("process", "process_started"))):
+                    raise SetSaveError("The saved Set is unconfirmed in the original Live process.")
+                return checked | {"active_title": destination.stem}
+            except (OSError, DialogError, SetSaveError) as problem:
+                error = str(problem)
+                sleep(0.25)
+    except KeyboardInterrupt as problem:
+        return _unverified(destination, problem)
     return _unverified(destination, error)
 
 

@@ -1,6 +1,5 @@
 """Plan and verify one AbletonOSC audio clip import."""
 
-from contextlib import contextmanager
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -8,31 +7,18 @@ from shutil import copytree, ignore_patterns
 from time import monotonic, sleep
 
 from .filesystem import is_link, linked_directory_component
-from .live_set_identity import SetPathError, require_saved_set_path
+from .live_set_identity import SetPathError, open_bridge, require_saved_set_path
 from .load_plan import LoadPlanError, _check_asset_file, _inspect_destination, plan_load, verify_sample_observation
-from .sample_bridge_handler import LOAD
 from .set_open import SetOpenError, verify_set_open
 
 
-@contextmanager
 def _session():
-    try:
-        from livecontrol.backends.abletonosc import AbletonOSC
-        from livecontrol.errors import LiveControlError
-        from livecontrol.osc import Connection
-        from livecontrol.session import Session
-    except ModuleNotFoundError as error:
-        raise LoadPlanError("Install LiveControl in the LiveOps Python environment for sample loading.") from error
-    try:
-        with Connection(3) as connection:
-            yield Session(AbletonOSC(connection)), connection
-    except LiveControlError as error:
-        raise LoadPlanError(str(error)) from error
+    return open_bridge(LoadPlanError)
 
 
-def _identity(connection, expected):
+def _identity(bridge, expected):
     try:
-        require_saved_set_path(connection, expected)
+        require_saved_set_path(bridge, expected)
     except SetPathError as error:
         raise LoadPlanError(str(error)) from error
 
@@ -55,11 +41,11 @@ def plan_sample_load(config, root, relative_path, track, scene, open_plan):
     open_plan = open_plan.resolve(strict=True)
     path, observation_id = _observe(open_plan)
     plan = plan_load(config, root, relative_path, path.stem, track, scene)
-    with _session() as (session, connection):
-        _identity(connection, path)
-        before = session.inspect()
+    with _session() as bridge:
+        _identity(bridge, path)
+        before = bridge.inspect()
         target = _inspect_destination(before, path.stem, plan["destination"])
-        _identity(connection, path)
+        _identity(bridge, path)
     if _observe(open_plan) != (path, observation_id):
         raise LoadPlanError("The Set changed during sample planning.")
     plan.update(adapter="abletonosc_sample_bridge", before=before, target_observation=target,
@@ -95,20 +81,19 @@ def apply_sample_load(plan_path, expected_id):
     scene = destination["scene"]
     attempted = False
     try:
-        with _session() as (session, connection):
-            _identity(connection, path)
-            if session.inspect() != plan["before"]:
+        with _session() as bridge:
+            _identity(bridge, path)
+            if bridge.inspect() != plan["before"]:
                 raise LoadPlanError("Session inventory changed after the sample preview.")
             _check_asset_file(sample, asset)
             if _observe(plan["set_open_plan"]) != opened:
                 raise LoadPlanError("The Set changed before the sample import.")
             attempted = True
-            reply = _submit(connection, expected_id, str(path), track_index - 1,
-                            destination["track"], scene - 1, str(sample))
+            reply = bridge.submit_sample(expected_id, path, track_index, destination["track"], scene, sample)
             if reply and len(reply) == 2 and reply[0] == "rejected":
                 attempted = False
                 raise LoadPlanError(str(reply[1]))
-            return _verify_import(plan, opened, session, connection, track_index, scene)
+            return _verify_import(plan, opened, bridge, track_index, scene)
     except (LoadPlanError, KeyboardInterrupt, OSError) as error:
         if not attempted:
             raise
@@ -116,33 +101,23 @@ def apply_sample_load(plan_path, expected_id):
                 "message": str(error) or "Inspect the target slot before retrying."}
 
 
-def _submit(connection, *arguments):
-    from livecontrol.errors import LiveControlError
-
-    try:
-        return connection.request(LOAD, *arguments)
-    except LiveControlError:
-        # Submission may have succeeded even if AbletonOSC could not return a reply.
-        return None
-
-
 def verify_automated_sample_load(plan_path, expected_id):
     plan, opened = _load_plan(plan_path, expected_id)
-    with _session() as (session, connection):
-        return _verify_import(plan, opened, session, connection, plan["target_observation"]["track_index"],
+    with _session() as bridge:
+        return _verify_import(plan, opened, bridge, plan["target_observation"]["track_index"],
                               plan["destination"]["scene"])
 
 
-def _verify_import(plan, opened, session, connection, track_index, scene):
+def _verify_import(plan, opened, bridge, track_index, scene):
     path, _ = opened
     deadline = monotonic() + 10
     while monotonic() < deadline:
-        _identity(connection, path)
-        after = session.inspect()
+        _identity(bridge, path)
+        after = bridge.inspect()
         if after != plan["before"]:
-            observed = session.clip_properties(track_index, scene, "audio", None, None, False)
+            observed = bridge.audio(track_index, scene)
             result = verify_sample_observation(plan, plan["before"], after, observed, path.stem)
-            _identity(connection, path)
+            _identity(bridge, path)
             if _observe(plan["set_open_plan"]) != opened:
                 raise LoadPlanError("The Set changed during load verification.")
             return result | {"set_path": str(path)}

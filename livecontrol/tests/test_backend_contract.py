@@ -300,6 +300,34 @@ class BackendContract(CLIHarness):
 
 
 class BackendComposition(unittest.TestCase):
+    def test_public_integration_reuses_one_backend_and_maps_one_based_positions(self):
+        from livecontrol.integration import open_bridge
+        from livecontrol.backends.abletonosc import AbletonOSC
+        from unittest.mock import Mock
+        connection = Mock(timeout=3)
+        path, sample = Path("Fixture.als"), Path("Signal.wav")
+        connection.request.side_effect = [("1", str(path)), ("2", ""), LiveControlError("timeout", "lost")]
+        with patch("livecontrol.backends.abletonosc.Connection") as constructor:
+            constructor.return_value.__enter__.return_value = connection
+            with open_bridge() as bridge:
+                self.assertEqual(bridge.saved_path(), path)
+                with self.assertRaises(LiveControlError):
+                    bridge.saved_path()
+                with self.assertRaises(LiveControlError):
+                    bridge.submit_sample("plan", path, 0, "Audio", 1, sample)
+                self.assertIsNone(bridge.submit_sample("plan", path, 2, "Audio", 3, sample))
+                connection.request.assert_called_with("/live/abletonops/load_sample", "plan", str(path),
+                                                      1, "Audio", 2, str(sample))
+                with patch.object(Session, "inspect", return_value={}), patch.object(Session, "clip_properties",
+                                                                                       return_value={}) as audio:
+                    self.assertEqual(bridge.inspect(), {})
+                    self.assertEqual(bridge.audio(2, 3), {})
+                    audio.assert_called_once_with(2, 3, "audio", None, None, False)
+            constructor.return_value.__exit__.assert_called_once()
+        with patch.object(AbletonOSC, "_extension", return_value={"revision": "old"}):
+            with self.assertRaisesRegex(LiveControlError, "Update"):
+                AbletonOSC(connection).preview_scene_placements([])
+
     def test_cli_injects_backend_and_closes_on_success_and_failure(self):
         backend = MemoryBackend()
         args = parser().parse_args(["--timeout", "0.5", "doctor", "--json"])

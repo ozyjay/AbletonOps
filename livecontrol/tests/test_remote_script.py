@@ -278,6 +278,33 @@ class RemoteScript(CLIHarness):
             self.assertEqual(self.call(*args)["status"], "verified")
             self.assertEqual(track.arrangement_clips[0].file_path, audio.file_path)
 
+    def test_warped_placement_checks_preview_and_copied_markers(self):
+        args = ("arrangement", "place-scenes", "--section", "1", "8")
+        address = f"{PREFIX}/arrangement/place"
+        with ExtensionDouble(self.listener) as server:
+            track = server.native
+            source = NativeAudio("Signal")
+            track.clip_slots[0].clip = source
+
+            def change_source(peer, params):
+                source.warp_markers[1].beat_time = 1.25
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, change_source)
+            self.call(*args, code="extension_rejected")
+            self.assertFalse(track.arrangement_clips)
+            copy = track.duplicate_clip_to_arrangement
+
+            def change_copy(clip, start):
+                result = copy(clip, start)
+                result.warp_markers[1].beat_time = 1
+                return result
+
+            track.duplicate_clip_to_arrangement = change_copy
+            result = self.call(*args, code="placement_unverified")["error"]
+            self.assertEqual(result["unresolved"]["name"], "Signal")
+            self.assertEqual(len(track.arrangement_clips), 1)
+
     def test_extension_reads_reject_malformed_and_stale_replies(self):
         args = ("clip", "read", "--track", "Drums", "--scene", "1", "--extended")
         read_address = f"{PREFIX}/notes/read"

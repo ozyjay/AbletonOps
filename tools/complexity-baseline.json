@@ -1,0 +1,19 @@
+{
+  "livecontrol/src/livecontrol/notes.py load_clip C901": 11,
+  "livecontrol/src/livecontrol/session.py transport_command C901": 13,
+  "livecontrol/src/livecontrol/session.py track_command C901": 11,
+  "livecontrol/src/livecontrol/session.py audition C901": 15,
+  "livecontrol/src/livecontrol/session.py audition PLR0912": 14,
+  "livecontrol/src/livecontrol/session.py shift C901": 11,
+  "livecontrol/src/livecontrol/session.py playback_region C901": 16,
+  "livecontrol/src/livecontrol/session.py playback_region PLR0912": 13,
+  "liveops/src/liveops/inventory.py scan C901": 17,
+  "liveops/src/liveops/inventory.py scan PLR0912": 17,
+  "liveops/src/liveops/inventory.py scan PLR0915": 54,
+  "liveops/src/liveops/library.py load_config C901": 11,
+  "liveops/src/liveops/library_scan.py scan_assets C901": 12,
+  "liveops/src/liveops/load_plan.py verify_device_load C901": 12,
+  "liveops/src/liveops/project_archive.py retire_project C901": 14,
+  "liveops/src/liveops/project_archive.py retire_project PLR0912": 13,
+  "liveops/src/liveops/project_archive.py project_archive C901": 11
+}

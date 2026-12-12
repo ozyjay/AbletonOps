@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 from .filesystem import is_link
+from .live_set_identity import integration
 from .render_windows import DialogError, WindowsRenderDialog
 
 
@@ -136,12 +137,8 @@ def _load(path):
 
 
 def _wav_verifier():
-    try:
-        from livecontrol.delivery import inspect_stems
-        from livecontrol.errors import LiveControlError
-    except ModuleNotFoundError as error:
-        raise RenderError("Install LiveControl in the LiveOps Python environment for WAV verification.") from error
-    return inspect_stems, LiveControlError
+    api = integration(RenderError)
+    return api.inspect_stems, api.LiveControlError
 
 
 def _inspect(path, frames):

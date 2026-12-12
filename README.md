@@ -29,11 +29,11 @@ For the first LiveControl connection, follow the [AbletonOSC setup](livecontrol/
 Run the [local check script](tools/check-local.ps1) from the repository root in PowerShell 7 with Python 3.15.
 
 ```powershell
-.\tools\check-local.ps1 Test
-.\tools\check-local.ps1 Package
+.\liveops\.venv\Scripts\python.exe -m pip install ruff==0.17.6
+.\tools\check-local.ps1 All
 ```
 
-`Test` runs both suites against the checkout. `Package` builds both wheels, checks their installed CLI versions, and runs installed tests in fresh virtual environments. Wheels, SHA-256 checksums and the LiveControl coverage report stay in `.local-checks/` alongside the test environments. The script uses a repo-local Python environment when present or `py -3.15`. Pass `-PythonExecutable` to select a different Python 3.15 executable.
+`All` runs `Test` (both checkout suites) followed by `Package` (build, version checks and installed tests in fresh environments). Either mode can also run separately. Both run the MCP tests and compare Ruff findings with the [reviewed baseline](tools/complexity-baseline.json) when the pinned Ruff is available in either CLI environment. Missing Ruff produces a warning. Keep expanded complexity findings out of the baseline until reviewed. Wheels, SHA-256 checksums and coverage reports for both packages stay in `.local-checks/` alongside the test environments. The script uses a repo-local Python environment when present or `py -3.15`. Pass `-PythonExecutable` to select a different Python 3.15 executable.
 
 Package checks fetch build and coverage dependencies through pip. For an offline run, set `PIP_NO_INDEX=1` and `PIP_FIND_LINKS` to a local directory containing compatible dependency wheels. Use the [disposable Set procedure](livecontrol/docs/verification.md) for checks that need Ableton Live.
 

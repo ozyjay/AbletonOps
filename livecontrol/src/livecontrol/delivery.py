@@ -58,6 +58,26 @@ def export_midi(clip, output):
             "duration_ticks": end, "notes_written": len(events) // 2, "muted_notes_omitted": omitted}
 
 
+def _wav_metadata(path: Path) -> dict:
+    try:
+        with wave.open(str(path), "rb") as file:
+            frames = file.getnframes()
+            rate = file.getframerate()
+            channels = file.getnchannels()
+            width = file.getsampwidth()
+            if rate <= 0:
+                raise ValueError("The sample rate must be positive.")
+            if frames <= 0:
+                raise ValueError("The render is empty.")
+            file.setpos(frames - 1)
+            if len(file.readframes(1)) != channels * width:
+                raise ValueError("The render ends before the frame count in its header.")
+    except (wave.Error, OSError, ValueError, EOFError) as error:
+        raise LiveControlError("invalid_stem", f"Invalid PCM WAV file {path}. {error}") from error
+    return {"path": str(path), "frames": frames, "sample_rate": rate, "channels": channels,
+            "bit_depth": 8 * width, "duration_seconds": frames / rate}
+
+
 def inspect_stems(paths, expected_rate=None, expected_channels=None, expected_frames=None):
     stems = []
     seen = set()
@@ -66,21 +86,7 @@ def inspect_stems(paths, expected_rate=None, expected_channels=None, expected_fr
         if path in seen:
             raise LiveControlError("usage", f"Stem path is listed twice: {path}.")
         seen.add(path)
-        try:
-            with wave.open(str(path), "rb") as file:
-                frames = file.getnframes()
-                rate = file.getframerate()
-                channels = file.getnchannels()
-                width = file.getsampwidth()
-                if frames <= 0:
-                    raise ValueError("The render is empty.")
-                file.setpos(frames - 1)
-                if len(file.readframes(1)) != channels * width:
-                    raise ValueError("The render ends before the frame count in its header.")
-        except (wave.Error, OSError, ValueError, EOFError) as error:
-            raise LiveControlError("invalid_stem", f"Invalid PCM WAV file {path}. {error}") from error
-        stems.append({"path": str(path), "frames": frames, "sample_rate": rate, "channels": channels,
-                      "bit_depth": 8 * width, "duration_seconds": frames / rate})
+        stems.append(_wav_metadata(path))
     mismatches = []
     for stem in stems:
         for field, expected in (

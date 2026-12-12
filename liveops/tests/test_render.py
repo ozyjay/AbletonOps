@@ -72,6 +72,25 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(RenderError, "occupied"):
             self.plan()
 
+    def test_zero_rate_does_not_escape_or_publish(self):
+        def malformed(_title, _evidence, path):
+            write_wav(path)
+            with path.open("r+b") as stream:
+                stream.seek(24)
+                stream.write(bytes(4))
+
+        self.plan()
+        self.dialog.dispatch = malformed
+        result = apply_render(self.plan_path, self.dialog)
+        self.assertEqual(result["status"], "dispatch_unknown")
+        self.assertTrue(Path(result["staged_path"]).exists())
+        self.assertFalse(self.output.exists())
+        guided = plan_render("Fixture", "8", "8", self.output, "120", "guided", None)
+        self.plan_path.write_text(json.dumps(guided))
+        malformed(None, None, self.output)
+        failure = self.cli("verify", "--plan", str(self.plan_path), expected=1)
+        self.assertEqual(failure["error"]["code"], "render_unavailable")
+
     def test_stale_dialog_and_tampered_request_do_not_dispatch(self):
         plan = self.plan()
         self.dialog.observation["window"] = "different"

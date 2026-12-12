@@ -24,7 +24,7 @@ class BridgeTests(unittest.TestCase):
         self.enterContext(patch("bridge_lock.gettempdir", return_value=state_directory))
 
     def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None,
-                 approved_sample=None, approved_save=None):
+                 approved_sample=None, approved_save=None, profile=None, project_root=None):
         incoming = io.BytesIO(b"".join((json.dumps(item) + "\n").encode() for item in requests))
         outgoing = io.BytesIO()
         plan, plan_id = approved_render or (None, None)
@@ -32,7 +32,7 @@ class BridgeTests(unittest.TestCase):
         clip_plan, clip_id = approved_clip or (None, None)
         sample_plan, sample_id = approved_sample or (None, None)
         save_plan, save_id = approved_save or (None, None)
-        options = SimpleNamespace(liveops="ops.exe", livecontrol="control.exe", config="library.toml",
+        options = SimpleNamespace(profile=profile, project_root=project_root, liveops="ops.exe", livecontrol="control.exe", config="library.toml",
                                   approved_render_plan=plan, approved_render_id=plan_id, set_open_plan=set_open_plan,
                                   approved_set_open_id=open_id, live_executable=executable,
                                   clip_create_plan=clip_plan, approved_clip_create_id=clip_id,
@@ -40,6 +40,77 @@ class BridgeTests(unittest.TestCase):
                                   approved_save_as_plan=save_plan, approved_save_as_id=save_id)
         serve(options, incoming, outgoing)
         return [json.loads(line) for line in outgoing.getvalue().splitlines()]
+
+    def profile(self, name, *calls, **kwargs):
+        return self.exchange(request(1, "initialize", protocolVersion="2025-06-18"),
+                             {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                             request(2, "tools/list"),
+                             *(request(i, "tools/call", name=tool, arguments=args)
+                               for i, (tool, args) in enumerate(calls, 3)), profile=name, **kwargs)[1:]
+
+    def test_offline_scope_and_exact_arguments(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        with patch("abletonops_mcp.subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"{}")) as run:
+            listing, *responses = self.profile("offline",
+                ("liveops_list_sets", {"include_backups": False}),
+                ("liveops_list_sets", {"include_backups": True}),
+                ("liveops_find_samples", {"query": "--kick", "limit": 5}),
+                ("livecontrol_inspect", {}), ("livecontrol_doctor", {}),
+                ("liveops_list_sets", {"root": "..", "include_backups": False}),
+                ("liveops_list_sets", {"include_backups": "false"}),
+                ("liveops_find_samples", {"query": "kick", "limit": True}),
+                ("liveops_find_samples", {"query": "kick", "limit": 101}), project_root=root)
+            self.assertTrue(all(t["name"].startswith("liveops_") for t in listing["result"]["tools"]))
+            self.assertEqual(run.call_count, 3)
+            commands = [c.args[0] for c in run.call_args_list]
+            self.assertTrue(all(cmd[0] == "ops.exe" for cmd in commands))
+            self.assertNotIn("--include-backups", commands[0])
+            self.assertIn("--include-backups", commands[1])
+            self.assertEqual(commands[2][-7:], ["--type", "sample", "--limit", "5", "--json", "--", "--kick"])
+            self.assertTrue(all(r["error"]["code"] == -32602 for r in responses[3:]))
+
+    def test_live_read_validates_and_scopes_clip_requests(self):
+        slot = {"observation_id": "current", "track": "Sub Bass", "scene": 7}
+        opened = {"status": "open_observed", "set": "Fixture.als", "observation_id": "current"}
+        def run(command, **kwargs):
+            return subprocess.CompletedProcess([], 0, json.dumps(opened if command[0] == "ops.exe" else {}).encode())
+        with patch("abletonops_mcp.subprocess.run", side_effect=run) as cli:
+            listing, *results = self.profile("live-read", ("livecontrol_doctor", {}),
+                ("livecontrol_read_clip", slot), ("livecontrol_select_pitch", slot | {"pitch": 36}),
+                ("livecontrol_inspect", {"observation_id": "invented"}),
+                ("livecontrol_read_clip", slot | {"scene": 0}),
+                ("livecontrol_select_pitch", slot | {"pitch": 128}),
+                ("livecontrol_read_clip", slot | {"track": " "}),
+                ("livecontrol_preview_clip_create", {}), ("livecontrol_apply_clip_create", {}),
+                ("livecontrol_read_clip", slot | {"observation_id": "stale"}), set_open_plan="open.json")
+            self.assertTrue(all("apply" not in t["name"] for t in listing["result"]["tools"]))
+            commands = [c.args[0] for c in cli.call_args_list if c.args[0][0] == "control.exe"]
+            self.assertEqual(len(commands), 3)
+            self.assertIn("--track=Sub Bass", commands[1])
+            self.assertEqual(commands[2][-2:], ["--pitch", "36"])
+            self.assertTrue(all(r["error"]["code"] == -32602 for r in results[3:-1]))
+            self.assertEqual(results[-1]["result"]["structuredContent"]["error"]["code"], "set_changed")
+
+    def test_preview_rejects_malformed_notes_before_live_contact(self):
+        note = {"pitch": 60, "start": 0, "duration": 1, "velocity": 80, "mute": False}
+        for clip in ({}, {"length_beats": -1, "notes": []}, {"length_beats": 4, "notes": [60]},
+                     {"length_beats": 4, "notes": [note | {"pitch": True}]},
+                     {"length_beats": 4, "notes": [note | {"pitch": 128}]},
+                     {"length_beats": 4, "notes": [note | {"start": float("nan")}]}):
+            with self.subTest(clip=clip), patch("abletonops_mcp.subprocess.run") as run:
+                args = {"clip": clip, "track": "Bass", "scene": 2, "observation_id": "current"}
+                _, blocked = self.profile("preview", ("livecontrol_preview_clip_create", args),
+                                          set_open_plan="open.json")
+                self.assertEqual(blocked["error"]["code"], -32602)
+                run.assert_not_called()
+
+    def test_preview_rejects_apply_even_with_approval_configured(self):
+        with patch("abletonops_mcp.subprocess.run") as run:
+            listing, blocked = self.profile("preview", ("livecontrol_apply_clip_create", {"plan_id": "id"}),
+                                            set_open_plan="open.json", approved_clip=("clip.json", "id"))
+            self.assertIn("livecontrol_preview_clip_create", [t["name"] for t in listing["result"]["tools"]])
+            self.assertEqual(blocked["error"]["code"], -32602)
+            run.assert_not_called()
 
     def test_discovery_and_calls_delegate_to_fixed_commands(self):
         with patch("abletonops_mcp.subprocess.run", side_effect=[
@@ -352,6 +423,12 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(outputs[3]["error"]["code"], -32602)
         self.assertEqual(sum(call.args[0][1:3] == ["clip", "create"] for call in cli.call_args_list), 1)
 
+        results = iter([opened, before, opened])
+        with patch("abletonops_mcp.subprocess.run", side_effect=apply_cli) as cli:
+            retried = self.exchange(init, ready, apply, set_open_plan="open-plan.json", approved_clip=approval)
+            self.assertIn("already attempted", retried[-1]["error"]["message"])
+            self.assertFalse(any(c.args[0][1:3] == ["clip", "create"] for c in cli.call_args_list))
+
     def test_save_as_handoff_retires_the_old_scope_and_verifies_saved_files(self):
         init = request(1, "initialize", protocolVersion="2025-06-18")
         ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
@@ -455,7 +532,7 @@ class BridgeTests(unittest.TestCase):
         init = request(1, "initialize", protocolVersion="2025-06-18")
         ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
         path = Path(self.enterContext(TemporaryDirectory())) / "save.json"
-        plan = {"status": "save_as_plan", "source": "Fixture.als",
+        plan = {"schema": 2, "status": "save_as_plan", "source": "Fixture.als",
                 "prepared_dialog": {"observation_id": "reviewed"}}
         plan_id = _clip_plan_id(plan)
         path.write_text(json.dumps(plan | {"id": plan_id}), encoding="utf-8")

@@ -47,6 +47,12 @@ python -m ruff check --config .github/ruff-design-smells.toml --output-format co
 
 For a hosted report, open **Actions → Design smells → Run workflow** and select the run to see its summary.
 
+### Refactor review · 12 December 2026
+
+The scan declined from 30 threshold crossings to 17. Both CLI modules pass all three thresholds. The [local comparator](../../tools/check-complexity.py) keys each existing exception by module, function and rule, so moving a function within the same file does not reset its score. Review new or increased scores before changing the [baseline](../../tools/complexity-baseline.json). Keep a smaller score when a finding is resolved. The hosted workflow remains advisory.
+
+Remaining candidates include ordered Session guards, archive scans and retirement, configuration and asset validation. Retain the order of freshness checks, writes and read-back. Review those routines when their policies change and rerun the associated partial-write or stale-input cases. CLI parsing and dispatch stay in the two entry modules. `livecontrol.integration` owns the small shared host and WAV interface. The optional sample hook still requires a separate compatible Remote Script installation.
+
 ### Initial triage
 
 The first scan on 6 December 2026 reported 23 threshold crossings. Some functions triggered several rules.

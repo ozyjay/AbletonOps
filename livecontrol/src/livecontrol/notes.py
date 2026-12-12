@@ -28,8 +28,11 @@ class Clip:
         return {"length_beats": self.length_beats, "notes": [note._asdict() for note in self.notes]}
 
 
-def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=None, seed=None):
-    """Preview a transform of a portable five-field payload."""
+def _fits(start: float, duration: float, length: float) -> bool:
+    return 0 <= start < length and duration > 0 and float32(start + duration) <= length
+
+
+def _validate_transform(operation, amount, pitch, start, end, grid, seed, bar_length):
     if (any(value is not None and not math.isfinite(value) for value in (amount, start, end, grid))
             or (pitch is not None and not 0 <= pitch <= 127)
             or (start is not None and end is not None and start >= end)):
@@ -43,6 +46,36 @@ def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=No
     if operation == "humanize" and (seed is None or amount < 0):
         raise LiveControlError("usage", "Humanization needs a seed and a nonnegative beat range.")
 
+    if bar_length is not None and operation != "shift":
+        raise LiveControlError("usage", "--bar-starts is available on shift only.")
+
+def _edit_note(note, operation, amount, start, grid, rng):
+    if operation == "transpose":
+        note = note._replace(pitch=note.pitch + int(amount))
+    elif operation == "shift":
+        note = note._replace(start=note.start + amount)
+    elif operation == "stretch":
+        anchor = start if start is not None else 0
+        note = note._replace(start=anchor + (note.start - anchor) * amount,
+                             duration=note.duration * amount)
+    elif operation == "trim":
+        note = note._replace(duration=min(note.duration, amount))
+    elif operation == "velocity":
+        note = note._replace(velocity=max(0, min(127, note.velocity + amount)))
+    elif operation == "humanize":
+        note = note._replace(start=note.start + rng.uniform(-amount, amount))
+    elif operation == "quantize":
+        try:
+            position = math.floor(note.start / grid + 0.5) * grid
+        except OverflowError as error:
+            raise LiveControlError("usage", "The quantization grid is too small.") from error
+        note = note._replace(start=note.start + (position - note.start) * amount)
+    return note
+
+
+def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=None, seed=None, *, bar_length=None):
+    """Preview a transform of a portable five-field payload."""
+    _validate_transform(operation, amount, pitch, start, end, grid, seed, bar_length)
     rng = random.Random(seed)
     changed = []
     notes = []
@@ -50,31 +83,12 @@ def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=No
         note = original
         if ((pitch is None or original.pitch == pitch)
                 and (start is None or original.start >= start)
-                and (end is None or original.start < end)):
-            if operation == "transpose":
-                note = note._replace(pitch=note.pitch + int(amount))
-            elif operation == "shift":
-                note = note._replace(start=note.start + amount)
-            elif operation == "stretch":
-                anchor = start if start is not None else 0
-                note = note._replace(start=anchor + (note.start - anchor) * amount,
-                                     duration=note.duration * amount)
-            elif operation == "trim":
-                note = note._replace(duration=min(note.duration, amount))
-            elif operation == "velocity":
-                note = note._replace(velocity=max(0, min(127, note.velocity + amount)))
-            elif operation == "humanize":
-                note = note._replace(start=note.start + rng.uniform(-amount, amount))
-            elif operation == "quantize":
-                try:
-                    position = math.floor(note.start / grid + 0.5) * grid
-                except OverflowError as error:
-                    raise LiveControlError("usage", "The quantization grid is too small.") from error
-                note = note._replace(start=note.start + (position - note.start) * amount)
+                and (end is None or original.start < end)
+                and (bar_length is None or original.start % bar_length == 0)):
+            note = _edit_note(original, operation, amount, start, grid, rng)
         try:
             note = note._replace(start=float32(note.start), duration=float32(note.duration))
-            fits = (0 <= note.pitch <= 127 and 0 <= note.start < clip.length_beats and note.duration > 0
-                    and float32(note.start + note.duration) <= clip.length_beats)
+            fits = 0 <= note.pitch <= 127 and _fits(note.start, note.duration, clip.length_beats)
         except (OverflowError, struct.error):
             fits = False
         if not fits:
@@ -136,11 +150,10 @@ def load_clip(path):
             velocity = _number(note["velocity"], f"{label} velocity")
             if not 0 <= note["velocity"] <= 127:
                 raise ValueError(f"{label} velocity must be from 0 to 127.")
-            # JSON emitted from an OSC float can round the decimal spelling up at an exact boundary.
-            release = float(note["start"]) + float(note["duration"])
-            if (not 0 <= start < length or duration <= 0
-                    or release > float(data["length_beats"])
-                    or float32(start + duration) > length):
+            # Only exempt already-normalized wire values from a second, higher-precision release check.
+            raw = float(note["start"]), float(note["duration"]), float(data["length_beats"])
+            if (not _fits(start, duration, length)
+                    or (raw[0] + raw[1] > raw[2] and raw != (start, duration, length))):
                 raise ValueError(f"{label} must have positive duration and fit within the clip.")
             notes.append(Note(pitch, start, duration, velocity, mute))
         return Clip(length, tuple(notes))

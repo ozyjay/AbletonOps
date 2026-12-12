@@ -12,6 +12,7 @@ from .capabilities import report
 from .delivery import export_midi, inspect_stems
 from .errors import LiveControlError
 from .notes import load_clip, transform
+from .timing import bar_beats, timeline
 from .session import Session, TRACK_FIELDS, LAUNCH_FIELDS, AUDIO_FIELDS
 
 
@@ -53,62 +54,81 @@ def add_set_commands(commands):
             action.add_argument("--json", action="store_true")
             if (group in ("track", "device") and name != "create") or (group == "arrangement" and name in ("list", "take-lanes")):
                 add_track_selector(action)
-            if name == "rename-locator":
-                action.add_argument("--beat", required=True, type=float, help="exact song beat from arrangement locators")
-                action.add_argument("--from-name", required=True, help="current locator name")
-                action.add_argument("--name", required=True, help="new locator name")
-                action.add_argument("--dry-run", action="store_true")
-            if name == "place-scenes":
-                action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
-                                    nargs=2, action="append", required=True)
-                action.add_argument("--dry-run", action="store_true")
-            if group == "mix" and name != "snapshot":
-                action.add_argument("--snapshot", required=True)
-                if name == "recall":
-                    action.add_argument("--dry-run", action="store_true")
-            if (group == "scene" and name != "create") or name == "launch-scene":
-                action.add_argument("--scene", required=True, type=int)
-            if name in ("create", "duplicate", "delete", "set", "send", "route", "seek", "loop", "recording"):
-                action.add_argument("--dry-run", action="store_true")
-            if name == "create" and group == "track":
-                action.add_argument("--kind", required=True, choices=("audio", "midi"))
-            if name == "set" and group in ("track", "scene"):
-                action.add_argument("--property", required=True,
-                                    choices=TRACK_FIELDS if group == "track" else ("name", "color"))
-                action.add_argument("--value", required=True, type=json_scalar)
-            if name == "send":
-                action.add_argument("--send", required=True, type=int)
-                action.add_argument("--value", type=float)
-            if name == "route":
-                action.add_argument("--port", required=True,
-                                    choices=("input-type", "input-channel", "output-type", "output-channel"))
-                action.add_argument("--value", required=True)
-            if group == "device" and name != "list":
-                action.add_argument("--device", required=True, type=int)
-                if name == "set":
-                    action.add_argument("--parameter", required=True, type=int)
-                    action.add_argument("--value", required=True, type=float)
-            if name == "seek":
-                action.add_argument("--beat", required=True, type=float)
-            if name == "loop":
-                action.add_argument("--start", type=float)
-                action.add_argument("--length", type=float)
-                action.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=None)
-            if name == "recording":
-                action.add_argument("--mode", choices=("session_record", "record_mode", "arrangement_overdub"))
-                action.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=None)
+            _add_position_arguments(action, group, name)
+            _add_edit_arguments(action, group, name)
+            _add_transport_arguments(action, name)
 
 
-def run_set_command(session, args):
+def _add_position_arguments(action, group, name):
+    if name == "rename-locator":
+        action.add_argument("--beat", required=True, type=float, help="exact song beat from arrangement locators")
+        action.add_argument("--from-name", required=True, help="current locator name")
+        action.add_argument("--name", required=True, help="new locator name")
+        action.add_argument("--dry-run", action="store_true")
+    if name == "place-scenes":
+        action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
+                            nargs=2, action="append", required=True)
+        action.add_argument("--dry-run", action="store_true")
+    if group == "mix" and name != "snapshot":
+        action.add_argument("--snapshot", required=True)
+        if name == "recall":
+            action.add_argument("--dry-run", action="store_true")
+    if (group == "scene" and name != "create") or name == "launch-scene":
+        action.add_argument("--scene", required=True, type=int)
+
+
+def _add_transport_arguments(action, name):
+    if name == "seek":
+        action.add_argument("--beat", required=True, type=float)
+    if name == "loop":
+        action.add_argument("--start", type=float)
+        action.add_argument("--length", type=float)
+        action.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=None)
+    if name == "recording":
+        action.add_argument("--mode", choices=("session_record", "record_mode", "arrangement_overdub"))
+        action.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=None)
+
+
+def _add_edit_arguments(action, group, name):
+    if name in ("create", "duplicate", "delete", "set", "send", "route", "seek", "loop", "recording"):
+        action.add_argument("--dry-run", action="store_true")
+    if name == "create" and group == "track":
+        action.add_argument("--kind", required=True, choices=("audio", "midi"))
+    if name == "set" and group in ("track", "scene"):
+        action.add_argument("--property", required=True,
+                            choices=TRACK_FIELDS if group == "track" else ("name", "color"))
+        action.add_argument("--value", required=True, type=json_scalar)
+    if name == "send":
+        action.add_argument("--send", required=True, type=int)
+        action.add_argument("--value", type=float)
+    if name == "route":
+        action.add_argument("--port", required=True,
+                            choices=("input-type", "input-channel", "output-type", "output-channel"))
+        action.add_argument("--value", required=True)
+    if group == "device" and name != "list":
+        action.add_argument("--device", required=True, type=int)
+        if name == "set":
+            action.add_argument("--parameter", required=True, type=int)
+            action.add_argument("--value", required=True, type=float)
+
+
+def _arguments(args: argparse.Namespace) -> dict:
     arguments = vars(args).copy()
     for key in ("command", "action", "timeout", "json"):
         arguments.pop(key)
+    return arguments
+
+
+def run_set_command(session: Session, args: argparse.Namespace) -> dict:
+    arguments = _arguments(args)
     handler = {
         "song": session.song_command, "transport": session.transport_command,
         "track": session.track_command, "scene": session.scene_command,
         "device": session.device_command, "arrangement": session.arrangement_command,
         "mix": session.mix_command, "envelope": session.envelope_command, "warp": session.warp_command,
-    }[args.command]
+    }.get(args.command)
+    if handler is None:
+        raise LiveControlError("usage", "Unsupported Set command.")
     if args.command == "mix" and "snapshot" in arguments:
         try:
             arguments["snapshot"] = json.loads(Path(arguments["snapshot"]).read_text(encoding="utf-8-sig"))
@@ -170,6 +190,13 @@ def parser():
     commands.add_parser("capabilities", help="report available operations and host evidence").add_argument(
         "--json", action="store_true")
     add_hook_commands(commands)
+    _add_offline_commands(commands)
+    add_set_commands(commands)
+    _add_clip_commands(commands)
+    return root
+
+
+def _add_offline_commands(commands):
     preview = commands.add_parser("transform", help="preview a local MIDI note-file transform")
     preview.add_argument("operation", choices=("transpose", "shift", "trim", "stretch",
                                                "quantize", "velocity", "humanize"))
@@ -180,6 +207,14 @@ def parser():
     preview.add_argument("--before-beat", type=float)
     preview.add_argument("--grid", type=float)
     preview.add_argument("--seed", type=int)
+    preview.add_argument("--bar-starts", metavar="METER", help="shift only bar starts in this meter, e.g. 4/4")
+    timing = commands.add_parser("timing", help="compute quarter-note offsets and duration at constant tempo")
+    timing.add_argument("--meter", required=True)
+    timing.add_argument("--bars", type=int, required=True)
+    timing.add_argument("--section-bars", type=int, default=1)
+    timing.add_argument("--subdivision", type=int, default=8, help="note denominator (8 for eighth notes)")
+    timing.add_argument("--bpm", type=float, required=True)
+    timing.add_argument("--json", action="store_true")
     preview.add_argument("--json", action="store_true")
     delivery = commands.add_parser("delivery", help="check rendered files")
     delivery_actions = delivery.add_subparsers(dest="action", required=True)
@@ -193,7 +228,9 @@ def parser():
     stems.add_argument("--channels", type=int)
     stems.add_argument("--frames", type=int)
     stems.add_argument("--json", action="store_true")
-    add_set_commands(commands)
+
+
+def _add_clip_commands(commands):
     clip = commands.add_parser("clip", help="work with Session clips")
     actions = clip.add_subparsers(dest="action", required=True)
     for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region",
@@ -211,55 +248,97 @@ def parser():
         else:
             action.add_argument("--scene", required=True, type=int, help="one-based scene number")
         action.add_argument("--json", action="store_true")
-        if name == "create":
-            action.add_argument("--notes", required=True, help="path to a JSON note file")
-            action.add_argument("--dry-run", action="store_true", help="check the edit without applying it")
-        if name == "read":
-            action.add_argument("--extended", action="store_true", help="include Live note IDs and extended MIDI fields")
-        if name == "playback-region":
-            action.add_argument("--start", type=float, dest="start_marker", metavar="BEAT")
-            action.add_argument("--end", type=float, dest="end_marker", metavar="BEAT")
-            action.add_argument("--loop-start", type=float, metavar="BEAT")
-            action.add_argument("--loop-end", type=float, metavar="BEAT")
-            action.add_argument("--looping", action=argparse.BooleanOptionalAction, default=None)
-        if name == "shift":
-            selection = action.add_mutually_exclusive_group()
-            selection.add_argument("--chord", type=int, help="one-based onset group, in playback order")
-            selection.add_argument("--from-beat", type=float, help="include notes starting at or after this beat offset")
-            action.add_argument("--chord-window", type=float, help="maximum spread from the first onset (default 0.25 beats)")
-            action.add_argument("--beats", required=True, type=float,
-                                help="signed offset in beats, negative moves earlier")
-            action.add_argument("--in-place", action="store_true", help="shift by Live note ID using the optional hook")
-        if name in ("settings", "audio-set"):
-            fields = LAUNCH_FIELDS if name == "settings" else AUDIO_FIELDS
-            action.add_argument("--property", choices=fields)
-            action.add_argument("--value", type=json_scalar)
-        if name == "select":
-            action.add_argument("--pitch", type=int)
-            action.add_argument("--from-beat", type=float)
-            action.add_argument("--before-beat", type=float)
-            action.add_argument("--min-duration", type=float)
-            action.add_argument("--min-velocity", type=float)
-            action.add_argument("--muted", action=argparse.BooleanOptionalAction, default=None)
-        if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set"):
-            action.add_argument("--dry-run", action="store_true")
-    return root
+        _add_clip_options(action, name)
 
 
-def run(args, backend_factory: BackendFactory = open_backend):
-    if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
-        raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
+def _add_clip_options(action, name):
+    if name == "create":
+        action.add_argument("--notes", required=True, help="path to a JSON note file")
+        action.add_argument("--dry-run", action="store_true", help="check the edit without applying it")
+    if name == "read":
+        action.add_argument("--extended", action="store_true", help="include Live note IDs and extended MIDI fields")
+    if name == "playback-region":
+        action.add_argument("--start", type=float, dest="start_marker", metavar="BEAT")
+        action.add_argument("--end", type=float, dest="end_marker", metavar="BEAT")
+        action.add_argument("--loop-start", type=float, metavar="BEAT")
+        action.add_argument("--loop-end", type=float, metavar="BEAT")
+        action.add_argument("--looping", action=argparse.BooleanOptionalAction, default=None)
+    if name == "shift":
+        selection = action.add_mutually_exclusive_group()
+        selection.add_argument("--chord", type=int, help="one-based onset group, in playback order")
+        selection.add_argument("--from-beat", type=float, help="include notes starting at or after this beat offset")
+        action.add_argument("--chord-window", type=float, help="maximum spread from the first onset (default 0.25 beats)")
+        action.add_argument("--beats", required=True, type=float,
+                            help="signed offset in beats, negative moves earlier")
+        action.add_argument("--in-place", action="store_true", help="shift by Live note ID using the optional hook")
+    if name in ("settings", "audio-set"):
+        fields = LAUNCH_FIELDS if name == "settings" else AUDIO_FIELDS
+        action.add_argument("--property", choices=fields)
+        action.add_argument("--value", type=json_scalar)
+    if name == "select":
+        action.add_argument("--pitch", type=int)
+        action.add_argument("--from-beat", type=float)
+        action.add_argument("--before-beat", type=float)
+        action.add_argument("--min-duration", type=float)
+        action.add_argument("--min-velocity", type=float)
+        action.add_argument("--muted", action=argparse.BooleanOptionalAction, default=None)
+    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set"):
+        action.add_argument("--dry-run", action="store_true")
+
+
+def _offline(args: argparse.Namespace) -> dict:
     if args.command == "capabilities":
         return report()
-    if args.command == "bridge":
+    if args.command == "bridge" and args.action == "stage":
         return stage_extension(args.abletonosc, args.output)
+    if args.command == "timing":
+        return timeline(args.meter, args.bars, args.section_bars, args.subdivision, args.bpm)
     if args.command == "transform":
         return transform(load_clip(args.notes), args.operation, args.amount, args.pitch,
-                         args.from_beat, args.before_beat, args.grid, args.seed)
+                         args.from_beat, args.before_beat, args.grid, args.seed,
+                         bar_length=bar_beats(args.bar_starts) if args.bar_starts is not None else None)
     if args.command == "delivery":
         if args.action == "export-midi":
             return export_midi(load_clip(args.notes), args.output)
-        return inspect_stems(args.paths, args.sample_rate, args.channels, args.frames)
+        if args.action == "inspect-stems":
+            return inspect_stems(args.paths, args.sample_rate, args.channels, args.frames)
+    raise LiveControlError("usage", "Unsupported offline operation.")
+
+
+def _clip_command(session: Session, args: argparse.Namespace, clip) -> dict:
+    action = args.action
+    if action == "create":
+        return session.create(args.track, args.scene, clip, args.dry_run)
+    if action in ("launch", "stop"):
+        return session.playback(args.track, args.scene, action)
+    if args.action == "select":
+        return session.select_notes(args.track, args.scene, args.pitch, args.from_beat,
+                                    args.before_beat, args.min_duration, args.min_velocity, args.muted)
+    if args.action in ("settings", "audio", "audio-set"):
+        return session.clip_properties(args.track, args.scene, args.action,
+                                       getattr(args, "property", None), getattr(args, "value", None),
+                                       getattr(args, "dry_run", False))
+    if args.action == "playback-region":
+        changes = {key: getattr(args, key) for key in
+                   ("start_marker", "end_marker", "loop_start", "loop_end", "looping")
+                   if getattr(args, key) is not None}
+        return session.playback_region(args.track, args.scene, changes, args.dry_run)
+    handlers = {
+        "read": session.read, "status": session.clip_status, "audition": session.audition,
+        "diff": session.diff, "duplicate": session.duplicate, "move": session.move,
+        "clear": session.clear, "find-empty": session.find_empty, "diagnose": session.diagnose,
+        "shift": session.shift,
+    }
+    if action not in handlers:
+        raise LiveControlError("usage", f"Unsupported clip action: {action}.")
+    return handlers[action](**_arguments(args))
+
+
+def run(args: argparse.Namespace, backend_factory: BackendFactory = open_backend) -> dict:
+    if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
+        raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
+    if args.command in {"capabilities", "bridge", "transform", "delivery", "timing"}:
+        return _offline(args)
     clip = load_clip(args.notes) if args.command == "clip" and args.action == "create" else None
     with backend_factory(args.timeout) as backend:
         if args.command == "doctor":
@@ -270,44 +349,7 @@ def run(args, backend_factory: BackendFactory = open_backend):
             return session.inspect()
         if args.command != "clip":
             return run_set_command(session, args)
-        if args.action == "read":
-            return session.read(args.track, args.scene, args.extended)
-        if args.action in ("launch", "stop"):
-            return session.playback(args.track, args.scene, args.action)
-        if args.action == "status":
-            return session.clip_status(args.track, args.scene)
-        if args.action == "audition":
-            return session.audition(args.track, args.from_scene, args.to_scene, args.bars)
-        if args.action == "diff":
-            return session.diff(args.track, args.from_scene, args.to_scene, args.bars)
-        if args.action == "duplicate":
-            return session.duplicate(args.track, args.from_scene, args.to_scene, args.dry_run)
-        if args.action == "move":
-            return session.move(args.track, args.from_scene, args.to_scene, args.dry_run)
-        if args.action == "clear":
-            return session.clear(args.track, args.scene, args.dry_run)
-        if args.action == "find-empty":
-            return session.find_empty(args.track, args.from_scene)
-        if args.action == "diagnose":
-            return session.diagnose(args.track, args.scene)
-        if args.action == "select":
-            return session.select_notes(args.track, args.scene, args.pitch, args.from_beat,
-                                        args.before_beat, args.min_duration, args.min_velocity, args.muted)
-        if args.action in ("settings", "audio", "audio-set"):
-            return session.clip_properties(args.track, args.scene, args.action,
-                                           getattr(args, "property", None), getattr(args, "value", None),
-                                           getattr(args, "dry_run", False))
-        if args.action == "playback-region":
-            changes = {key: getattr(args, key) for key in
-                       ("start_marker", "end_marker", "loop_start", "loop_end", "looping")
-                       if getattr(args, key) is not None}
-            return session.playback_region(args.track, args.scene, changes, args.dry_run)
-        if args.action == "shift":
-            return session.shift(args.track, args.scene, args.beats, args.dry_run,
-                                 args.chord, args.from_beat, args.chord_window, args.in_place)
-        if args.action == "create":
-            return session.create(args.track, args.scene, clip, args.dry_run)
-        raise LiveControlError("usage", f"Unsupported clip action: {args.action}.")
+        return _clip_command(session, args, clip)
 
 
 def main(argv=None):

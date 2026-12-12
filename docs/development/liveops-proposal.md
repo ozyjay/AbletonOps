@@ -85,6 +85,23 @@ LiveOps would extend its config-owned SQLite catalogue with Browser observations
 
 For all increments keep capability reporting and host verification distinct from design targets. Add focused offline contract and failure tests, run checkout and installed-wheel checks, then qualify in a disposable Set using the [LiveControl verification guide](../../livecontrol/docs/verification.md). Record gaps by build and asset class. Do not expand scope to autonomous installation, proprietary vendor libraries or semantic indexing before the core workflow is established.
 
+### Local model evidence and adapter tests
+
+On 12 December 2026, the local Ollama comparison recorded 84 requests across eight runs. The inputs were `GEMMA.md`, `gemma-cases.csv` and `gemma-runs.csv` under `.local-checks/qwen4/`. The case totals and warm medians agree with the run summaries. The tools were simulated, Live was closed and OpenCode did not execute the requests. Each condition ran once at temperature 0 and seed 42. Reversing the tool list repeated the same tasks. Scores describe these prompts only.
+
+| Probe | Gemma 4 E2B | Gemma 4 E4B |
+| --- | ---: | ---: |
+| Base suite | 7/12 | 8/12 |
+| CLI arguments in exact documented order | 1/10 | 5/10 |
+| Named fields, original order | 6/10 | 10/10 |
+| Named fields, reversed order | 5/10 | 8/10 |
+| Saved inventory and sample search, both named orders | 0/6 | 6/6 |
+| LiveControl tasks, both named orders | 11/14 | 12/14 |
+
+The original trial favoured E4B for supervised selection. E2B had lower warm medians with named fields (91 ms in each order versus 182 and 167 ms) and lower peak total GPU memory across rounds (4,104 versus 5,886 MiB). These measurements include failed responses and exclude Live playback. E2B chose `doctor` on all six offline requests. E4B chose it on the reversed preview and timeout probes. Both models sometimes put a whole command in one argument. The argument score also penalised flag reordering. Neither model had a create tool available for a new call in the named trials.
+
+The [restricted MCP profiles](../../sdk/experiments/README.md#supervised-profiles) now bind inventory to the operator's root and separate saved-file requests from Live observation. The [tracked benchmark](../../sdk/experiments/benchmark_agent.py) exercises the advertised schemas in three orders. The preview takes a clip object and current Set observation. Keep the historical cases and results separate from the [follow-up qualification](../../livecontrol/docs/verification.md#12-december-2026-cli-refactor). The installed OpenCode check covered a supervised preview. Browser resource loading remains a separate phase 5 check.
+
 ## Project and Set lifecycle
 
 A Project is a folder that can contain multiple `.als` Sets and shared media. Inventory under configured roots using `Ableton Project Info` as a marker, supporting nested Set locations and reporting unmatched `.als` files separately. A saved Set record starts with path, size and modification time. Active Set inspection can add live observations once the identity is established. Keep proprietary Set files and Project metadata opaque.
@@ -203,6 +220,12 @@ The live AbletonOSC server returned an unknown-address error for `/live/song/get
 The installed `archive dependencies` command classified the WAV path observed in `LC Audio Fixture Copy` as external to the restored Project. Its coverage is limited to supplied observations. The 26 checkout and installed tests cover file location, missing and unknown media, and unresolved runtime requirements. The initial report is in `.local-checks/dependencies-d1feadf7/restored-dependencies.json`. [Dependency report usage](../../liveops/README.md#snapshot-and-restore-a-saved-project)
 
 Live's Collect All and Save ran on each restored Set with files from elsewhere, other Projects and the User Library enabled and Factory Packs excluded. Both collected Sets reopened in Live and displayed the Arrangement waveform. LiveControl read the Session clip's 96,000-frame WAV under `Restored Project/Samples/Imported` and a four-beat Arrangement clip starting at song beat 8 in both Sets. The dependency reports classified the observed path as internal. Inspection of the saved Sets found that both Session and Arrangement references use the project-relative `Samples/Imported/LC Test Signal.wav`. The collected WAV matched the generated source WAV by SHA-256, and both snapshot Sets retained their baseline hashes. The unwarped Session clip's reported end marker changed from 4.0 to 2.0 during collection. Its reported loop end stayed at 2.0. The collection and reopen read-backs are under `.local-checks/archive-host-verification`. The subsequent [portability check](#project-and-set-lifecycle) repeated playback with the external fallback temporarily unavailable.
+
+### Save As recovery verified on 12 December 2026
+
+The [Save As tests](../../liveops/tests/test_set_save.py) now exercise concurrent copies of the same plan, interruption during both polling and read-back, verification of old plans, and an uncertain dialog reply. A shared per-user reservation replaces the former receipt beside the plan. Schema 2 binds that change to the approved ID. Apply rejects old plans before interacting with the dialog. Verification remains available. [Upgrade and recovery procedure](../../liveops/README.md#verify-a-guided-save-as)
+
+The [installed check](../../livecontrol/docs/verification.md#12-december-2026-cli-refactor) used a fresh sibling file in a disposable Project. The interruption and concurrent dispatch checks used doubles. Retain the attempt receipt and inspect the active Set before any new approval.
 
 ## Phased MVPs and acceptance tests
 

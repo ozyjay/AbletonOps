@@ -70,6 +70,10 @@ def _library_parser(commands) -> None:
     plan.add_argument("--observed-set-title", help="Set title observed in Live when taking the inspection.")
     plan.add_argument("--expect-parameter", type=_preset_parameter, action="append", default=[],
                       help="Expected preset parameter as NAME=VALUE. Repeat for each value to check.")
+    _load_parser(actions)
+
+
+def _load_parser(actions) -> None:
     sample = actions.add_parser("plan-sample-load", help="Preview automated audio import through the sample bridge.")
     sample.add_argument("--config", type=Path)
     sample.add_argument("--root", required=True)
@@ -198,20 +202,10 @@ def _set_parser(commands):
             action.add_argument("--live-executable", type=Path, help="Installed Live executable for a cold open.")
 
 
-def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    parser = Parser(prog="liveops", description="Inventory saved Ableton Live Sets and library files.")
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("capabilities", help="Report execution routes and recorded host verification.").add_argument(
-        "--json", action="store_true", help="Print compact JSON.")
-    list_sets = commands.add_parser("list-sets", help="Scan a folder for saved Sets.")
-    list_sets.add_argument("--root", action="append", required=True, type=Path, help="Folder to scan.")
-    list_sets.add_argument("--include-backups", action="store_true", help="Include Project Backup folders.")
-    list_sets.add_argument("--json", action="store_true", help="Print compact JSON.")
-    _library_parser(commands)
-    _set_parser(commands)
-    _render_parser(commands)
+type Outcome = tuple[dict, int]
+
+
+def _archive_parser(commands) -> None:
     archive = commands.add_parser("archive", help="Snapshot, restore or retire a saved Project.")
     archive_actions = archive.add_subparsers(dest="action", required=True)
     for action in ("snapshot", "restore", "retire"):
@@ -233,91 +227,142 @@ def main(argv: list[str] | None = None) -> int:
                               help="Read recorded file paths in this saved Set within the Project.")
     dependencies.add_argument("--requires", type=_runtime_requirement, action="append", default=[])
     dependencies.add_argument("--json", action="store_true")
+
+
+def build_parser() -> Parser:
+    parser = Parser(prog="liveops", description="Inventory saved Ableton Live Sets and library files.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("capabilities", help="Report execution routes and recorded host verification.").add_argument(
+        "--json", action="store_true", help="Print compact JSON.")
+    list_sets = commands.add_parser("list-sets", help="Scan a folder for saved Sets.")
+    list_sets.add_argument("--root", action="append", required=True, type=Path, help="Folder to scan.")
+    list_sets.add_argument("--include-backups", action="store_true", help="Include Project Backup folders.")
+    list_sets.add_argument("--json", action="store_true", help="Print compact JSON.")
+    _library_parser(commands)
+    _set_parser(commands)
+    _render_parser(commands)
+    _archive_parser(commands)
+    return parser
+
+
+def _inventory(args: argparse.Namespace) -> Outcome:
+    if len(args.root) != 1:
+        raise UsageError("Specify --root exactly once.")
+    result = scan(args.root[0], include_backups=args.include_backups)
+    return result, int(result["status"] != "complete")
+
+
+def _set_command(args: argparse.Namespace) -> Outcome:
+    if args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
+        return save_as_command(args)
+    if args.action in {"plan-save", "apply-save", "verify-save"}:
+        return save_command(args)
+    try:
+        if args.action == "plan-open":
+            result = plan_set_open(args.root, args.set, args.log, from_set=args.from_set,
+                                   open_dialog=args.open_dialog)
+        elif args.action == "apply-open":
+            result = apply_set_open(args.plan, args.live_executable, expected_plan_id=args.expected_plan_id)
+        elif args.action == "verify-open":
+            result = verify_set_open(args.plan, expected_plan_id=args.expected_plan_id)
+        else:
+            raise UsageError("Unknown Set action.")
+    except (OSError, SetOpenError, DialogError) as error:
+        result = {"status": "rejected", "error": {"code": "set_open_unavailable", "message": str(error)}}
+    return result, int(result["status"] in {"open_unverified", "rejected"})
+
+
+def _archive_command(args: argparse.Namespace) -> Outcome:
+    try:
+        if args.action == "dependencies":
+            result = report_dependencies(args.project, args.media, args.requires, args.saved_sets)
+        elif args.action == "retire":
+            result = retire_project(args.root, args.source, args.destination, args.archive, args.restored,
+                                    expected=args.apply, reviewed=args.confirm_reviewed)
+        elif args.action in {"snapshot", "restore"}:
+            result = project_archive(args.action, args.root, args.source, args.destination, expected=args.apply)
+        else:
+            raise UsageError("Unknown archive action.")
+    except OSError as error:
+        raise ArchiveError(str(error)) from error
+    exit_status = int(any(item["status"] == "unavailable" for item in result.get("saved_sets", [])))
+    return result, exit_status
+
+
+def _guided_plan(args: argparse.Namespace, config, root) -> dict:
+    result = plan_load(config, root, args.relative_path, args.set_title, args.track, args.scene)
+    if (args.inspection is None) != (args.observed_set_title is None):
+        raise UsageError("Provide --inspection and --observed-set-title together.")
+    if args.inspection is not None:
+        result["target_observation"] = inspect_destination(
+            args.inspection, args.observed_set_title, result["destination"])
+    if args.expect_parameter:
+        if result["asset"]["type"] != "preset" or args.inspection is None:
+            raise LoadPlanError("Parameter expectations require an indexed preset and a destination inspection.")
+        values = dict(args.expect_parameter)
+        if len(values) != len(args.expect_parameter):
+            raise LoadPlanError("Supply each expected parameter name once.")
+        result["parameter_expectations"] = values
+    return result
+
+
+def _indexed_command(args: argparse.Namespace) -> Outcome:
+    config = load_config(args.config)
+    roots = config.select(args.root)
+    if args.action == "refresh":
+        status, result = refresh_library(config, roots, args.max_entries)
+        return result, status
+    if args.action == "plan-load":
+        return _guided_plan(args, config, roots[0]), 0
+    if args.action == "plan-sample-load":
+        return plan_sample_load(config, roots[0], args.relative_path, args.track, args.scene, args.set_open_plan), 0
+    if args.action == "search":
+        return search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
+                            owner=config.filename), 0
+    raise UsageError("Unknown library action.")
+
+
+def _library_command(args: argparse.Namespace) -> Outcome:
+    if args.action in {"refresh", "plan-load", "plan-sample-load", "search"}:
+        return _indexed_command(args)
+    if args.action == "verify-load":
+        result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
+    elif args.action == "stage-sample-bridge":
+        result = stage_sample_bridge(args.abletonosc, args.output)
+    elif args.action == "apply-sample-load":
+        result = apply_sample_load(args.plan, args.expected_plan_id)
+        return result, int(result["status"] == "dispatch_unknown")
+    elif args.action == "verify-sample-load":
+        result = verify_automated_sample_load(args.plan, args.expected_plan_id)
+    elif args.action == "verify-device-load":
+        result = verify_device_load(args.plan, args.before, args.after, args.before_chain,
+                                    args.after_chain, args.observed_set_title, args.device_name, args.parameters)
+    elif args.action == "plan-native-device":
+        result = plan_native_device(args.name, args.category, args.set_title, args.track, args.inspection,
+                                    args.observed_set_title, args.before_chain)
+    else:
+        raise UsageError("Unknown library action.")
+    return result, 0
+
+
+def dispatch(args: argparse.Namespace) -> Outcome:
+    if args.command == "capabilities":
+        return report(), 0
+    handler = {"render": render_command, "set": _set_command, "list-sets": _inventory,
+               "archive": _archive_command, "library": _library_command}.get(args.command)
+    if handler is None:
+        raise UsageError("Unknown command.")
+    return handler(args)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    parser = build_parser()
+    args = None
     try:
         args = parser.parse_args(argv)
-        if args.command == "capabilities":
-            result, exit_status = report(), 0
-        elif args.command == "render":
-            result, exit_status = render_command(args)
-        elif args.command == "set" and args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
-            result, exit_status = save_as_command(args)
-        elif args.command == "set" and args.action in {"plan-save", "apply-save", "verify-save"}:
-            result, exit_status = save_command(args)
-        elif args.command == "set":
-            try:
-                if args.action == "plan-open":
-                    result = plan_set_open(args.root, args.set, args.log, from_set=args.from_set,
-                                           open_dialog=args.open_dialog)
-                elif args.action == "apply-open":
-                    result = apply_set_open(args.plan, args.live_executable, expected_plan_id=args.expected_plan_id)
-                else:
-                    result = verify_set_open(args.plan, expected_plan_id=args.expected_plan_id)
-            except (OSError, SetOpenError, DialogError) as error:
-                result = {"status": "rejected", "error": {"code": "set_open_unavailable", "message": str(error)}}
-            exit_status = int(result["status"] in {"open_unverified", "rejected"})
-        elif args.command == "list-sets":
-            if len(args.root) != 1:
-                raise UsageError("Specify --root exactly once.")
-            result = scan(args.root[0], include_backups=args.include_backups)
-            exit_status = 0 if result["status"] == "complete" else 1
-        elif args.command == "archive":
-            try:
-                if args.action == "dependencies":
-                    result = report_dependencies(args.project, args.media, args.requires, args.saved_sets)
-                elif args.action == "retire":
-                    result = retire_project(args.root, args.source, args.destination, args.archive, args.restored,
-                                            expected=args.apply, reviewed=args.confirm_reviewed)
-                else:
-                    result = project_archive(args.action, args.root, args.source, args.destination, expected=args.apply)
-            except OSError as error:
-                raise ArchiveError(str(error)) from error
-            exit_status = int(any(item["status"] == "unavailable" for item in result.get("saved_sets", [])))
-        elif args.action == "verify-load":
-            result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
-            exit_status = 0
-        elif args.action == "stage-sample-bridge":
-            result, exit_status = stage_sample_bridge(args.abletonosc, args.output), 0
-        elif args.action == "apply-sample-load":
-            result = apply_sample_load(args.plan, args.expected_plan_id)
-            exit_status = int(result["status"] == "dispatch_unknown")
-        elif args.action == "verify-sample-load":
-            result, exit_status = verify_automated_sample_load(args.plan, args.expected_plan_id), 0
-        elif args.action == "verify-device-load":
-            result = verify_device_load(args.plan, args.before, args.after, args.before_chain,
-                                        args.after_chain, args.observed_set_title, args.device_name, args.parameters)
-            exit_status = 0
-        elif args.action == "plan-native-device":
-            result = plan_native_device(args.name, args.category, args.set_title, args.track, args.inspection,
-                                        args.observed_set_title, args.before_chain)
-            exit_status = 0
-        else:
-            config = load_config(args.config)
-            roots = config.select(args.root)
-            if args.action == "refresh":
-                exit_status, result = refresh_library(config, roots, args.max_entries)
-            elif args.action == "plan-load":
-                result = plan_load(config, roots[0], args.relative_path, args.set_title, args.track, args.scene)
-                if (args.inspection is None) != (args.observed_set_title is None):
-                    raise UsageError("Provide --inspection and --observed-set-title together.")
-                if args.inspection is not None:
-                    result["target_observation"] = inspect_destination(
-                        args.inspection, args.observed_set_title, result["destination"])
-                if args.expect_parameter:
-                    if result["asset"]["type"] != "preset" or args.inspection is None:
-                        raise LoadPlanError("Parameter expectations require an indexed preset and a destination inspection.")
-                    values = dict(args.expect_parameter)
-                    if len(values) != len(args.expect_parameter):
-                        raise LoadPlanError("Supply each expected parameter name once.")
-                    result["parameter_expectations"] = values
-                exit_status = 0
-            elif args.action == "plan-sample-load":
-                result = plan_sample_load(config, roots[0], args.relative_path, args.track, args.scene,
-                                          args.set_open_plan)
-                exit_status = 0
-            else:
-                result = search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
-                                      owner=config.filename)
-                exit_status = 0
+        result, exit_status = dispatch(args)
     except (UsageError, ConfigError) as error:
         if "--json" in argv:
             code = "usage" if isinstance(error, UsageError) else "config"
@@ -337,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_json({"error": {"code": "index_unavailable", "message": str(error)}}, args.json)
         return 1
     except KeyboardInterrupt:
-        if args.command not in {"library", "archive", "render"}:
+        if args is None or args.command not in {"library", "archive", "render"}:
             raise
         result = {"status": "cancelled"}
         if args.command == "library":

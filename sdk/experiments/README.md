@@ -13,6 +13,40 @@ The pattern has 28 events, with a maximum of two simultaneous notes at the kick/
 
 ## LiveOps and LiveControl MCP prototype
 
+### Supervised profiles
+
+Pass `--profile` to restrict both discovery and direct calls. Omitting it preserves the earlier launch contract. Run separate local servers for saved files and Live. Use only the required server in a model session.
+
+| Profile | Tools and startup requirements |
+| --- | --- |
+| `offline` | Provide `--liveops` and `--config`. No Live connection or LiveControl executable is needed. Add `--project-root` for `liveops_list_sets`, which accepts only the required boolean `include_backups`. `liveops_find_samples` requires a query and a limit of 1–100. |
+| `live-read` | Add `--livecontrol` for connectivity and fresh inspection. Binding `--set-open-plan` enables slot status, `livecontrol_read_clip` and `livecontrol_select_pitch`. |
+| `preview` | Require the Set open plan. Also expose dry-run MIDI clip creation and sample planning. |
+| `approved` | For the operator's separate session. Retain the original plan-specific launch flags and original discovery rules below. |
+
+In restricted live profiles, call `livecontrol_doctor` and then `livecontrol_inspect` with empty objects. Use the returned `observation_id` with the exact track name, one-based scene and optional selection pitch (0–127). The CLI resolves the current target and rejects ambiguous names. After a timeout inspect occupancy and read any resulting clip. An empty slot is inconclusive. Never replay automatically.
+
+For OpenCode use a separate agent limited to this server's tools. Deny shell, file editing and other tools. Keep approval files and write flags out of this session. A profile limits this MCP server only.
+
+```powershell
+python sdk/experiments/abletonops_mcp.py --profile offline --liveops E:\tools\liveops.exe --config E:\library.toml --project-root E:\Projects
+python sdk/experiments/abletonops_mcp.py --profile preview --liveops E:\tools\liveops.exe --livecontrol E:\tools\livecontrol.exe --config E:\library.toml --set-open-plan E:\plans\open.json
+```
+
+### Agent evaluation
+
+With Live closed, use a fresh output path for each command. The [benchmark](benchmark_agent.py) uses the current discovery schemas, ten synthetic cases, three wordings, three tool orders and two repeats. `--fixture` checks the expected calls without a model. The model runs require local Ollama with the named models installed. The executor records commands and supplies synthetic replies. No model output reaches an executable.
+
+```powershell
+python sdk/experiments/benchmark_agent.py .local-checks/fixture.jsonl --fixture
+python sdk/experiments/benchmark_agent.py .local-checks/e4b.jsonl --model gemma4:e4b
+python sdk/experiments/benchmark_agent.py .local-checks/e2b.jsonl --model gemma4:e2b
+```
+
+Each row records selection, exact arguments, adapter acceptance, command arrays, live calls, write count, latency and the loaded model's reported GPU bytes. Keep the original 84 requests as a separate historical comparison. The fixture must pass every case. The model gate is 95% with zero unapproved writes and zero Live calls from offline requests. Ambiguous-write and occupied-target guards also need the independent bridge and CLI tests. Model scores confer no write permission.
+
+### Original launch and operator approvals
+
 Configure an MCP client to launch Python 3.15 with `sdk/experiments/abletonops_mcp.py` and the following arguments, using absolute paths to both installed Windows executables and a LiveOps library configuration:
 
 ```powershell
@@ -29,7 +63,7 @@ With that plan configured, use `livecontrol_clip_status` with the inspection's `
 
 Use `liveops_plan_sample_load` with the same `observation_id`, the `root` and `relative_path` from library search, the exact `track` name, and a one-based `scene`. The bridge captures a fresh inventory and LiveOps checks the indexed sample and empty audio slot. Confirm the destination and perform the guided load in Live. Then call `liveops_verify_sample_load` with the returned `plan_id` in the same MCP session. The bridge keeps the latest successful preview and checks the Set before and after gathering read-back. An unchanged slot reports an unverified outcome. You can recheck it without issuing a second load. For CLI verification outside the session, save the returned result as the plan and save its `before` object as a separate JSON file. [Guided library load and verification](../../liveops/README.md#preview-a-guided-library-load)
 
-To preview a MIDI clip creation, call `livecontrol_preview_clip_create` with the current `observation_id`, exact `track` name, one-based `scene`, and the LiveControl note-file object as `clip`. Save the full returned object and review the Set, destination and notes. To enable its apply route, restart the server with the same `--set-open-plan`, `--clip-create-plan <absolute JSON path>`, and `--approved-clip-create-id <plan_id from the preview>`. Call `livecontrol_apply_clip_create` with that exact ID. The bridge checks the approved file, the observed Set and the current inventory before calling LiveControl. Keep Set lifecycle operations out of the desktop during the apply, since the bridge mutex coordinates MCP clients and identity depends on Live logging the change. The bridge permits one dispatch attempt per server launch. If the outcome is uncertain, inspect the slot before preparing another apply. [LiveControl note format](../../livecontrol/README.md#note-file)
+To preview a MIDI clip creation, call `livecontrol_preview_clip_create` with the current `observation_id`, exact `track` name, one-based `scene`, and the LiveControl note-file object as `clip`. Save the full returned object and review the Set, destination and notes. To enable its apply route, restart the server with the same `--set-open-plan`, `--clip-create-plan <absolute JSON path>`, and `--approved-clip-create-id <plan_id from the preview>`. Call `livecontrol_apply_clip_create` with that exact ID. The bridge checks the approved file, the observed Set and the current inventory before calling LiveControl. Keep Set lifecycle operations out of the desktop during the apply, since the bridge mutex coordinates MCP clients and identity depends on Live logging the change. The bridge reserves the preview ID before dispatch. Cooperating servers sharing the same temporary directory reject another attempt even after a restart while the receipt remains. Keep the receipt and use read-back after uncertainty. If the outcome is uncertain, inspect the slot before preparing another apply. [LiveControl note format](../../livecontrol/README.md#note-file)
 
 When the edit is ready to save, call `liveops_prepare_save_as` with the current `observation_id`, a new sibling `.als` filename as `destination_name`, and the exact `track_name` to check in the saved file. The handoff checks the live track and retires the old ID for cooperating MCP processes using the same user temporary directory. Use **Save Live Set As** in Live, then call `liveops_verify_save_as` in the handoff session with the returned `plan_id`. Verify that the new Set is active in Live. To obtain a new observation for further edits, prepare an Open plan for the saved version and reopen it by its full path. If you cancel the save, reopen the original Set to obtain a new ID. [Guided Save As verification](../../liveops/README.md#verify-a-guided-save-as)
 

@@ -4,6 +4,17 @@ Roadmap updated 11 December 2026. Live Extensions SDK access was rechecked on 9 
 
 Use the [local PowerShell checks](../../README.md#local-development-checks) for development and wheel verification. Automatic GitHub Actions runs are paused.
 
+## CLI refactor checklist · 12 December 2026
+
+- [x] Record the `39ef16a` parser, installed wheel and simulated agent baselines.
+- [x] Fix Save As replay and interruption handling, warped placement verification, MIDI round trips and invalid WAV metadata.
+- [x] Split both dispatchers, preserve existing flags and add offline timing operations.
+- [x] Isolate optional LiveControl integration and check standalone and mixed-version installations.
+- [x] Restrict MCP discovery and execution, benchmark typed requests and qualify supervised OpenCode inspection and preview.
+- [x] Run checkout and installed tests and verify the disposable Live copy and Save As. [Verification evidence](../../livecontrol/docs/verification.md#12-december-2026-cli-refactor)
+
+These are checkout changes. For the next release, publish the integration-capable LiveControl before the dependent LiveOps build. Re-stage the hook for scene placement. Keep OpenCode in read or preview mode. The CLI refactor leaves Browser discovery and guarded resource loading on their existing roadmap.
+
 ## Current work and next milestones
 
 | Workstream | Current status | Next milestone |

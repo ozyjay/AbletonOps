@@ -1,0 +1,10 @@
+[run]
+branch = True
+source_pkgs = liveops
+patch = subprocess
+parallel = True
+
+[paths]
+source =
+    liveops/src/liveops
+    */site-packages/liveops

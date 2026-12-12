@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import math
+from pathlib import Path
 
 from ..backend import ArrangementClip, ClipRegion, Locator, Selection, is_flag, is_number, text_value
 from ..errors import LiveControlError
@@ -30,6 +31,16 @@ class AbletonOSC:
     def connect(cls, timeout):
         with Connection(timeout) as connection:
             yield cls(connection)
+
+    def saved_path(self) -> Path:
+        reply = self._connection.request("/live/abletonops/identity")
+        if len(reply) != 2 or reply[0] != "1" or not isinstance(reply[1], str) or not reply[1]:
+            raise LiveControlError("unexpected_reply", "The sample bridge did not confirm a saved Set path.")
+        return Path(reply[1])
+
+    def submit_sample(self, plan_id, path, index, track, scene, sample):
+        return self._connection.request("/live/abletonops/load_sample", plan_id, str(path),
+                                        index - 1, track, scene - 1, str(sample))
 
     def probe(self):
         address = "/live/test"
@@ -149,7 +160,10 @@ class AbletonOSC:
         return response
 
     def preview_scene_placements(self, sections):
-        return self._extension("arrangement/preview", sections)
+        preview = self._extension("arrangement/preview", sections)
+        if preview.get("warp_check") is not True:
+            raise LiveControlError("extension_rejected", "Update the LiveControl hook for verified warp placement.")
+        return preview
 
     def take_lanes(self, track):
         return self._extension("arrangement/take-lanes", track)

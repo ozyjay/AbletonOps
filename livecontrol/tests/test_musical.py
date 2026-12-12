@@ -139,6 +139,62 @@ class MIDIProperties(unittest.TestCase):
 
 
 class MusicalCLI(CLIHarness):
+    def test_invalid_note_structure_and_wire_overflow(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.json"
+            for bad in ('{"notes":[]}', '{"length_beats":1,"notes":{},"notes":[]}',
+                        '{"length_beats":1,"notes":{}}', '{"length_beats":1,"notes":[{}]}'):
+                path.write_text(bad)
+                self.call("transform", "shift", "--notes", path, "--amount", 0, code="invalid_notes")
+            path.write_text(json.dumps(Clip(4, (Note(60, 1, 1, 90, False),)).musical_payload()))
+            self.call("transform", "stretch", "--notes", path, "--amount", "1e80", code="transform_out_of_range")
+            self.call("transform", "quantize", "--notes", path, "--amount", 1, "--grid", "1e-320", code="usage")
+            self.call("transform", "shift", "--notes", path, "--amount", "inf", code="usage")
+            self.call("delivery", "export-midi", "--notes", path, "--output", path, code="usage")
+
+    def test_release_at_float32_boundary_and_bad_rate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.json"
+            note = Note(60, 0.2, 0.8, 90, False)
+            path.write_text(json.dumps(Clip(1, (note,)).musical_payload()))
+            preview = self.call("transform", "velocity", "--notes", path, "--amount", 1)
+            path.write_text(json.dumps(preview["clip"]))
+            exported = self.call("delivery", "export-midi", "--notes", path, "--output", path.with_suffix(".mid"))
+            self.assertEqual(exported["duration_ticks"], 960)
+            for duration in (0.801, 0.800000001):
+                path.write_text(json.dumps(Clip(1, (note._replace(duration=duration),)).musical_payload()))
+                self.call("transform", "velocity", "--notes", path, "--amount", 1, code="invalid_notes")
+            wav = path.with_suffix(".wav")
+            with wave.open(str(wav), "wb") as writer:
+                writer.setparams((2, 3, 48000, 0, "NONE", "none"))
+                writer.writeframes(bytes(6))
+            with wav.open("r+b") as stream:
+                stream.seek(24)
+                stream.write(bytes(4))
+            self.call("delivery", "inspect-stems", wav, code="invalid_stem")
+
+    def test_timing_and_downbeat_selection(self):
+        timing = ("timing", "--bars", 16, "--section-bars", 4, "--bpm", 120, "--meter")
+        result = self.call(*timing, "4/4")
+        self.assertEqual(result["section_starts"] + [result["end_beat"]], [0, 16, 32, 48, 64])
+        self.assertEqual(result["offbeats_in_bar"], [0.5, 1.5, 2.5, 3.5])
+        self.assertEqual(result["duration_seconds"], 32)
+        self.assertEqual(self.call(*timing, "6/8", "--subdivision", 16)["end_beat"], 48)
+        for args in [("4",), ("4/3",), ("4/4", "--bars", 0), ("6/8", "--subdivision", 7),
+                     ("3/4", "--bpm", "nan")]:
+            self.call(*timing, *args, code="usage")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "bass.json"
+            clip = Clip(8, tuple(Note(36, start, 0.5, 94, False) for start in (0, 1, 2, 4)))
+            path.write_text(json.dumps(clip.musical_payload()))
+            flags = ("--notes", path, "--amount", 0.25, "--bar-starts", "4/4")
+            shifted = self.call("transform", "shift", *flags)
+            self.assertEqual([c["note"] for c in shifted["changes"]], [1, 4])
+            expected = [n._replace(start=s)._asdict() for n, s in zip(clip.notes, (0.25, 1, 2, 4.25))]
+            self.assertEqual(shifted["clip"]["notes"], expected)
+            self.assertEqual(load_clip(path), clip)
+            self.call("transform", "trim", *flags, code="usage")
+
     def test_generated_create_read_round_trips_at_wire_precision(self):
         with tempfile.TemporaryDirectory() as folder, AbletonOSCDouble(self.listener) as server:
             server.scenes = tuple(f"Generated {seed}" for seed in CASES)

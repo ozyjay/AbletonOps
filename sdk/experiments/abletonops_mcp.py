@@ -11,7 +11,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from bridge_lock import BridgeBusy, live_bridge_lock, retire_set_observation, set_observation_retired
+from bridge_lock import (BridgeBusy, live_bridge_lock, reserve_clip_attempt, retire_set_observation,
+                         set_observation_retired)
 
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -95,6 +96,15 @@ VERIFY_AUTOMATED_SAMPLE_TOOL = VERIFY_SAMPLE_TOOL | {
     "name": "liveops_verify_automated_sample_load",
     "description": "Read back the approved automated sample plan without dispatching another import.",
 }
+_NOTE_FIELDS = {
+    "pitch": {"type": "integer", "minimum": 0, "maximum": 127},
+    "start": {"type": "number", "minimum": 0},
+    "duration": {"type": "number", "exclusiveMinimum": 0},
+    "velocity": {"type": "number", "minimum": 0, "maximum": 127},
+    "mute": {"type": "boolean"},
+}
+_NOTE = {"type": "object", "properties": _NOTE_FIELDS, "required": list(_NOTE_FIELDS),
+         "additionalProperties": False}
 CLIP_CREATE_PREVIEW_TOOL = {
     "name": "livecontrol_preview_clip_create",
     "description": "Dry-run creation of a MIDI clip in an empty slot in the observed Set.",
@@ -103,8 +113,8 @@ CLIP_CREATE_PREVIEW_TOOL = {
         "properties": {
             "observation_id": {"type": "string"}, "track": {"type": "string"},
             "scene": {"type": "integer", "minimum": 1},
-            "clip": {"type": "object", "properties": {"length_beats": {"type": "number"},
-                                                     "notes": {"type": "array"}},
+            "clip": {"type": "object", "properties": {"length_beats": {"type": "number", "exclusiveMinimum": 0},
+                                                     "notes": {"type": "array", "items": _NOTE}},
                      "required": ["length_beats", "notes"], "additionalProperties": False},
         },
         "required": ["observation_id", "track", "scene", "clip"],
@@ -190,6 +200,8 @@ def _approved_save_reader(options, arguments, attempted, *, verify):
         plan = json.loads(options.approved_save_as_plan.read_text(encoding="utf-8-sig"))
         if plan.pop("id") != plan_id or _clip_plan_id(plan) != plan_id or plan["status"] != "save_as_plan":
             raise ValueError
+        if not verify and plan.get("schema") != 2:
+            raise RequestError(-32602, "Verify the old Save As outcome and obtain a fresh preview.")
         source = Path(plan["source"])
         observation_id = plan["prepared_dialog"]["observation_id"]
         if not isinstance(observation_id, str):
@@ -266,6 +278,19 @@ def _run_clip_create(options, track, scene, notes, *, dry_run):
         return subprocess.run(command, capture_output=True, timeout=20 if dry_run else None, check=False)
 
 
+def _check_clip_shape(clip: dict) -> None:
+    # Reject malformed model output before observing Live. The CLI owns wire precision and note bounds.
+    if (clip.keys() != {"length_beats", "notes"} or type(clip["length_beats"]) not in (int, float)
+            or clip["length_beats"] <= 0 or not isinstance(clip["notes"], list)):
+        raise RequestError(-32602, "Supply a positive clip length and a note array.")
+    for note in clip["notes"]:
+        if (not isinstance(note, dict) or note.keys() != _NOTE_FIELDS.keys()
+                or type(note["pitch"]) is not int or not 0 <= note["pitch"] <= 127
+                or type(note["mute"]) is not bool
+                or any(type(note[key]) not in (int, float) for key in ("start", "duration", "velocity"))):
+            raise RequestError(-32602, "Supply complete MIDI note objects with pitches from 0 to 127.")
+
+
 def _clip_create_preview_reader(options, arguments):
     if (arguments.keys() != CLIP_CREATE_PREVIEW_TOOL["inputSchema"]["properties"].keys()
             or any(not isinstance(arguments[key], str) or not arguments[key].strip() or "\x00" in arguments[key]
@@ -273,6 +298,7 @@ def _clip_create_preview_reader(options, arguments):
             or type(arguments["scene"]) is not int or arguments["scene"] < 1
             or not isinstance(arguments["clip"], dict)):
         raise RequestError(-32602, "Supply an observation ID, exact track name, one-based scene and MIDI clip.")
+    _check_clip_shape(arguments["clip"])
     try:
         json.dumps(arguments["clip"], allow_nan=False)
     except ValueError as error:
@@ -319,6 +345,10 @@ def _clip_create_apply_reader(options, plan, state):
             raise SetObservationError("The Session inventory changed after the clip preview.")
         if _read_set_observation(options) != (opened_set, plan["observation_id"]):
             raise SetObservationError("The Set changed before clip creation.")
+        try:
+            reserve_clip_attempt(options.approved_clip_create_id)
+        except FileExistsError as error:
+            raise RequestError(-32602, "This clip plan was already attempted. Inspect the destination.") from error
         state["clip_create_attempted"] = True
         process = _run_clip_create(options, plan["track"], plan["scene"], plan["clip"], dry_run=False)
         return process, {"plan_id": options.approved_clip_create_id}
@@ -441,9 +471,113 @@ def _finish_save_as(state, plan, observation_id):
     return {"status": "guided_save_as", "plan_id": plan["id"], "plan": plan}
 
 
+def _legacy_tools(options):
+    discovered = TOOLS
+    if options.set_open_plan is not None:
+        discovered = [tool if tool["name"] != "livecontrol_inspect" else tool | {
+            "inputSchema": {"type": "object", "properties": {"observation_id": {"type": "string"}},
+                            "additionalProperties": False},
+        } for tool in discovered]
+        discovered.extend((CLIP_STATUS_TOOL, CLIP_CREATE_PREVIEW_TOOL, SAMPLE_LOAD_TOOL, VERIFY_SAMPLE_TOOL,
+                           SAVE_AS_TOOL, VERIFY_SAVE_AS_TOOL))
+    if options.approved_render_plan is not None:
+        discovered = [*discovered, RENDER_TOOL]
+    if options.approved_set_open_id is not None:
+        discovered = [*discovered, OPEN_TOOL]
+    if options.approved_clip_create_id is not None:
+        discovered = [*discovered, CLIP_CREATE_APPLY_TOOL]
+    if options.approved_sample_load_id is not None:
+        discovered = [*discovered, APPLY_AUTOMATED_SAMPLE_TOOL, VERIFY_AUTOMATED_SAMPLE_TOOL]
+    if options.approved_save_as_id is not None:
+        discovered = [*discovered, APPLY_AUTOMATED_SAVE_TOOL, VERIFY_AUTOMATED_SAVE_TOOL]
+    return discovered
+
+
+def _readonly(name: str, description: str, **fields) -> dict:
+    return {"name": name, "description": description, "annotations": {"readOnlyHint": True},
+            "inputSchema": {"type": "object", "properties": fields,
+                            "required": list(fields), "additionalProperties": False}}
+
+
+_TEXT = {"type": "string", "minLength": 1}
+_SLOT = {"observation_id": _TEXT, "track": _TEXT, "scene": {"type": "integer", "minimum": 1}}
+DOCTOR = _readonly("livecontrol_doctor", "Check Live connectivity. Does not inspect clip occupancy.")
+READ_CLIP = _readonly("livecontrol_read_clip", "Read MIDI by exact track name and one-based scene.", **_SLOT)
+SELECT_PITCH = _readonly("livecontrol_select_pitch", "Select one MIDI pitch in the observed clip.",
+                         **_SLOT, pitch={"type": "integer", "minimum": 0, "maximum": 127})
+FIND_SAMPLES = _readonly("liveops_find_samples", "Search indexed samples with Live closed.",
+                         query=_TEXT, limit={"type": "integer", "minimum": 1, "maximum": 100})
+
+
+def available_tools(options) -> list[dict]:
+    profile = getattr(options, "profile", None)
+    if profile is None:
+        return _legacy_tools(options)
+    if profile == "offline":
+        tools = [TOOLS[0], TOOLS[2], FIND_SAMPLES]
+        if options.project_root is not None:
+            tools.append(_readonly("liveops_list_sets", "List saved Sets in the configured project root.",
+                                   include_backups={"type": "boolean"}))
+        return tools
+    if profile == "approved":
+        return _legacy_tools(options)
+    if profile not in {"live-read", "preview"}:
+        return []
+    # A fresh inspection creates the observation ID used by the other tools.
+    # Never ask a model to invent one before the first inventory.
+    tools = [DOCTOR, _readonly("livecontrol_inspect",
+                              "Inspect the current Session and slot occupancy. No arguments. Returns the Set observation ID when bound.")]
+    if options.set_open_plan is not None:
+        tools.extend([CLIP_STATUS_TOOL, READ_CLIP, SELECT_PITCH])
+        if profile == "preview":
+            tools.extend([CLIP_CREATE_PREVIEW_TOOL, SAMPLE_LOAD_TOOL])
+    return tools
+
+
+def _typed_command(options, tool: dict, arguments: dict) -> list:
+    fields = tool["inputSchema"]["properties"]
+    if arguments.keys() != fields.keys():
+        raise RequestError(-32602, "Supply exactly the advertised fields.")
+    for key, spec in fields.items():
+        value = arguments[key]
+        if spec["type"] == "string" and (not isinstance(value, str) or not value.strip() or "\x00" in value):
+            raise RequestError(-32602, f"Supply nonempty text for {key}.")
+        if spec["type"] == "boolean" and type(value) is not bool:
+            raise RequestError(-32602, f"Supply a boolean for {key}.")
+        if spec["type"] == "integer" and (type(value) is not int or not spec["minimum"] <= value <= spec.get("maximum", 2**31 - 1)):
+            raise RequestError(-32602, f"Supply a valid integer for {key}.")
+    return _command_tokens(options, tool["name"], arguments)
+
+
+def _command_tokens(options, name: str, args: dict) -> list:
+    if name == "liveops_list_sets":
+        root = options.project_root
+        try:
+            valid = root.is_dir() and root.resolve(strict=True) == root
+        except OSError:
+            valid = False
+        if not valid:
+            raise RequestError(-32602, "The approved project root changed.")
+        return [options.liveops, "list-sets", "--root", root, "--json"] + (
+            ["--include-backups"] if args["include_backups"] else [])
+    if name == "liveops_find_samples":
+        return [options.liveops, "library", "search", "--config", options.config, "--type", "sample",
+                "--limit", str(args["limit"]), "--json", "--", args["query"]]
+    if name == "livecontrol_doctor":
+        return [options.livecontrol, "doctor", "--json"]
+    action = {"livecontrol_select_pitch": "select", "livecontrol_read_clip": "read"}[name]
+    command = [options.livecontrol, "clip", action, f"--track={args['track']}", "--scene", str(args["scene"]), "--json"]
+    return command + (["--pitch", str(args["pitch"])] if action == "select" else [])
+
+
 def call_tool(options, params, state):
     name = params.get("name")
+    tool = next((item for item in available_tools(options) if item["name"] == name), None)
+    if tool is None:
+        raise RequestError(-32602, "Tool unavailable in this server profile.")
     arguments = params.get("arguments", {})
+    if name == "livecontrol_inspect" and getattr(options, "profile", None) in {"live-read", "preview"} and arguments:
+        raise RequestError(-32602, "Use an empty object to obtain a fresh inspection.")
     if not isinstance(arguments, dict):
         raise RequestError(-32602, "Tool arguments must be an object.")
     timeout = 20
@@ -452,7 +586,12 @@ def call_tool(options, params, state):
     sample_attempted = []
     save_attempted = []
     expected_observation = arguments.get("observation_id")
-    if name == RENDER_TOOL["name"] and options.approved_render_plan is not None:
+    if name in {"liveops_list_sets", "liveops_find_samples", "livecontrol_doctor",
+                "livecontrol_read_clip", "livecontrol_select_pitch"}:
+        command = _typed_command(options, tool, arguments)
+        lock = live_bridge_lock() if name.startswith("livecontrol_") else nullcontext()
+        check_set = "observation_id" in arguments
+    elif name == RENDER_TOOL["name"] and options.approved_render_plan is not None:
         if arguments != {"plan_id": options.approved_render_id}:
             raise RequestError(-32602, "Supply the exact plan ID approved for this server.")
         command = [options.liveops, "render", "apply", "--plan", options.approved_render_plan,
@@ -617,25 +756,7 @@ def dispatch(options, request, state):
     if state["phase"] != "ready":
         raise RequestError(-32002, "The MCP session is not initialized.")
     if method == "tools/list":
-        discovered = TOOLS
-        if options.set_open_plan is not None:
-            discovered = [tool if tool["name"] != "livecontrol_inspect" else tool | {
-                "inputSchema": {"type": "object", "properties": {"observation_id": {"type": "string"}},
-                                "additionalProperties": False},
-            } for tool in discovered]
-            discovered.extend((CLIP_STATUS_TOOL, CLIP_CREATE_PREVIEW_TOOL, SAMPLE_LOAD_TOOL, VERIFY_SAMPLE_TOOL,
-                               SAVE_AS_TOOL, VERIFY_SAVE_AS_TOOL))
-        if options.approved_render_plan is not None:
-            discovered = [*discovered, RENDER_TOOL]
-        if options.approved_set_open_id is not None:
-            discovered = [*discovered, OPEN_TOOL]
-        if options.approved_clip_create_id is not None:
-            discovered = [*discovered, CLIP_CREATE_APPLY_TOOL]
-        if options.approved_sample_load_id is not None:
-            discovered = [*discovered, APPLY_AUTOMATED_SAMPLE_TOOL, VERIFY_AUTOMATED_SAMPLE_TOOL]
-        if options.approved_save_as_id is not None:
-            discovered = [*discovered, APPLY_AUTOMATED_SAVE_TOOL, VERIFY_AUTOMATED_SAVE_TOOL]
-        return {"tools": discovered}
+        return {"tools": available_tools(options)}
     if method == "tools/call":
         return call_tool(options, params, state)
     raise RequestError(-32601, "Method not supported.")
@@ -664,7 +785,10 @@ def serve(options, incoming, outgoing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("liveops", "livecontrol", "config"):
+    parser.add_argument("--profile", choices=("offline", "live-read", "preview", "approved"))
+    parser.add_argument("--project-root", type=Path, help="Single operator-selected saved Set inventory root.")
+    parser.add_argument("--livecontrol", type=Path)
+    for name in ("liveops", "config"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--approved-render-plan", type=Path, help="Enable render apply for this reviewed file.")
     parser.add_argument("--approved-render-id", help="ID from the reviewed render plan.")
@@ -678,9 +802,23 @@ def main():
     parser.add_argument("--clip-create-plan", type=Path, help="Enable clip creation for this reviewed preview.")
     parser.add_argument("--approved-clip-create-id", help="ID from the reviewed clip creation preview.")
     options = parser.parse_args()
+    if options.profile in {"offline", "live-read", "preview"} and any(
+            value is not None for key, value in vars(options).items()
+            if key.startswith("approved_") or key in ("clip_create_plan", "live_executable")):
+        parser.error("Write approvals require the approved profile.")
+    if options.profile == "offline" and options.set_open_plan is not None:
+        parser.error("Offline mode cannot bind a live Set.")
+    if options.project_root is not None:
+        if options.profile != "offline" or not options.project_root.is_dir():
+            parser.error("--project-root requires an existing directory and the offline profile.")
+        options.project_root = options.project_root.resolve(strict=True)
+    if options.profile == "preview" and options.set_open_plan is None:
+        parser.error("Preview requires --set-open-plan.")
     for name in ("liveops", "livecontrol", "config"):
         path = getattr(options, name)
-        if not path.is_file():
+        if name == "livecontrol" and options.profile == "offline":
+            continue
+        if path is None or not path.is_file():
             parser.error(f"--{name} must refer to an existing file.")
         if name != "config" and path.resolve().suffix.lower() != ".exe":
             parser.error(f"--{name} must refer to an installed Windows executable.")

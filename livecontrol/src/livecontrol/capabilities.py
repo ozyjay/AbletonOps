@@ -14,6 +14,7 @@ def report():
          "clip settings", "clip playback-region", "clip launch", "clip stop",
          "clip status", "clip audition"),
         ("midi", "clip read", "clip create", "clip diff", "clip shift", "clip diagnose", "clip select"),
+        ("timing", "timing"),
         ("midi", "transform transpose", "transform shift", "transform trim", "transform stretch",
          "transform quantize", "transform velocity", "transform humanize"),
         ("capture", "track set arm", "track set current_monitoring_state", "song recording", "song capture-midi"),

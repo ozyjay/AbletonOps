@@ -5,11 +5,15 @@ from math import isclose
 from .remote_script_common import REGION_FIELDS, Rejected, digest, finite, session_clip
 
 
+def marker_pairs(clip):
+    return sorted((marker.beat_time, marker.sample_time) for marker in clip.warp_markers)
+
+
 def _read(song, identity, track_index, scene):
     track, clip = session_clip(song, track_index, scene)
     if not clip.is_audio_clip or not clip.warping:
         raise Rejected("Choose a warped Session audio clip.")
-    markers = sorted((marker.beat_time, marker.sample_time) for marker in clip.warp_markers)
+    markers = marker_pairs(clip)
     data = {"target": identity(track, song.scenes[scene], clip), "file_path": clip.file_path,
             "playback_region": {field: getattr(clip, field) for field in REGION_FIELDS}, "markers": markers}
     data["revision"] = digest(data)

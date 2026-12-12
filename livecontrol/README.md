@@ -54,6 +54,8 @@ livecontrol envelope set-point --track Drums --scene 1 --volume `
     --start 0.75 --end 2.25 --beat 1.5 --value 0.55 --dry-run --json
 ```
 
+Re-stage the hook for this build before using `place-scenes`. The CLI rejects an older preview that cannot verify warped audio timing. Placement checks source marker positions again at dispatch and compares the visible marker pairs on each copy. Live's computed auxiliary endpoint is excluded. After `placement_unverified`, inspect the completed clips and unresolved span before considering any further copy.
+
 `place-scenes` copies all occupied MIDI and warped audio slots to their own Arrangement tracks. The preview reports empty slots and rejects intersections with existing or planned clips. Stop transport before placing clips. `envelope set-point` takes clip-relative beats and values in the addressed continuous parameter’s native range. Use `--device` and `--parameter` with one-based positions to address a device parameter. Envelope reads report stored breakpoint values and, when requested, native parameter samples. The write checks the surrounding events and reports any unresolved step for inspection before retrying.
 
 ```powershell
@@ -180,3 +182,18 @@ $env:PYTHONPATH = (Resolve-Path .\livecontrol\src).Path
 ```
 
 See the [verification guide](docs/verification.md) for recorded results and the [test-hardening plan](docs/test-suite-plan.md) for proposed coverage and release gates. See also the [contributor instructions](AGENTS.md) and [Codex session skill](.agents/skills/livecontrol-session/SKILL.md).
+
+## Offline timing and downbeat shifts
+
+Run these previews from the repository root. Timing reports zero-based quarter-note offsets, an exclusive end, odd subdivision positions within one bar and duration at constant quarter-note BPM. The final section may be shorter. A subdivision of 8 means eighth notes. A subdivision of 16 means sixteenth notes.
+
+```powershell
+livecontrol timing --meter 4/4 --bars 16 --section-bars 4 --subdivision 8 --bpm 120 --json
+livecontrol transform shift --notes .\livecontrol\examples\groove.json --bar-starts 4/4 --amount 0.25 --json
+```
+
+`--bar-starts` selects exact bar starts from clip beat zero and intersects with pitch and beat filters. It is available only on `transform shift`. Check `changes` before using the returned `clip`. The source file stays intact. For a controlled audition of the onset change, see [the bass comparison](../docs/music/recipes/modern-house-bass.md).
+
+## LiveOps integration
+
+`livecontrol.integration.API_VERSION` is 1. The public entry points are `open_bridge(timeout=3)`, `inspect_stems` and `LiveControlError`. Use one bridge context at a time. `saved_path()`, `inspect()` and `audio(track, scene)` provide observations. `submit_sample(plan_id, path, index, track, scene, sample)` sends a single approved import through the optional LiveOps sample hook. Positions are one-based. A missing reply requires observation. LiveOps owns target checks, dispatch policy and read-back. These methods use the existing production backend factory and its connection lifetime.

@@ -1,6 +1,5 @@
 """Preview, save and verify the active Set at its existing path."""
 
-from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -8,23 +7,13 @@ from tempfile import gettempdir
 from time import monotonic, sleep
 
 from .filesystem import linked_directory_component
-from .live_set_identity import SetPathError, require_saved_set_path
+from .live_set_identity import SetPathError, open_bridge, require_saved_set_path
 from .render_windows import DialogError, WindowsLiveDialog
 from .set_save import SetSaveError, _digest, _file_identity, _plan_id, _saved_tracks
 
 
-@contextmanager
 def _connection():
-    try:
-        from livecontrol.errors import LiveControlError
-        from livecontrol.osc import Connection
-    except ModuleNotFoundError as error:
-        raise SetSaveError("Install LiveControl in the LiveOps environment for Set Save.") from error
-    try:
-        with Connection(3) as connection:
-            yield connection
-    except LiveControlError as error:
-        raise SetSaveError(str(error)) from error
+    return open_bridge(SetSaveError)
 
 
 def _save_path(root, path):

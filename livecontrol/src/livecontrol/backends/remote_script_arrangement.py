@@ -3,13 +3,14 @@
 from math import isclose
 from typing import NamedTuple
 
+from .remote_script_warp import marker_pairs
 from .remote_script_common import Rejected, at, digest, finite, note_record, object_id
 
 
 class Placement(NamedTuple):
     track: object
     source: object
-    content: str
+    content: tuple
     output: dict
 
 
@@ -19,8 +20,18 @@ def _timeline(track):
 
 def _content(clip):
     if clip.is_midi_clip:
-        return digest(sorted(note_record(note)[1:] for note in clip.get_all_notes_extended()))
-    return digest([clip.file_path, clip.warping, clip.gain, clip.pitch_coarse, clip.pitch_fine])
+        return digest(sorted(note_record(note)[1:] for note in clip.get_all_notes_extended())), ()
+    properties = [clip.file_path, clip.warping, clip.gain, clip.pitch_coarse, clip.pitch_fine]
+    # Live appends a computed endpoint after the editable markers.
+    return digest(properties), tuple(marker_pairs(clip)[:-1])
+
+
+def _matches_content(clip, expected):
+    properties, markers = _content(clip)
+    return (properties == expected[0] and len(markers) == len(expected[1])
+            and all(isclose(actual, wanted, rel_tol=0, abs_tol=1e-6)
+                    for pair, original in zip(markers, expected[1])
+                    for actual, wanted in zip(pair, original)))
 
 
 def _span(clip):
@@ -80,7 +91,7 @@ def placement_plan(song, identity, sections):
     entries = [operation.output for operation in operations]
     revision = digest([identity(*tracks, *scenes), timelines, skipped, entries,
                        [(object_id(item.source), item.content) for item in operations]])
-    return {"revision": revision, "placements": entries, "skipped": skipped}, operations
+    return {"revision": revision, "placements": entries, "skipped": skipped, "warp_check": True}, operations
 
 
 def _verify_copy(operation, before, result):
@@ -91,7 +102,7 @@ def _verify_copy(operation, before, result):
     if (new is None or key in before or before != after or new[0] != expected["name"]
             or not isclose(new[1], expected["start_beat"], abs_tol=1e-6)
             or not isclose(new[2], expected["end_beat"], abs_tol=1e-6)
-            or _content(result) != operation.content or _content(operation.source) != operation.content):
+            or not _matches_content(result, operation.content) or _content(operation.source) != operation.content):
         raise RuntimeError("Arrangement read-back differs from the verified source, span, or existing clips.")
 
 

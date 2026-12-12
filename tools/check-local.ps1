@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('Test', 'Package')]
+    [ValidateSet('Test', 'Package', 'All')]
     [string]$Mode = 'Test',
 
     [string]$PythonExecutable
@@ -36,13 +36,27 @@ if ($PythonExecutable) {
 
 $savedPythonPath = $env:PYTHONPATH
 $savedTestExecutable = $env:LIVECONTROL_TEST_EXE
+$savedOpsExecutable = $env:LIVEOPS_TEST_EXE
+$savedCoverage = $env:COVERAGE_FILE
 Push-Location -LiteralPath $repoRoot
 try {
     $env:PYTHONPATH = $null
     $env:LIVECONTROL_TEST_EXE = $null
+    $env:LIVEOPS_TEST_EXE = $null
     Invoke-Checked $python ($pythonArgs + @('-I', '-c', 'import sys; sys.exit(None if sys.version_info[:2] == (3, 15) else "Use Python 3.15 for AbletonOps checks.")'))
 
-    if ($Mode -eq 'Test') {
+    Invoke-Checked $python ($pythonArgs + @('-m', 'unittest', 'discover', '-s', 'sdk/experiments', '-p', 'test_abletonops_mcp.py'))
+    $ruff = Join-Path $repoRoot 'liveops/.venv/Scripts/ruff.exe'
+    if (-not (Test-Path -LiteralPath $ruff)) {
+        $ruff = Join-Path $repoRoot 'livecontrol/.venv/Scripts/ruff.exe'
+    }
+    if (Test-Path -LiteralPath $ruff) {
+        Invoke-Checked $python ($pythonArgs + @('tools/check-complexity.py', $ruff))
+    } else {
+        Write-Warning 'Install ruff==0.17.6 in a local CLI environment to run the advisory scan.'
+    }
+
+    if ($Mode -in 'Test', 'All') {
         foreach ($tool in @('livecontrol', 'liveops')) {
             Write-Host "Running $tool checkout tests"
             $env:PYTHONPATH = Join-Path $repoRoot "$tool/src"
@@ -51,7 +65,8 @@ try {
             }
             Invoke-Checked $python ($pythonArgs + @('-m', 'unittest', 'discover', '-s', "$tool/tests", '-v'))
         }
-        return
+        $env:PYTHONPATH = $null
+        if ($Mode -eq 'Test') { return }
     }
 
     $runId = "$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -91,7 +106,14 @@ try {
             Invoke-Checked $installedPython @('-I', '-m', 'pip', 'install', 'coverage==7.18.0')
             Invoke-Checked $installedPython @('livecontrol/tests/run_suite.py', 'installed', (Join-Path $output 'evidence'))
         } else {
-            Invoke-Checked $installedPython @('-m', 'unittest', 'discover', '-s', 'liveops/tests', '-v')
+            $env:LIVEOPS_TEST_EXE = $installedCli
+            $env:COVERAGE_FILE = Join-Path $output '.coverage'
+            $config = Join-Path $repoRoot 'liveops/tests/coveragerc'
+            Invoke-Checked $installedPython @('-I', '-m', 'pip', 'install', 'coverage==7.18.0')
+            Invoke-Checked $installedPython @('-m', 'coverage', 'run', '--rcfile', $config, '-m', 'unittest', 'discover', '-s', 'liveops/tests', '-v')
+            Invoke-Checked $installedPython @('-m', 'coverage', 'combine', '--rcfile', $config)
+            Invoke-Checked $installedPython @('-m', 'coverage', 'report', '--rcfile', $config)
+            Invoke-Checked $installedPython @('-m', 'coverage', 'json', '--rcfile', $config, '-o', (Join-Path $output 'coverage.json'))
             $inventory = Invoke-Checked $installedCli @('list-sets', '--root', $dist, '--json') | ConvertFrom-Json
             if ($inventory.status -cne 'complete') {
                 throw 'The installed LiveOps CLI did not complete the inventory smoke check.'
@@ -102,5 +124,7 @@ try {
 } finally {
     $env:PYTHONPATH = $savedPythonPath
     $env:LIVECONTROL_TEST_EXE = $savedTestExecutable
+    $env:LIVEOPS_TEST_EXE = $savedOpsExecutable
+    $env:COVERAGE_FILE = $savedCoverage
     Pop-Location
 }

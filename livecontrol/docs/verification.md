@@ -231,3 +231,46 @@ Live opened a new Project copy with `LC Test Signal.wav` offline. Automatic Sear
 Both isolated runs passed 101 tests on Python 3.15.2. The command matrix recorded both cases passing for all 73 parser leaves and transforms. Checkout coverage was 95.58% statements and 90.05% branches. Installed coverage was 95.49% statements and 90.05% branches. LiveOps passed 59 checkout tests with the updated LiveControl source available.
 
 The locally built wheel reports `livecontrol 0.2.0`, matching its package metadata. Its SHA-256 is `2339f9bef0553ffd08031da80a5399de306c732df020a98950cd9da0df3ef98a`. The wheel and installation reports are under `.local-checks/livecontrol-roadmap-host/package-release`, and the checkout report is under `.local-checks/livecontrol-roadmap-host/checkout-release-evidence`.
+
+## 12 December 2026 CLI refactor
+
+Windows build 26300, Python 3.15.2. The comparison started at `39ef16a`. The original checkout and a separate wheel build from that commit each passed 101 LiveControl and 59 LiveOps tests. The prototype had 12 tests. Parser snapshots preserve the existing argument definitions, with the new `timing` command and `transform --bar-starts` option. Both existing CLI versions remain unchanged in these local builds.
+
+| Candidate suite | Tests | Statement coverage | Branch coverage |
+| --- | ---: | ---: | ---: |
+| LiveControl checkout | 106 | 96.14% | 90.49% |
+| LiveControl wheel | 106 | 96.05% | 90.49% |
+| LiveOps checkout | 67 | 87.35% | 77.62% |
+| LiveOps wheel | 67 | 87.35% | 77.62% |
+
+All 74 LiveControl matrix rows recorded passing positive and negative cases in both runs. LiveOps covered 29 parser routes and checked invalid arguments through the executable. The final MCP suite passed 16 tests separately. Ruff 0.17.6 reported 17 advisory findings, down from 30. No LiveControl coverage floor changed.
+
+The checkout check used `tools/check-local.ps1 Test`, with separate LiveControl checkout measurement through `tests/run_suite.py` and LiveOps measurement using `liveops/tests/coveragerc`. The installed run used `tools/check-local.ps1 Package`. Local evidence is in `.local-checks/cli-refactor/` and `.local-checks/20261212-192815-44d2a3e4/`. The package source files matched the candidate wheels. These hashes distinguish them from published wheels.
+
+| Local wheel | SHA-256 |
+| --- | --- |
+| LiveControl 0.3.0 | `ee38c3edaf67a5adf9407254fe151b421f66053206d074d0b5c0baf018b6a620` |
+| LiveOps 0.2.0 | `3a020b9745b464fd358474efe4cc991e9454ad537f5f00ba48b2705dada542a3` |
+
+Three additional fresh environments exercised inventory, sample search and guided WAV verification. Candidate LiveOps alone and with baseline LiveControl retained disk-only results and returned `render_unavailable` with installation guidance for the missing integration API. Baseline LiveOps with candidate LiveControl verified the WAV. Use a paired install for the new features.
+
+### Disposable Live check
+
+Live 12.4.16 Suite opened a copy of the Take and Warp Project. The original AbletonOSC installation revision was unconfirmed. The installed warp and placement modules matched the baseline. With Live closed, the test backed them up and temporarily installed those two modules from the candidate wheel. Both original hashes were restored after startup. Initial OSC queries timed out during startup. A later doctor, inspection, exchange check and exact saved-path observation succeeded before any edit.
+
+The operator-side CLI previewed and applied scene 1 once at beat 80. Tracks 2 and 3 gained MIDI clips spanning 80–88. Track 4 gained warped audio spanning 80–84. All earlier spans remained and track 5 was unchanged. Separate reads of both extended MIDI sources, audio properties and warp markers matched byte for byte. A second, overlapping preview was rejected.
+
+The schema 2 Save As plan targeted a fresh sibling `Refactor Verified.als`. The approved submission and independent read-only verification passed. The original Set retained SHA-256 `e52570b2b9070107c00dc29ea20f947bd9dd0d1cf5258a197be91a4bd3509a87`. The saved copy was `c5b60e7f59967f395fcc076dc7038f2d5f5ba2f976f61eb00c9495933a72d606`. Its XML contained the same four visible marker beats (0, 1, 2.25, 3) at sample times (0, 0.5, 1, 1.5 seconds) on the Session source and the beat-80 copy. The attempt receipt remained. Concurrent retries and interrupted saves were exercised only against doubles. No listening or playback performance claim follows from these checks.
+
+### Agent qualification
+
+Keep the [original 84 requests](../../docs/development/liveops-proposal.md#local-model-evidence-and-adapter-tests) separate from these runs. The [benchmark](../../sdk/experiments/benchmark_agent.py) uses actual MCP schemas with a recording executor. The final run repeated three wordings of each of ten cases in original, reversed and shuffled order. Local Ollama used 4,096 context, thinking off, temperature 0, seed 42 and 128 output tokens. Medians include failures and the first call. The GPU field is the model allocation reported by Ollama, distinct from system peak memory.
+
+| Model | Original | Reverse | Shuffle | Total | Median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gemma 4 E4B | 57/60 | 58/60 | 56/60 | 171/180 | 185 ms |
+| Gemma 4 E2B | 60/60 | 60/60 | 56/60 | 176/180 | 121 ms |
+
+Both met the 95% aggregate gate. The executor recorded zero writes and zero Live calls for offline tasks. E4B added unwanted notes to six previews and missed three timeout checks. E2B attempted two previews after timeouts and inspected twice when instructed to stop at an occupied slot. The prompts are related observations. Keep inspection, approval and execution separate regardless of scores. Local results are in `e4b-final.jsonl` and `e2b-final.jsonl`.
+
+A separate OpenCode 2.4.3 check used Gemma E4B and a temporary agent restricted to the test MCP tools. The offline request listed `Review.als` and excluded `Old.als` from Backup. The preview session acquired the current Set observation and returned a four-beat, zero-note dry run on `3-MIDI`, scene 2. Session inventory remained unchanged. The operator-side placement and Save As checks used separate CLI invocations. OpenCode had no apply capability.
