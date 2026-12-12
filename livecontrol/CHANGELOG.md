@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.3.0...livecontrol-v0.4.0) (2026-12-12)
+
+
+### Features
+
+* Enhance AbletonOps MCP with new clip handling and validation ([d66ce8a](https://github.com/ozyjay/AbletonOps/commit/d66ce8a9865ef60821d5353bdfe8448212d924fb))
+* update LiveOps and LiveControl for schema 3 support and recovery fixes ([77b0b94](https://github.com/ozyjay/AbletonOps/commit/77b0b94fea0372b1c459110545657f9fd6e234d5))
+
+
+### Documentation
+
+* document open recovery cases and issues from review of `d66ce8a` in LiveOps and LiveControl ([a3ead1f](https://github.com/ozyjay/AbletonOps/commit/a3ead1fcd83e011e4b7c1849904b1df03c9cbb2d))
+* plan Live Browser discovery and catalogue integration ([71d6a61](https://github.com/ozyjay/AbletonOps/commit/71d6a6118bd85fa1efbe9f6d924fe2e71866f08f))
+* plan LiveControl and LiveOps environment discovery ([78346fb](https://github.com/ozyjay/AbletonOps/commit/78346fb5d0119a49c84a865aa9dcbea7e3aeddd8))
+* qualify Live Browser discovery and load roadmap ([ad67287](https://github.com/ozyjay/AbletonOps/commit/ad67287135fa4f7f1edd56a6cd15d54db8fdd935))
+* update roadmap and proposal for environment discovery and resource resolution ([39ef16a](https://github.com/ozyjay/AbletonOps/commit/39ef16a0843de38e982a71209e6b13426fbf1a04))
+
 ## [0.3.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.2.0...livecontrol-v0.3.0) (2026-12-10)
 
 ### Features
