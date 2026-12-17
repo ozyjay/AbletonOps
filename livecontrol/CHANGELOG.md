@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.4.0...livecontrol-v0.5.0) (2026-12-17)
+
+
+### Features
+
+* implement device tree command for nested racks and drum pad mappings ([d32979e](https://github.com/ozyjay/AbletonOps/commit/d32979ef20c8c13b325e220bcc27ac4b46932b11))
+
+
+### Documentation
+
+* add instructions for updating the livecontrol-session skill and verifying documentation links ([77adca4](https://github.com/ozyjay/AbletonOps/commit/77adca423062939388b3cc6bda042ea184f96370))
+* update SKILL.md with enhanced instructions for live session inspection and clip variation handling ([322d9ce](https://github.com/ozyjay/AbletonOps/commit/322d9ce68137946d972b1e75a1d2da594c107110))
+* update verification.md with latest test results and device tree checks ([5dd90b0](https://github.com/ozyjay/AbletonOps/commit/5dd90b0b5e2da0c56df914e7e5bcbe000c4041a0))
+
 ## [0.4.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.3.0...livecontrol-v0.4.0) (2026-12-12)
 
 
