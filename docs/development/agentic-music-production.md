@@ -71,6 +71,8 @@ This is a proposed supervised run. The CLI calls below describe current capabili
 
 ## Reproducible competency test
 
+The [Phase 1 benchmark implementation proposal](agent-competency-benchmark.md) refines this into a concrete Codex task, including isolated OpenCode execution, independent scoring, explicit approval handoff and experimental controls. Use it for implementation and treat this investigation as the evidence and design rationale.
+
 **Baseline evidence.** On Windows with Python 3.15.2, both checkout source roots on PYTHONPATH, unittest discovery passed 109 LiveControl, 69 LiveOps and 19 SDK experiment tests. The recording fixture passed 180/180. These are deterministic checks. The [historical model run](../../livecontrol/docs/verification.md#agent-qualification) scored 171/180. Local result rows confirm six preview and three timeout failures. The earlier restricted OpenCode 2.4.3 preview used an empty clip. Neither exercised a complete variation. No new model run, Live edit or listening test was performed here.
 
 Reproduce the offline baseline from the repository root with the test dependencies installed and Live closed. Use a fresh output filename. The final command requires Ollama with the reference model installed. Omit it for fixture-only testing.

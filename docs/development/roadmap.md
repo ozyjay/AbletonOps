@@ -1,6 +1,6 @@
 # Development roadmap
 
-See the [small-model music production proposal](agentic-music-production.md) for the Scene 1 variation investigation, supervised execution gaps and competency tests.
+See the [small-model music production proposal](agentic-music-production.md) for the Scene 1 variation investigation, supervised execution gaps and competency tests. The [Phase 1 agent competency benchmark proposal](agent-competency-benchmark.md) is the next proposed task for this workstream; it freezes production interfaces while establishing the multi-turn baseline.
 
 Roadmap updated 11 December 2026. Live Extensions SDK access was rechecked on 9 December 2026.
 
