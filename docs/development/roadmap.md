@@ -1,5 +1,7 @@
 # Development roadmap
 
+See the [small-model music production proposal](agentic-music-production.md) for the Scene 1 variation investigation, supervised execution gaps and competency tests.
+
 Roadmap updated 11 December 2026. Live Extensions SDK access was rechecked on 9 December 2026.
 
 Use the [local PowerShell checks](../../README.md#local-development-checks) for development and wheel verification. Automatic GitHub Actions runs are paused.
