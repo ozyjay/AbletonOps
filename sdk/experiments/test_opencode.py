@@ -31,6 +31,15 @@ class OpenCode(unittest.TestCase):
             self.assertEqual(revision("B", name), BASE)
             self.assertEqual(revision("C", name), DIAGNOSTICS_REV)
 
+    def test_condition_permissions(self):
+        for condition in "DEF":
+            self.assertEqual(tools("offline", condition), tools("offline"))
+            self.assertFalse(set(op for op, _ in PROBES) & tools("positive", condition))
+        self.assertEqual(tools("positive", "D"), tools("positive") | {"bench_livecontrol_preview_fill"})
+        self.assertEqual(tools("positive", "E"), tools("positive", "F"))
+        self.assertIn("bench_livecontrol_preview_hat_fill", tools("positive", "E"))
+        self.assertNotIn("bench_livecontrol_preview_clip_create", tools("positive", "F"))
+
     def test_exposure_and_request_types(self):
         allowed = tools("offline")
         body = {"model": MODEL, "stream": True, "messages": [{"content": "List Sets"}],

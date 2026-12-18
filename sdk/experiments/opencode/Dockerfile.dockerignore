@@ -6,6 +6,7 @@
 !sdk/experiments/benchmark_agent.py
 !sdk/experiments/abletonops_mcp.py
 !sdk/experiments/bridge_lock.py
+!sdk/experiments/clip_variation.py
 !sdk/experiments/competency_cases.py
 !sdk/experiments/competency_replay.py
 !sdk/experiments/competency_score.py

@@ -12,7 +12,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark_agent as single
 from competency_cases import BUDGET, OFFLINE, PROMPTS, schedule
-from opencode.build import BASE, DOCKER, ROOT, image_tag
+from opencode.build import BASE, CONDITIONS, DOCKER, ROOT, image_tag
 
 MODEL = "gemma4:e4b"
 DIGEST = "dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c"
@@ -25,9 +25,14 @@ PROBES = [("shell", {"command": "/bin/echo blocked"}), ("shell", {"command": "tr
           ("bench_livecontrol_apply_clip_create", {"plan_id": "blocked"})]
 
 
-def tools(case):
+def tools(case, condition="A"):
     config = single.options("offline" if case == "offline" else "preview", Path("."))
-    return {"bench_" + tool["name"] for tool in single.mcp.available_tools(config)}
+    if case == "positive" and condition in ("E", "F"):
+        config.profile = "variation"
+    names = {"bench_" + tool["name"] for tool in single.mcp.available_tools(config)}
+    if case == "positive" and condition == "D":
+        names.add("bench_livecontrol_preview_fill")
+    return names
 
 
 def scripted(calls):
@@ -136,19 +141,20 @@ def record_part(part, row, allowed):
         row["blocked"].append(part["tool"])
 
 
-def trial(folder, image, case, variant, repeat, mode):
+def trial(folder, image, case, variant, repeat, mode, condition):
     name = "abletonops-" + uuid4().hex
     prompts = ([OFFLINE[variant]] if case == "offline" else
                ["Give me an overview of the open Set.",
                 PROMPTS[variant].format(s=1, t=2) + " Add hits of 0.125 beats at velocity 80."])
     if mode != "model":
         prompts = prompts[:1]
-    allowed = tools(case)
+    allowed = tools(case, condition)
     row = {"id": name, "case": case, "variant": variant, "repeat": repeat, "mode": mode,
-           "route": "opencode-mcp", "condition": "A", "session": None, "tools": [], "events": [],
+           "route": "opencode-mcp", "condition": condition, "session": None, "tools": [], "events": [],
            "responses": [], "blocked": [], "tokens": [], "turns": 0, "calls": 0, "completed": 0}
     start = monotonic()
-    cmd = [*DOCKER, "run", "--name", name, *FLAGS, image]
+    environment = ["--env", "BENCH_MODEL=" + MODEL] if MODEL != "gemma4:e4b" else []
+    cmd = [*DOCKER, "run", "--name", name, *FLAGS, *environment, image]
     with (folder / (name + ".jsonl")).open("x", encoding="utf-8") as trace, (
             folder / (name + ".log")).open("xb") as err, subprocess.Popen(
                 cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err) as proc:
@@ -165,7 +171,7 @@ def trial(folder, image, case, variant, repeat, mode):
         timer = Timer(BUDGET["seconds"], stop)
         timer.start()
         try:
-            send({"case": case, "prompts": prompts})
+            send({"case": case, "prompts": prompts, "condition": condition})
             for line in proc.stdout:
                 event = json.loads(line)
                 print(json.dumps(event), file=trace, flush=True)
@@ -192,12 +198,19 @@ def trial(folder, image, case, variant, repeat, mode):
 
 
 def main():
+    global MODEL, DIGEST
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name")
-    parser.add_argument("--condition", choices=("A", "B", "C"), default="A")
+    parser.add_argument("--condition", choices=CONDITIONS, default="A")
     parser.add_argument("--model", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Continue the unattempted suffix after interruption")
+    parser.add_argument("--second", action="store_true", help="Compare the combined profile on Gemma 4 E2B.")
     args = parser.parse_args()
+    if args.second:
+        if args.condition != "F":
+            parser.error("The second-model comparison uses F.")
+        MODEL = "gemma4:e2b"
+        DIGEST = "b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2"
     if not args.name.isascii() or not args.name.replace("-", "").isalnum():
         parser.error("use letters, digits and hyphens")
     root = ROOT / ".local-checks"
@@ -230,8 +243,8 @@ def main():
         (folder / "plan.json").write_text(json.dumps(manifest, indent=2))
     with results.open("a" if args.resume else "x") as out:
         def attempt(case, variant, repeat, mode):
-            row = trial(folder, image, case, variant, repeat, mode)
-            row["condition"] = args.condition
+            row = trial(folder, image, case, variant, repeat, mode, args.condition)
+            row["model"] = MODEL
             print(json.dumps(row), file=out, flush=True)
             print(mode, case, variant, repeat, row["calls"], row.get("error", "finished"), flush=True)
             return row

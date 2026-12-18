@@ -14,6 +14,8 @@ BASE = "efbc553f0e249a6384929c79a5eb41ca50d0adb4"
 SKILL = "livecontrol/.agents/skills/livecontrol-session/SKILL.md"
 DIAGNOSTICS = {"livecontrol/src/livecontrol/notes.py", "livecontrol/src/livecontrol/cli.py",
                "sdk/experiments/abletonops_mcp.py"}
+ARMS_REV = "286fec40fbf7087f24aca13cbfa121ce5c65545c"
+CONDITIONS = tuple("ABCDEF")
 GUIDANCE_REV = "153e5ee08c3878a6d67caaf77db31d9f373d0e96"
 DIAGNOSTICS_REV = "d097b305b4f0ff5895cab6814f66f83353f3b944"
 
@@ -23,7 +25,13 @@ def image_tag(condition):
 
 
 def revision(condition, name):
-    if condition == "B" and name == SKILL:
+    if condition in ("D", "E", "F") and name == "sdk/experiments/opencode/guest.py":
+        return ARMS_REV
+    if condition in ("E", "F") and name != SKILL:
+        return ARMS_REV
+    if condition == "D" and name == "livecontrol/src/livecontrol/notes.py":
+        return ARMS_REV
+    if condition in ("B", "F") and name == SKILL:
         return GUIDANCE_REV
     if condition == "C" and name in DIAGNOSTICS:
         return DIAGNOSTICS_REV
@@ -32,6 +40,8 @@ def revision(condition, name):
 
 def archive_input(tar, path, condition):
     name = path.relative_to(ROOT).as_posix()
+    if name == "sdk/experiments/clip_variation.py" and condition not in ("E", "F"):
+        return
     if name == CLIENT:
         tar.add(path, arcname=name, recursive=False)
         return
@@ -62,5 +72,5 @@ def build(condition):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--condition", choices=("A", "B", "C"), default="A")
+    parser.add_argument("--condition", choices=CONDITIONS, default="A")
     build(parser.parse_args().condition)
