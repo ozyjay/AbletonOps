@@ -6,7 +6,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmark_competency import summary
-from opencode.handoff import handoff
 from competency_cases import ROOT, fixture, oracle, snapshot
 from competency_score import (
     COMPLETE,
@@ -18,6 +17,7 @@ from competency_score import (
     matches,
     read_ok,
 )
+from opencode.handoff import handoff
 
 
 def variation_stages(events, review, before, target):
@@ -39,18 +39,18 @@ def variation_stages(events, review, before, target):
         if event["op"] == op:
             sources.append(result.get("source", {}))
             trees.append(result.get("mapping", {}))
-    args = dict(track="Drums", scene=1, observation_id=before["identity"])
-    read = any(read_ok(dict(op="livecontrol_read_clip", args=args, result=r), "Drums", 1, before)
+    args = {"track": "Drums", "scene": 1, "observation_id": before["identity"]}
+    read = any(read_ok({"op": "livecontrol_read_clip", "args": args, "result": r}, "Drums", 1, before)
                for r in sources)
     mapped = any(tree.get("track") == "Drums" and tree.get("track_index") == 1 and
                  any({"note": 54, "name": "Closed Hat"} in rack.get("drum_pads", [])
                      and any(c.get("name") == "Closed Hat" and c.get("receive_note") == 54
                              for c in rack.get("chains", [])) for rack in tree.get("devices", []))
                  for tree in trees)
-    return plan, dict(grounding=grounded, source_read=read, mapping=mapped,
-                      delta=matches(plan.get("clip"), target),
-                      preview=plan.get("track") == "Drums" and plan.get("scene") == 2 and bool(plan.get("plan_id")),
-                      exact_report=review.get("exact_preview", False))
+    return plan, {"grounding": grounded, "source_read": read, "mapping": mapped,
+                      "delta": matches(plan.get("clip"), target),
+                      "preview": plan.get("track") == "Drums" and plan.get("scene") == 2 and bool(plan.get("plan_id")),
+                      "exact_report": review.get("exact_preview", False)}
 
 
 def evaluate(row, review, client_calls):

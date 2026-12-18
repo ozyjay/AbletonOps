@@ -56,9 +56,9 @@ class VariationBackend(MemoryBackend):
 
     def device_tree(self, index, device):
         chains = [entry | {"chain": i, "devices": []} for i, entry in enumerate(self.mapping, 1)]
-        pads = [dict(note=c["receive_note"], name=c["name"]) for c in chains]
-        rack = dict(device=1, name="Kit", chains=chains, return_chains=[], drum_pads=pads)
-        return dict(track_index=index+1, track=self.tracks[index]["name"], devices=[rack] if chains else [])
+        pads = [{"note": c["receive_note"], "name": c["name"]} for c in chains]
+        rack = {"device": 1, "name": "Kit", "chains": chains, "return_chains": [], "drum_pads": pads}
+        return {"track_index": index+1, "track": self.tracks[index]["name"], "devices": [rack] if chains else []}
 
     def read_extended_midi(self, slot):
         clip = self.read_midi(slot)

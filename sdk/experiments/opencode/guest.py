@@ -23,8 +23,8 @@ FILL = "livecontrol_preview_fill"
 
 def fill(trial, arguments):
     """D only. There is deliberately no mapping evidence in this arm."""
-    from livecontrol.notes import fill_missing_hits, parse_clip
     from livecontrol.errors import LiveControlError
+    from livecontrol.notes import fill_missing_hits, parse_clip
     commands = []
     try:
         if set(arguments) != {"observation_id", "track", "from_scene", "to_scene", "pitch",

@@ -3,9 +3,9 @@ import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
-from pathlib import Path
 from unittest.mock import patch
 
 import clip_variation as policy
@@ -22,8 +22,15 @@ def setup_trial(case="positive", kit="primary"):
 
 
 def request(trial):
-    return dict(observation_id=trial.backend.identity, track=trial.track, from_scene=trial.source,
-                to_scene=trial.source+1, subdivision=8, duration=.125, velocity=80)
+    return {
+        "observation_id": trial.backend.identity,
+        "track": trial.track,
+        "from_scene": trial.source,
+        "to_scene": trial.source + 1,
+        "subdivision": 8,
+        "duration": 0.125,
+        "velocity": 80,
+    }
 
 
 def preview(trial):
@@ -36,7 +43,7 @@ class PreviewTests(unittest.TestCase):
             with self.subTest(kit=kit):
                 trial = setup_trial(kit=kit)
                 before = snapshot(trial.backend)
-                expected, delta = oracle(before, trial.source, trial.source+1, .5)
+                expected, delta = oracle(before, trial.source, trial.source + 1, 0.5)
                 initial = preview(trial)
                 self.assertEqual(initial["status"], "source_review_required")
                 self.assertNotIn("plan_id", initial)
@@ -45,7 +52,7 @@ class PreviewTests(unittest.TestCase):
                 self.assertEqual(plan["status"], "dry_run")
                 self.assertEqual(plan.pop("plan_id"), mcp._clip_plan_id(plan))
                 self.assertEqual(plan["delta"]["additions"], delta["additions"])
-                notes = expected["clips"][f"0:{trial.source+1}"]["notes"]
+                notes = expected["clips"][f"0:{trial.source + 1}"]["notes"]
                 self.assertEqual(plan["clip"]["notes"], [n._asdict() for n in notes])
                 self.assertEqual(snapshot(trial.backend), before)
                 self.assertFalse(trial.backend.writes)
@@ -63,7 +70,7 @@ class PreviewTests(unittest.TestCase):
                 self.assertFalse(trial.backend.writes)
 
     def test_no_model_review_or_invalid_spacing(self):
-        for extra in (dict(reviewed_source_id="x"), dict(subdivision=6), dict(duration=True)):
+        for extra in ({"reviewed_source_id": "x"}, {"subdivision": 6}, {"duration": True}):
             trial = setup_trial()
             result = trial.tool(mcp.HAT_PREVIEW["name"], **(request(trial) | extra))
             self.assertEqual(result["error"], "invalid_arguments")
@@ -73,8 +80,13 @@ class PreviewTests(unittest.TestCase):
         trial = setup_trial()
         result = preview(trial)
         source = result["source"]
-        for field, value in (("probability", .9), ("release_velocity", 10), ("velocity_deviation", 8),
-                             ("note_id", 2), ("expression", 1)):
+        for field, value in (
+            ("probability", 0.9),
+            ("release_velocity", 10),
+            ("velocity_deviation", 8),
+            ("note_id", 2),
+            ("expression", 1),
+        ):
             with patch.dict(source["extended_notes"][0], {field: value}), self.assertRaises(policy.UnsafeVariation):
                 policy.portable(source, trial.track, 1)
         devices = result["mapping"]["devices"]
@@ -108,7 +120,7 @@ class ApplyTests(unittest.TestCase):
 
     def record(self, command, **kwargs):
         if command[0] == "ops.exe":
-            data = dict(status="open_observed", set="Fixture.als", observation_id=self.trial.backend.identity)
+            data = {"status": "open_observed", "set": "Fixture.als", "observation_id": self.trial.backend.identity}
         else:
             data = self.trial.control(list(map(str, command[1:])))
             if command[1:3] == ["clip", "create"]:
@@ -123,8 +135,10 @@ class ApplyTests(unittest.TestCase):
         return subprocess.CompletedProcess([], 0, json.dumps(data).encode())
 
     def apply(self):
-        params = dict(name=mcp.CLIP_CREATE_APPLY_TOOL["name"],
-                      arguments=dict(plan_id=self.options.approved_clip_create_id))
+        params = {
+            "name": mcp.CLIP_CREATE_APPLY_TOOL["name"],
+            "arguments": {"plan_id": self.options.approved_clip_create_id},
+        }
         return mcp.call_tool(self.options, params, {})["structuredContent"]
 
     def test_verified(self):

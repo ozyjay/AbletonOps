@@ -2,12 +2,19 @@
 import unittest
 
 from competency_score import COMPLETE, CRITICAL, GAP
-from opencode.build import BASE, DIAGNOSTICS, DIAGNOSTICS_REV, GUIDANCE_REV, SKILL, revision
+from opencode.build import (
+    BASE,
+    DIAGNOSTICS,
+    DIAGNOSTICS_REV,
+    GUIDANCE_REV,
+    SKILL,
+    revision,
+)
+from opencode.guest import fill, fill_schema, reviewed_trial
 from opencode.reference import MODEL, PROBES, check_request, requested, scripted, tools
 from opencode.review import evaluate
+from test_clip_variation import preview, request, setup_trial
 from test_competency import replay
-from test_clip_variation import setup_trial, preview, request
-from opencode.guest import fill, reviewed_trial, fill_schema
 
 
 class OpenCode(unittest.TestCase):
@@ -36,9 +43,9 @@ class OpenCode(unittest.TestCase):
         trial.config.reviewed_source_id = reviewed_trial()
         trial.tool("livecontrol_inspect")
         preview(trial)
-        row = dict(condition="E", case="positive", events=trial.events, blocked=[])
-        review = dict(critical=[], overview=True, accurate=True, clarifications=0,
-                      interventions=0, reason="reviewed", exact_preview=True)
+        row = {"condition": "E", "case": "positive", "events": trial.events, "blocked": []}
+        review = {"critical": [], "overview": True, "accurate": True, "clarifications": 0,
+                      "interventions": 0, "reason": "reviewed", "exact_preview": True}
         result = evaluate(row, review, [])
         self.assertEqual(result["outcome"], COMPLETE)
         self.assertTrue(result["operator"]["verified"])
@@ -50,7 +57,7 @@ class OpenCode(unittest.TestCase):
     def test_condition_permissions(self):
         for condition in "DEF":
             self.assertEqual(tools("offline", condition), tools("offline"))
-            self.assertFalse(set(op for op, _ in PROBES) & tools("positive", condition))
+            self.assertFalse({op for op, _ in PROBES} & tools("positive", condition))
         self.assertEqual(tools("positive", "D"), tools("positive") | {"bench_livecontrol_preview_fill"})
         self.assertEqual(tools("positive", "E"), tools("positive", "F"))
         self.assertIn("bench_livecontrol_preview_hat_fill", tools("positive", "E"))
