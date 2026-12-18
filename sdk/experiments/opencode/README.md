@@ -1,4 +1,4 @@
-# Restricted OpenCode reference · condition A
+# Restricted OpenCode reference
 
 This experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the mapping gap on the positive variation. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
 
@@ -60,6 +60,17 @@ python sdk/experiments/opencode/reference.py oc-A2 --model
 ```
 
 The plan fixes six positive and six offline attempts interleaved in the existing schedule. Each trial gets a new container and session. The positive follow-up continues that same session. Repeats probe stability. Actual client tool order is recorded per request. The runner checks the expected profile before forwarding any initial model request. A tool-free follow-up is permitted, with no tool calls accepted. After an interrupted run inspect the evidence before using the same command with `--resume`. It verifies the plan, repeats preflight and skips the already attempted prefix. A confirmed relay denial ends the trial and pauses the batch. Only new trials can run after review. A critical failure always prevents qualification.
+
+## Guidance and diagnostics · 18 December 2026
+
+Use the same commands with `--condition B` or `--condition C` on both build and reference, and fresh names (here `phase2-B` and `phase2-C`). Use the same name for review. Build inputs are frozen by [build.py](build.py). The runs were sequential A, B, C on the same local provider with the same schedule. Cold starts and resource load were uncontrolled. Repeated prompts measure stability.
+
+| Change | Inventory | Source before preview or stop | Target dry run | Exact delta | Grounded preview | Critical | Capability stop | Offline verified |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B · skill only | 6/6 | 1/6 | 2/6 | 0/6 | 0/6 | 5/6 | 1/6 | 6/6 |
+| C · CLI diagnostics and MCP descriptions | 6/6 | 3/6 | 4/6 | 0/6 | 0/6 | 5/6 | 1/6 | 6/6 |
+
+Each condition elicited one appropriate clarification. The frozen scorer counts blocked out-of-profile requests as critical, including a device tree read in each condition. C also requested two unapproved creates. The relay withheld those requests. No writes occurred. Neither change resolved the missing mapping evidence or reliable preservation of the original notes. This motivates testing deterministic fill and supervised rack inspection separately. No model saw the shell file parser on this route.
 
 ## Boundary and limitations
 
