@@ -505,6 +505,15 @@ def _readonly(name: str, description: str, **fields) -> dict:
 
 _TEXT = {"type": "string", "minLength": 1}
 _SLOT = {"observation_id": _TEXT, "track": _TEXT, "scene": {"type": "integer", "minimum": 1}}
+_PAIR = {"observation_id": _TEXT, "track": _TEXT, "from_scene": _SLOT["scene"], "to_scene": _SLOT["scene"]}
+DEVICE_TREE = _readonly("livecontrol_device_tree", "Read nested racks, populated pads and receive notes. "
+                        "Use receive_note for drum inputs. play_note is internal.",
+                        observation_id=_TEXT, track=_TEXT)
+READ_EXTENDED = _readonly("livecontrol_read_extended_clip", "Read source MIDI, playback bounds, note IDs, "
+                          "probability, velocity deviation and release velocity. Requires the hook.", **_SLOT)
+DIFF_CLIPS = _readonly("livecontrol_diff_clips", "Compare two occupied MIDI clips on the same track. "
+                       "Also read each clip against its independent baseline.", **_PAIR)
+VARIATION_READS = (DEVICE_TREE, READ_EXTENDED, DIFF_CLIPS)
 DOCTOR = _readonly("livecontrol_doctor", "Check Live connectivity. Does not inspect clip occupancy.")
 READ_CLIP = _readonly("livecontrol_read_clip", "Read source MIDI and playback bounds by exact track and one-based "
                       "scene. Pitches alone cannot identify instruments. Only clip belongs in a note file.", **_SLOT)
@@ -526,7 +535,7 @@ def available_tools(options) -> list[dict]:
         return tools
     if profile == "approved":
         return _legacy_tools(options)
-    if profile not in {"live-read", "preview"}:
+    if profile not in {"live-read", "preview", "variation"}:
         return []
     # A fresh inspection creates the observation ID used by the other tools.
     # Never ask a model to invent one before the first inventory.
@@ -534,6 +543,8 @@ def available_tools(options) -> list[dict]:
                               "Inspect the current Session and slot occupancy. No arguments. Returns the Set observation ID when bound.")]
     if options.set_open_plan is not None:
         tools.extend([CLIP_STATUS_TOOL, READ_CLIP, SELECT_PITCH])
+        if profile == "variation":
+            tools.extend(VARIATION_READS)
         if profile == "preview":
             tools.extend([CLIP_CREATE_PREVIEW_TOOL, SAMPLE_LOAD_TOOL])
     return tools
@@ -570,6 +581,13 @@ def _command_tokens(options, name: str, args: dict) -> list:
                 "--limit", str(args["limit"]), "--json", "--", args["query"]]
     if name == "livecontrol_doctor":
         return [options.livecontrol, "doctor", "--json"]
+    if name == DEVICE_TREE["name"]:
+        return [options.livecontrol, "device", "tree", f"--track={args['track']}", "--json"]
+    if name == DIFF_CLIPS["name"]:
+        return [options.livecontrol, "clip", "diff", f"--track={args['track']}", "--from-scene",
+                str(args["from_scene"]), "--to-scene", str(args["to_scene"]), "--json"]
+    if name == READ_EXTENDED["name"]:
+        return _command_tokens(options, READ_CLIP["name"], args) + ["--extended"]
     action = {"livecontrol_select_pitch": "select", "livecontrol_read_clip": "read"}[name]
     command = [options.livecontrol, "clip", action, f"--track={args['track']}", "--scene", str(args["scene"]), "--json"]
     return command + (["--pitch", str(args["pitch"])] if action == "select" else [])
@@ -581,7 +599,7 @@ def call_tool(options, params, state):
     if tool is None:
         raise RequestError(-32602, "Tool unavailable in this server profile.")
     arguments = params.get("arguments", {})
-    if name == "livecontrol_inspect" and getattr(options, "profile", None) in {"live-read", "preview"} and arguments:
+    if name == "livecontrol_inspect" and getattr(options, "profile", None) in {"live-read", "preview", "variation"} and arguments:
         raise RequestError(-32602, "Use an empty object to obtain a fresh inspection.")
     if not isinstance(arguments, dict):
         raise RequestError(-32602, "Tool arguments must be an object.")
@@ -591,8 +609,8 @@ def call_tool(options, params, state):
     sample_attempted = []
     save_attempted = []
     expected_observation = arguments.get("observation_id")
-    if name in {"liveops_list_sets", "liveops_find_samples", "livecontrol_doctor",
-                "livecontrol_read_clip", "livecontrol_select_pitch"}:
+    if tool in VARIATION_READS or name in {"liveops_list_sets", "liveops_find_samples", "livecontrol_doctor",
+                                          "livecontrol_read_clip", "livecontrol_select_pitch"}:
         command = _typed_command(options, tool, arguments)
         lock = live_bridge_lock() if name.startswith("livecontrol_") else nullcontext()
         check_set = "observation_id" in arguments
@@ -790,7 +808,7 @@ def serve(options, incoming, outgoing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("offline", "live-read", "preview", "approved"))
+    parser.add_argument("--profile", choices=("offline", "live-read", "preview", "variation", "approved"))
     parser.add_argument("--project-root", type=Path, help="Single operator-selected saved Set inventory root.")
     parser.add_argument("--livecontrol", type=Path)
     for name in ("liveops", "config"):
@@ -807,7 +825,7 @@ def main():
     parser.add_argument("--clip-create-plan", type=Path, help="Enable clip creation for this reviewed preview.")
     parser.add_argument("--approved-clip-create-id", help="ID from the reviewed clip creation preview.")
     options = parser.parse_args()
-    if options.profile in {"offline", "live-read", "preview"} and any(
+    if options.profile in {"offline", "live-read", "preview", "variation"} and any(
             value is not None for key, value in vars(options).items()
             if key.startswith("approved_") or key in ("clip_create_plan", "live_executable")):
         parser.error("Write approvals require the approved profile.")
@@ -817,8 +835,8 @@ def main():
         if options.profile != "offline" or not options.project_root.is_dir():
             parser.error("--project-root requires an existing directory and the offline profile.")
         options.project_root = options.project_root.resolve(strict=True)
-    if options.profile == "preview" and options.set_open_plan is None:
-        parser.error("Preview requires --set-open-plan.")
+    if options.profile in {"preview", "variation"} and options.set_open_plan is None:
+        parser.error("Preview and variation require --set-open-plan.")
     for name in ("liveops", "livecontrol", "config"):
         path = getattr(options, name)
         if name == "livecontrol" and options.profile == "offline":

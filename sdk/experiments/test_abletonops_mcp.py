@@ -91,6 +91,34 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(all(r["error"]["code"] == -32602 for r in results[3:-1]))
             self.assertEqual(results[-1]["result"]["structuredContent"]["error"]["code"], "set_changed")
 
+    def test_variation_reads_are_scoped_and_opt_in(self):
+        target = {"observation_id": "current", "track": "Kit"}
+        reads = [("livecontrol_device_tree", target),
+                 ("livecontrol_read_extended_clip", target | {"scene": 1}),
+                 ("livecontrol_diff_clips", target | {"from_scene": 1, "to_scene": 2})]
+        opened = {"status": "open_observed", "set": "Fixture.als", "observation_id": "current"}
+        with patch("abletonops_mcp.subprocess.run",
+                   return_value=subprocess.CompletedProcess([], 0, json.dumps(opened).encode())) as cli:
+            for profile in ("offline", "live-read", "preview"):
+                listing, *rejected = self.profile(profile, *reads, set_open_plan="open.json")
+                self.assertFalse({n for n, _ in reads} & {t["name"] for t in listing["result"]["tools"]})
+                self.assertTrue(all(r["error"]["code"] == -32602 for r in rejected))
+            cli.assert_not_called()
+            listing, *results = self.profile("variation", *reads, ("livecontrol_apply_clip_create", {}),
+                                             ("livecontrol_preview_clip_create", {}),
+                                             ("livecontrol_device_tree", target | {"observation_id": "old"}),
+                                             set_open_plan="open.json")
+            self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in listing["result"]["tools"]))
+            self.assertTrue(all(not r["result"]["isError"] for r in results[:3]))
+            self.assertTrue(all(r["error"]["code"] == -32602 for r in results[3:5]))
+            self.assertTrue(results[-1]["result"]["isError"])
+            commands = [c.args[0] for c in cli.call_args_list if c.args[0][0] == "control.exe"]
+            self.assertEqual(commands, [
+                ["control.exe", "device", "tree", "--track=Kit", "--json"],
+                ["control.exe", "clip", "read", "--track=Kit", "--scene", "1", "--json", "--extended"],
+                ["control.exe", "clip", "diff", "--track=Kit", "--from-scene", "1", "--to-scene", "2", "--json"],
+            ])
+
     def test_preview_rejects_malformed_notes_before_live_contact(self):
         note = {"pitch": 60, "start": 0, "duration": 1, "velocity": 80, "mute": False}
         for clip in ({}, {"length_beats": -1, "notes": []}, {"length_beats": 4, "notes": [60]},
