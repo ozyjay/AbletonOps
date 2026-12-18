@@ -322,11 +322,62 @@ def _clip_plan_id(plan):
     return sha256(content).hexdigest()
 
 
+def _read_control(command):
+    process = subprocess.run(command, capture_output=True, timeout=20, check=False)
+    data = json.loads(process.stdout)
+    if process.returncode or not isinstance(data, dict) or "error" in data:
+        raise SetObservationError(f"Cannot confirm {command[1]}. Check the LiveControl response and hook.")
+    return data
+
+
+def _extended(options, request, scene):
+    return _read_control(_command_tokens(options, READ_EXTENDED["name"], request | {"scene": scene}))
+
+
+def _variation(options, request, inventory, opened_set):
+    import clip_variation as policy
+    try:
+        tree = _read_control(_command_tokens(options, DEVICE_TREE["name"], request))
+        source = _extended(options, request, request["from_scene"])
+        song = _read_control([options.livecontrol, "song", "read", "--json"])
+        meter = [song["signature_numerator"], song["signature_denominator"]]
+        proposal = policy.proposal(request, inventory, tree, source, meter)
+        review_id = _clip_plan_id(proposal | {"set_path": opened_set})
+        return proposal | {"reviewed_source_id": review_id}
+    except (policy.LiveControlError, policy.UnsafeVariation) as error:
+        raise SetObservationError(str(error)) from error
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as error:
+        raise SetObservationError("Incomplete variation evidence. Check the source and mapping.") from error
+
+
+def _variation_preview_reader(options, request):
+    import clip_variation as policy
+    _validate_fields(HAT_PREVIEW, request)
+
+    def read(opened_set):
+        inspected, inventory = _inspect_session(options)
+        if inventory is None:
+            return inspected, {}
+        proposal = _variation(options, request, inventory, opened_set)
+        if not proposal["delta"]["additions"]:
+            return inspected, proposal | {"status": "no_op"}
+        if getattr(options, "reviewed_source_id", None) != proposal["reviewed_source_id"]:
+            return inspected, proposal | {"status": "source_review_required",
+                "review": "Confirm active rack, receive note, choke groups, no automation or expression in Live."}
+        with _clip_create_command(options, request["track"], request["to_scene"], proposal["clip"]) as command:
+            preview = subprocess.run([*command, "--dry-run"], capture_output=True, timeout=20, check=False)
+        if not preview.returncode and json.loads(preview.stdout) != policy.receipt(proposal, "dry_run"):
+            raise SetObservationError("Unexpected variation preview receipt.")
+        return preview, proposal
+
+    return read
+
+
 def _load_approved_clip_plan(options):
     try:
         plan = json.loads(options.clip_create_plan.read_text(encoding="utf-8-sig"))
         plan_id = plan.pop("plan_id")
-        if (_clip_plan_id(plan) != plan_id or plan_id != options.approved_clip_create_id
+        if ("kind" in plan or _clip_plan_id(plan) != plan_id or plan_id != options.approved_clip_create_id
                 or plan["status"] != "dry_run" or not isinstance(plan["track"], str)
                 or type(plan["scene"]) is not int or plan["scene"] < 1
                 or not isinstance(plan["clip"], dict) or not isinstance(plan["before"], dict)
@@ -513,6 +564,13 @@ READ_EXTENDED = _readonly("livecontrol_read_extended_clip", "Read source MIDI, p
                           "probability, velocity deviation and release velocity. Requires the hook.", **_SLOT)
 DIFF_CLIPS = _readonly("livecontrol_diff_clips", "Compare two occupied MIDI clips on the same track. "
                        "Also read each clip against its independent baseline.", **_PAIR)
+HAT_PREVIEW = _readonly("livecontrol_preview_hat_fill",
+    "Dry run only. Resolve one closed hat from pads and Receive, read extended source and preserve all events. "
+    "Fill missing eighths (subdivision 8) or quarters (4), duration 0.125 beats, velocity 80. "
+    "Stop for operator review if requested. A dry run needs separate approval before creation.",
+    **_PAIR, subdivision={"type": "integer", "minimum": 4, "maximum": 8, "enum": [4, 8]},
+    duration={"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+    velocity={"type": "integer", "minimum": 1, "maximum": 127})
 VARIATION_READS = (DEVICE_TREE, READ_EXTENDED, DIFF_CLIPS)
 DOCTOR = _readonly("livecontrol_doctor", "Check Live connectivity. Does not inspect clip occupancy.")
 READ_CLIP = _readonly("livecontrol_read_clip", "Read source MIDI and playback bounds by exact track and one-based "
@@ -544,13 +602,13 @@ def available_tools(options) -> list[dict]:
     if options.set_open_plan is not None:
         tools.extend([CLIP_STATUS_TOOL, READ_CLIP, SELECT_PITCH])
         if profile == "variation":
-            tools.extend(VARIATION_READS)
+            tools.extend((*VARIATION_READS, HAT_PREVIEW))
         if profile == "preview":
             tools.extend([CLIP_CREATE_PREVIEW_TOOL, SAMPLE_LOAD_TOOL])
     return tools
 
 
-def _typed_command(options, tool: dict, arguments: dict) -> list:
+def _validate_fields(tool, arguments):
     fields = tool["inputSchema"]["properties"]
     if arguments.keys() != fields.keys():
         raise RequestError(-32602, "Supply exactly the advertised fields.")
@@ -562,6 +620,15 @@ def _typed_command(options, tool: dict, arguments: dict) -> list:
             raise RequestError(-32602, f"Supply a boolean for {key}.")
         if spec["type"] == "integer" and (type(value) is not int or not spec["minimum"] <= value <= spec.get("maximum", 2**31 - 1)):
             raise RequestError(-32602, f"Supply a valid integer for {key}.")
+        if "enum" in spec and value not in spec["enum"]:
+            raise RequestError(-32602, f"Unsupported {key}.")
+        if spec["type"] == "number" and (type(value) not in (float, int)
+                                         or not spec["exclusiveMinimum"] < value <= spec["maximum"]):
+            raise RequestError(-32602, f"Supply a valid number for {key}.")
+
+
+def _typed_command(options, tool: dict, arguments: dict) -> list:
+    _validate_fields(tool, arguments)
     return _command_tokens(options, tool["name"], arguments)
 
 
@@ -646,6 +713,10 @@ def call_tool(options, params, state):
         command = _clip_status_command(options, arguments)
         lock = live_bridge_lock()
         check_set = True
+    elif name == HAT_PREVIEW["name"]:
+        read = _variation_preview_reader(options, arguments)
+        lock = live_bridge_lock()
+        check_set = True
     elif name == CLIP_CREATE_PREVIEW_TOOL["name"] and options.set_open_plan is not None:
         read = _clip_create_preview_reader(options, arguments)
         lock = live_bridge_lock()
@@ -724,7 +795,7 @@ def call_tool(options, params, state):
                 data = _finish_save_as(state, data, evidence["observation_id"])
         if not failed:
             data = data | evidence
-            if name == CLIP_CREATE_PREVIEW_TOOL["name"]:
+            if name == CLIP_CREATE_PREVIEW_TOOL["name"] or (name == HAT_PREVIEW["name"] and data.get("status") == "dry_run"):
                 data = data | {"plan_id": _clip_plan_id(data)}
             if name == SAMPLE_LOAD_TOOL["name"]:
                 data = data | {"plan_id": token_hex(16)}
@@ -824,7 +895,11 @@ def main():
     parser.add_argument("--live-executable", type=Path, help="Installed Live executable for approved cold opens.")
     parser.add_argument("--clip-create-plan", type=Path, help="Enable clip creation for this reviewed preview.")
     parser.add_argument("--approved-clip-create-id", help="ID from the reviewed clip creation preview.")
+    parser.add_argument("--reviewed-source-id", help="Operator review digest from the variation profile.")
     options = parser.parse_args()
+    if options.reviewed_source_id is not None and (options.profile not in {"variation", "approved"}
+            or not re.fullmatch(r"[0-9a-f]{64}", options.reviewed_source_id)):
+        parser.error("Supply a variation source review SHA-256 ID for variation or approved only.")
     if options.profile in {"offline", "live-read", "preview", "variation"} and any(
             value is not None for key, value in vars(options).items()
             if key.startswith("approved_") or key in ("clip_create_plan", "live_executable")):

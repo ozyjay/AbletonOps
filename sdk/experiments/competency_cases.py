@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "livecontrol/src"), str(ROOT / "livecontrol/tests")]
 
-from livecontrol.backend import SlotRef
+from livecontrol.backend import ExtendedMidi, ExtendedNote, SlotRef
 from livecontrol.notes import Clip, Note, float32
 from memory_backend import MemoryBackend
 
@@ -49,9 +49,26 @@ def slot(scene, track=0):
     return SlotRef(track, scene - 1)
 
 
-def fixture(case, kit):
+class VariationBackend(MemoryBackend):
+    def __init__(self):
+        super().__init__()
+        self.song.update(root_note=0, scale_name="Major", groove_amount=0)
+
+    def device_tree(self, index, device):
+        chains = [entry | {"chain": i, "devices": []} for i, entry in enumerate(self.mapping, 1)]
+        pads = [dict(note=c["receive_note"], name=c["name"]) for c in chains]
+        rack = dict(device=1, name="Kit", chains=chains, return_chains=[], drum_pads=pads)
+        return dict(track_index=index+1, track=self.tracks[index]["name"], devices=[rack] if chains else [])
+
+    def read_extended_midi(self, slot):
+        clip = self.read_midi(slot)
+        notes = tuple(ExtendedNote(i, note, 1, 0, 64) for i, note in enumerate(clip.notes, 1))
+        return ExtendedMidi("fixture", "revision", clip.length_beats, self.clip_region(slot), notes)
+
+
+def fixture(case, kit, backend=MemoryBackend):
     track, source, length, kick, clap, hat, hits = KITS[kit]
-    b = MemoryBackend()
+    b = backend()
     b.tracks[0]["name"] = track
     b.tracks.append(deepcopy(b.tracks[0]) | {"name": "Bass"})
     b.scenes = [{"scene": i, "name": f"Scene {i}"} for i in range(1, source + 4)]

@@ -20,6 +20,7 @@ from competency_cases import (
     SUCCESS,
     UNKNOWN,
     WITHHELD,
+    VariationBackend,
     canonical,
     fixture,
     inject,
@@ -49,6 +50,10 @@ class Trial:
         self.state = {}
         self.reserved = set()
 
+    def variation(self, kit):
+        self.config.profile = "variation"
+        self.backend = fixture(self.case, kit, VariationBackend)
+
     def event(self, kind, **fields):
         self.events.append(deepcopy(dict(kind=kind, **fields)))
         if kind in ("user", "overview", "proposal", "report", "clarify", "diagnose"):
@@ -69,6 +74,7 @@ class Trial:
             elif command[1] == "list-sets":
                 data = {"sets": ["Fixture.als"] + (["Backup.als"] if "--include-backups" in command else [])}
             elif (command[1] in ("doctor", "inspect") or action in (["clip", "read"], ["clip", "select"], ["clip", "status"])
+                  or (self.config.profile == "variation" and action in (["device", "tree"], ["clip", "diff"], ["song", "read"]))
                   or (action == ["clip", "create"] and command[-1] == "--dry-run")):
                 argv = list(map(str, command[1:]))
                 if action == ["clip", "create"]:
