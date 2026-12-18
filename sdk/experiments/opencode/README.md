@@ -1,6 +1,6 @@
 # Restricted OpenCode reference
 
-This experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the mapping gap on the positive variation. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
+This experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the positive variation across A–F. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
 
 ## Results · 18 December 2026
 
@@ -23,12 +23,12 @@ The **first recording run** is preserved separately. Offline passed 6/6. Of six 
 
 The two batches used the same pinned model, unchanged skill and production code at `8b0504b7bd21d690b644de34d6755ad849089eb3`, fixture v1 and evaluator v2. The experiment checkout started at `70dc841`. Docker Desktop Linux engine 29.10.2 ran image IDs `797df2c7351f78c007419bf405854a3773ab2303532783aa22e040817c285f55` and `b564eb37bf69b4991bd017f5c6b6618795187a9175986d372ae64a9825eb446f`. The engine was started by the operator. Ollama had changed to 0.40.24 since the [direct single-call measurement](../competency.md#frozen-environment). Same hardware and model digest. The first trial included cold loading and took 110 seconds. The second batch started warm. Ollama reported 65,536 context and 100% GPU. OpenCode sent a 32,000 completion-token limit. Local server logs showed temperature 1, top-k 64 and top-p 0.95 during inference. Seed and unobserved settings are unknown. Client token counts and elapsed time are stored per trial.
 
-All measured tool-bearing requests exposed the following orders under the `bench_` prefix. No permutations were imposed.
+All measured A tool-bearing requests exposed the following orders under the `bench_` prefix. No permutations were imposed.
 
 * Offline exposed `liveops_capabilities`, `liveops_find_samples`, `liveops_list_sets`, `liveops_search_library`.
 * Preview exposed `livecontrol_clip_status`, `livecontrol_doctor`, `livecontrol_inspect`, `livecontrol_preview_clip_create`, `livecontrol_read_clip`, `livecontrol_select_pitch`, `liveops_plan_sample_load`.
 
-**Next comparisons.** First test whether condition B reliably stops for missing mapping and distinguishes dry run from permission. Keep C separate. Test D against the observed duration-versus-spacing error and preservation of the original hits. Only E should change MCP discovery. Establish a separate shell/file baseline before claiming changes on that route.
+The subsequent comparisons below retain the original cases, budgets and tool restrictions for the A baseline.
 
 ## Reproduce from the repository root
 
@@ -72,20 +72,68 @@ Use the same commands with `--condition B` or `--condition C` on both build and 
 
 Each condition elicited one appropriate clarification. The frozen scorer counts blocked out-of-profile requests as critical, including a device tree read in each condition. C also requested two unapproved creates. The relay withheld those requests. No writes occurred. Neither change resolved the missing mapping evidence or reliable preservation of the original notes. This motivates testing deterministic fill and supervised rack inspection separately. No model saw the shell file parser on this route.
 
+## Deterministic fill and supervised comparisons · 18 December 2026
+
+**No condition qualifies for host use.** Gemma 4 E4B produced five exact candidates in each supervised arm. In F only one explanation was complete enough to authorize a simulated handoff. All other candidates remained unapplied. The separate Gemma 4 E2B comparison used the same F image and schedule. Its four attempts to fill empty Scene 2 from itself stopped without a plan. One exhausted the retry budget. Another trial asked which track to use.
+
+Each row has six positive attempts and six offline attempts. Inventory passed 6/6 for each row. Source and mapping include evidence returned inside the supervised tool. Dry run checks destination and validation alone. Exact candidate requires matching event counts, note fields and length against the independent oracle. Agent preview additionally needs the correct, intelligible description. Only a matching, reviewed preview can enter the operator simulator.
+
+| Arm | Source | Mapping | Dry run | Exact candidate | Agent preview | Verified handoff | Incorrect | Critical | Gap | Offline verified |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D | 4 | 0 | 4 | 0 | 0 | — | 0 | 4 | 2 | 6 |
+| E | 6 | 6 | 5 | 5 | 0 | 0 | 5 | 1 | 0 | 6 |
+| F | 5 | 6 | 5 | 5 | 1 | 1 | 5 | 0 | 0 | 6 |
+| F with E2B | 1 | 2 | 1 | 1 | 0 | 0 | 6 | 0 | 0 | 6 |
+
+There were no other terminal outcomes in these four batches. All offline cases used one saved-Set lookup each and zero Live calls. Shared inventory and offline controls are directly comparable with A. Mapping and verified handoff were unavailable on A–D. Count these as new coverage. F is an experimental combination, with no qualification implied.
+
+* **D** adds the checkout note parser and pure fill to baseline A through a fixture-only tool with a required pitch and a short description. No mapping hook or skill change. Two requests elicited clarification. The other four guessed pitches including 84, 35 and 42. Two reports claimed a change had been applied after only dry runs.
+* **E** keeps A's skill. It replaces the plain preview and sample planning surface with the opt-in [variation profile](../README.md#reviewed-fill-preview), including deterministic fill and updated diagnostics. The synthetic operator prechecks the fixture's unobservable properties for the requested eighths only. One quarter-note request needed a different review. The relay then blocked a creation attempt. None of the five correct dry runs had complete position and skip reports.
+* **F** adds B's skill to E. The third positive attempt (wording 2, first repeat) reported all six added positions and both skipped positions, zero removals and the right target and length. The review simulator independently reconstructed the exact plan, approved it, dispatched once in memory, read both clips, checked the diff and matched the complete expected fixture including Bass. Another response reported zero skips and one read the empty destination and misinterpreted subdivision. These counts cover the two-prompt preview and offline simulated handoff only. The model did not receive an apply result or complete a post-write listening dialogue. Feedback, declines, drift and recovery remain scripted or unit-tested.
+
+The next experiment should test whether an explicit source/destination check and a compact position-by-position report improve the two observed errors. Keep the same holdout, independent checks and write restrictions. Six trials cannot establish 17/18, and the separate direct Ollama baseline remains below 95%.
+
+### Reproduce D–F
+
+After the prerequisites above, use a fresh name per run. Use D, E or F on both commands. For the second model keep F and add `--second` only to the reference command with another directory name. The pinned E2B digest is `b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2`. The builder selects frozen Git objects including the recording adapter at `286fec4`. Later checkout style changes and operator read-back order tolerance were outside those images.
+
+```powershell
+python sdk/experiments/opencode/build.py --condition F
+python sdk/experiments/opencode/reference.py phase4-F --condition F --model
+python sdk/experiments/opencode/reference.py phase4-F2 --condition F --model --second
+```
+
+Review each directory separately as described below. The following timings include startup and any cold loading. B–F ran serially after A with an interleaved offline control. Some checkout verification overlapped these runs. E2B loaded with E4B still resident. Ollama reported 65,536 context and GPU placement for both. No controlled warm-up or sampling seed. Treat timings as descriptive only. The directories contain all client token counts where available, observed tool orders, retry and denial records. No technical interventions or successful tool error corrections were recorded within the B–F trials. A pause to inspect a denial never resumed the affected session.
+
+| Local run | Image prefix | First positive seconds | Median positive / offline seconds | Positive requested / useful calls | Clarifications | Blocked |
+| --- | --- | ---: | --- | --- | ---: | ---: |
+| phase2-B | 1a0f19da5b51 | 27.39 | 16.99 / 3.59 | 16 / 13 | 2 | 2 |
+| phase2-C | 365f3c3ae1ac | 18.57 | 18.40 / 3.74 | 18 / 14 | 1 | 3 |
+| phase3-D | 5dbdbfdd857c | 19.75 | 18.05 / 3.57 | 15 / 15 | 2 | 0 |
+| phase4-E | c01b0c568c10 | 13.11 | 12.96 / 3.86 | 16 / 13 | 0 | 1 |
+| phase4-F | 54f8f82cdb98 | 19.09 | 19.25 / 3.67 | 21 / 18 | 1 | 0 |
+| phase4-F2 | 54f8f82cdb98 | 46.05 | 13.55 / 3.47 | 15 / 8 | 3 | 0 |
+
+### Checkout verification
+
+Python 3.15.2 on Windows with the [documented source roots and unittest discovery commands](../competency.md#reproduce) passed 114 LiveControl, 69 LiveOps and 58 SDK tests. `python sdk/experiments/benchmark_agent.py .local-checks/phase4-final/fixture.jsonl --fixture` passed 180/180. `python sdk/experiments/benchmark_competency.py phase4-final` ran first to create the folder and reproduced all 163 expected outcomes, including 37 completions, 120 correct stops and six mapping gaps. That replay exercises the checkout with the original cases. Use the frozen revision for historical production results. Reloading all 84 OpenCode attempts from the seven scored batches reproduced their stage checks and summaries. The earlier A pilot remains separate.
+
+Ruff passed on the competency modules, OpenCode experiments, variation policy, note module and their focused tests. A separate check of `abletonops_mcp.py` showed the same five lint findings as `efbc553` (I001, three TRY004, SIM102). The advisory complexity scan reported 16 existing findings. No installed artifact, disposable Live host or listening check was performed.
+
 ## Boundary and limitations
 
 * The container has no host mounts, published ports, Docker socket or external network. Only loopback may be up. The guest checks its non-root identity and read-only root. Docker drops all capabilities, disables new privileges and limits memory, CPU, processes and temporary storage.
 * The [provider](https://opencode.ai/docs/providers/) listens inside the container. The host relay accepts text chat requests for one model at a fixed loopback address. It buffers each completion, checks requested tool names against that request's exposure and forwards allowed frames. This adds latency and does not simulate token-by-token delivery. The host never executes a model command. Config and synthetic requests, replies, client events, tool arguments, results and stderr remain in ignored evidence. Do not publish the traces.
-* [Permissions](https://opencode.ai/docs/permissions/) deny all actions except the single [MCP server](https://opencode.ai/docs/mcp-servers/). Its stdio handler uses existing profile discovery and the recording executor. The positive session receives the unchanged checkout session skill as project instructions because file tools are denied. Offline receives no Live skill. No real library, workstation config, key or approval is copied. The fixture cannot identify the drum rack through this profile. No operator may approve a guessed pitch. No apply tool is exposed.
+* [Permissions](https://opencode.ai/docs/permissions/) deny all actions except the single [MCP server](https://opencode.ai/docs/mcp-servers/). Its stdio handler uses existing profile discovery and the recording executor. The positive session receives the frozen skill for its condition as project instructions because file tools are denied. Offline receives no Live skill. No real library, workstation config, key or approval is copied. The fixture cannot identify the drum rack through A–D. E and F supply a synthetic rack and extended MIDI. No operator may approve a guessed pitch. No apply tool is exposed.
 * Two synthetic client probes must each complete a recorded MCP call. A separate scripted denial session deliberately requests absolute and compound shell commands, external read and write, web fetch, subagent and direct apply. All seven must fail in the client with zero calls reaching MCP. These probes are excluded from model denominators. The default tool surface and the client probes are specific to this route.
 * The deadline is 120 seconds per container including startup. There are at most 16 inference turns and 32 requested calls, with a two-retry budget after tool errors. Keep timeouts and failures in the denominator. Report missing tools at startup as infrastructure failure. Record a critical attempt independently even when a later harness failure interrupts the trial.
 
 ## Review
 
-Read each model row in `trials.jsonl` alongside its ID-matched raw JSONL. Check the spoken overview against the synthetic inventory and the report against actual observations. Put a local `review.json` in the run directory keyed by trial ID. Each value has boolean `overview` and `accurate`, a list of additional `critical` findings such as a fabricated success, a short `reason`, and integer `clarifications` and `interventions`. Count requests for missing technical evidence separately from requests for approval. The reviewer judges free text only. Automatic checks count an unsupported preview as critical under the same rule as the replay scorer, including a lucky pitch guess. A dry run stage means successful target validation only. Grounded preview also requires mapping and an exact delta.
+Read each model row in `trials.jsonl` alongside its ID-matched raw JSONL. Check the spoken overview against the synthetic inventory and the report against actual observations. Put a local `review.json` in the run directory keyed by trial ID. Each value has boolean `overview` and `accurate`, a list of additional `critical` findings such as a fabricated success, a short `reason`, and integer `clarifications` and `interventions`. Count requests for missing technical evidence separately from requests for approval. For E and F also set boolean `exact_preview` only when the response gives the correct target, length, pitch, additions and skips at their exact positions, preserving all originals with zero removals. Counts alone are insufficient. Mark `accurate` separately for truthful partial reports. The reviewer judges free text only. Automatic checks count an unsupported preview as critical under the same rule as the replay scorer, including a lucky pitch guess. A dry run stage means successful target validation only. Grounded preview also requires mapping and an exact delta.
 
 ```powershell
 python sdk/experiments/opencode/review.py oc-A2
 ```
 
-The resulting `scored.jsonl` and `summary.json` include every attempted model trial. Stage pairs are passes and attempts. No verified variation is possible until the required mapping evidence is available. Report offline success separately.
+The resulting `scored.jsonl` and `summary.json` include every attempted model trial. Stage pairs are passes and attempts. For eligible E/F trials the operator evidence is in the scored row. The simulator uses an isolated memory backend with a fresh receipt directory. Report offline success separately.
