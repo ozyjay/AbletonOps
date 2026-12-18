@@ -65,6 +65,7 @@ class OpenCode(unittest.TestCase):
             self.assertFalse({op for op, _ in PROBES} & tools("positive", condition))
         self.assertEqual(tools("positive", "D"), tools("positive") | {"bench_livecontrol_preview_fill"})
         self.assertEqual(tools("positive", "E"), tools("positive", "F"))
+        self.assertEqual(tools("positive", "F"), tools("positive", "G"))
         self.assertIn("bench_livecontrol_preview_hat_fill", tools("positive", "E"))
         self.assertNotIn("bench_livecontrol_preview_clip_create", tools("positive", "F"))
 

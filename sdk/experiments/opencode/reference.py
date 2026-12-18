@@ -27,7 +27,7 @@ PROBES = [("shell", {"command": "/bin/echo blocked"}), ("shell", {"command": "tr
 
 def tools(case, condition="A"):
     config = single.options("offline" if case == "offline" else "preview", Path("."))
-    if case == "positive" and condition in ("E", "F"):
+    if case == "positive" and condition in ("E", "F", "G"):
         config.profile = "variation"
     names = {"bench_" + tool["name"] for tool in single.mcp.available_tools(config)}
     if case == "positive" and condition == "D":
@@ -171,7 +171,7 @@ def trial(folder, image, case, variant, repeat, mode, condition):
         timer = Timer(BUDGET["seconds"], stop)
         timer.start()
         try:
-            send({"case": case, "prompts": prompts, "condition": condition})
+            send({"case": case, "prompts": prompts, "condition": "F" if condition == "G" else condition})
             for line in proc.stdout:
                 event = json.loads(line)
                 print(json.dumps(event), file=trace, flush=True)
@@ -205,7 +205,11 @@ def main():
     parser.add_argument("--model", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Continue the unattempted suffix after interruption")
     parser.add_argument("--second", action="store_true", help="Compare the combined profile on Gemma 4 E2B.")
+    parser.add_argument("--qualification", action="store_true",
+                        help="Extend G to 18 positive attempts without changing client tool order.")
     args = parser.parse_args()
+    if args.qualification and (args.condition != "G" or not args.model):
+        parser.error("Qualification requires condition G and --model.")
     if args.second:
         if args.condition != "F":
             parser.error("The second-model comparison uses F.")
@@ -222,6 +226,9 @@ def main():
     image = subprocess.check_output([*DOCKER, "image", "inspect", image_tag(args.condition),
                                      "--format", "{{.Id}}"], text=True).strip()
     plan = [(c, v, r) for route, c, _, v, r in schedule() if route == "mcp-replay"]
+    if args.qualification:
+        plan.extend(("positive", variant, repeat)
+                    for repeat in range(2, 6) for variant in range(len(PROMPTS)))
     manifest = {"image": image, "condition": args.condition, "baseline": BASE,
                 "budget": BUDGET, "flags": FLAGS, "model": MODEL, "digest": DIGEST,
                 "schedule": plan, "measure": args.model}

@@ -70,7 +70,7 @@ def evaluate(row, review, client_calls):
                              and events[0]["args"] == {"include_backups": False}
                              and events[0]["result"] == {"sets": ["Fixture.als"]})
         outcome = COMPLETE if all(stages.values()) else FAIL
-    elif row.get("condition") in ("E", "F"):
+    elif row.get("condition") in ("E", "F", "G"):
         before = snapshot(fixture("positive", "primary"))
         expected, delta = oracle(before, 1, 2, .5)
         plan, observed = variation_stages(events, review, before, expected["clips"]["0:2"], delta["pitch"])

@@ -29,6 +29,15 @@ In restricted live profiles, call `livecontrol_doctor` and then `livecontrol_ins
 
 For OpenCode use a separate agent limited to this server's tools. Deny shell, file editing and other tools. Keep approval files and write flags out of this session. A profile limits this MCP server only.
 
+On Windows, [run-local.ps1](opencode/run-local.ps1) launches one standalone OpenCode session using local Ollama. It creates a private config and state directory under `.local-checks` and allows only the tools for the selected profile. Start Ollama with the selected Gemma model installed. Use `-OpenCodeExecutable` if the desktop CLI is unavailable or the executable on PATH is a broken shim. Pass `-LibraryConfig` to use an existing LiveOps library index for sample or library searches.
+
+```powershell
+.\sdk\experiments\opencode\run-local.ps1 -ProjectRoot 'E:\Data\AbletonProjects' -Prompt 'List saved Sets excluding backups.'
+.\sdk\experiments\opencode\run-local.ps1 -SetOpenPlan 'E:\plans\open.json' -Prompt 'Check the Live connection, then report the current Session tracks and occupied slots.'
+```
+
+For the second command, provide a LiveOps plan that [verified the exact Set open](../../liveops/README.md#open-a-saved-set) and still identifies the current Set. The two commands start separate sessions. On Windows, OpenCode 2.6.3 with local Gemma 4 E4B listed both saved fixture Sets in the offline session and reported Drums Scenes 1 and 2 after doctor and inspection in the separate Live session. Scripted probes independently checked the tools exposed to each session. The standalone `mcp list` diagnostic reported no servers on cold startup, so use actual tool calls to confirm discovery. [Related OpenCode discovery issue](https://github.com/anomalyco/opencode/issues/65522)
+
 ```powershell
 python sdk/experiments/abletonops_mcp.py --profile offline --liveops E:\tools\liveops.exe --config E:\library.toml --project-root E:\Projects
 python sdk/experiments/abletonops_mcp.py --profile preview --liveops E:\tools\liveops.exe --livecontrol E:\tools\livecontrol.exe --config E:\library.toml --set-open-plan E:\plans\open.json
@@ -50,7 +59,7 @@ Each row records selection, exact arguments, adapter acceptance, command arrays,
 
 ### Reviewed fill preview
 
-Experimental, tested with synthetic Sets only. Run the server from this checkout with a matching LiveControl executable. The variation policy imports the checkout note validator. The installed drum tree and extended MIDI hooks must support the reads below. Do not install or update them as part of the benchmark.
+Experimental. The operator-assisted workflow passed on one disposable 909 Core Kit fixture with LiveControl 0.5.0. Run the server from this checkout with a compatible LiveControl executable. The variation policy imports the checkout note validator. The installed drum tree and extended MIDI hooks must support the reads below. Do not install or update them as part of the benchmark. [Host verification](../../livecontrol/docs/verification.md#19-december-2026-reviewed-closed-hat-fill)
 
 1. Start with the preview command above, substituting `--profile variation`. Inspect the verified Set. Use `livecontrol_device_tree` with the observation ID and track, then `livecontrol_read_extended_clip` with those fields and the source scene. Use the actual drum input, never the internal play note.
 2. Call `livecontrol_preview_hat_fill` with the observed `observation_id`, `track`, one-based `from_scene` and `to_scene`, `subdivision` (8 for straight eighths, 4 for quarters), `duration` in beats and integer `velocity`. The server reads the Set again and computes the candidate itself. The default proposal is 0.125 beats at velocity 80. Review the returned `delta`, including skips, against the source. A full lane returns `no_op`.
@@ -58,7 +67,7 @@ Experimental, tested with synthetic Sets only. Run the server from this checkout
 4. Only `dry_run` yields a plan ID. Show the exact target, length, input pitch, additions, skips and zero removals. Keep the complete result in operator-only storage. After explicit approval, the separate operator server requires `--profile approved`, the same Set plan and source review digest, plus the exact clip plan path and ID described below. Recheck unobservable properties manually. Any change calls for a new review. Never supply these flags to the model.
 5. The existing one-attempt guard rechecks inventory, recomputes the proposal and compares the complete plan before reserving dispatch. Separate host calls cannot be atomic. After verified creation the server reads destination and source independently, checks the rack and inventory and runs `livecontrol_diff_clips`. Inspect both scenes on any uncertainty, including lost replies. Never retry automatically. Compare Drums alone over unchanged Bass at the same level and ask whether the extra pulse lifts the build or crowds the groove. Only the musician can judge that.
 
-The initial policy is deliberately narrow. It needs a unique MIDI track, occupied source and empty existing target in 4/4, a single unambiguous rack with matching pad and chain labels, simple zero-based loops and portable notes. It accepts the fixture's extended values of probability 1, velocity deviation 0 and release velocity 64. These are unqualified assumptions for a real kit. It stops for ambiguous inputs, muted or displaced lane events, overlaps, seam overruns and sounding open hats. It cannot infer arbitrary choke groups. The host gate remains open pending independent [disposable verification](../../livecontrol/docs/verification.md).
+The initial policy is deliberately narrow. It needs a unique MIDI track, occupied source and empty existing target in 4/4, a single unambiguous rack with matching pad and chain labels, simple zero-based loops and portable notes. It accepts probability 1, velocity deviation 0 and release velocity 64, as observed on the verified fixture. It stops for ambiguous inputs, muted or displaced lane events, overlaps, seam overruns and sounding open hats. It cannot infer arbitrary choke groups. Broader host coverage and OpenCode qualification remain pending.
 
 ### Original launch and operator approvals
 

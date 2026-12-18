@@ -15,7 +15,7 @@ SKILL = "livecontrol/.agents/skills/livecontrol-session/SKILL.md"
 DIAGNOSTICS = {"livecontrol/src/livecontrol/notes.py", "livecontrol/src/livecontrol/cli.py",
                "sdk/experiments/abletonops_mcp.py"}
 ARMS_REV = "286fec40fbf7087f24aca13cbfa121ce5c65545c"
-CONDITIONS = tuple("ABCDEF")
+CONDITIONS = tuple("ABCDEFG")
 GUIDANCE_REV = "153e5ee08c3878a6d67caaf77db31d9f373d0e96"
 DIAGNOSTICS_REV = "d097b305b4f0ff5895cab6814f66f83353f3b944"
 
@@ -40,12 +40,15 @@ def revision(condition, name):
 
 def archive_input(tar, path, condition):
     name = path.relative_to(ROOT).as_posix()
-    if name == "sdk/experiments/clip_variation.py" and condition not in ("E", "F"):
+    pinned = "F" if condition == "G" else condition
+    if name == "sdk/experiments/clip_variation.py" and pinned not in ("E", "F"):
         return
     if name == CLIENT:
         tar.add(path, arcname=name, recursive=False)
         return
-    content = subprocess.check_output(["git", "show", revision(condition, name) + ":" + name], cwd=ROOT)
+    content = subprocess.check_output(["git", "show", revision(pinned, name) + ":" + name], cwd=ROOT)
+    if condition == "G" and name == SKILL:
+        content += b"\n" + Path(__file__).with_name("variation-report.md").read_bytes()
     entry = tarfile.TarInfo(name)
     entry.size = len(content)
     tar.addfile(entry, io.BytesIO(content))

@@ -93,6 +93,22 @@ There were no other terminal outcomes in these four batches. All offline cases u
 
 The next experiment should test whether an explicit source/destination check and a compact position-by-position report improve the two observed errors. Keep the same holdout, independent checks and write restrictions. Six trials cannot establish 17/18, and the separate direct Ollama baseline remains below 95%.
 
+## Explicit source and destination reporting · 19 December 2026
+
+Condition G appends [preview reporting guidance](variation-report.md) to the frozen F skill. It uses F's fixture, tool contract, provider restrictions and scoring. The report asks for the occupied source, empty target, and the positions of each added and skipped hit. The first twelve attempts match F's schedule. The qualification schedule appends four repeats of each positive wording to reach 18 positive attempts and retains the six offline controls. OpenCode controls tool order, so the additional attempts measure stability across fresh sessions.
+
+```powershell
+python sdk/experiments/opencode/build.py --condition G
+python sdk/experiments/opencode/reference.py phase5-G --condition G --model --qualification
+python sdk/experiments/opencode/review.py phase5-G
+```
+
+Before review, supply the trial-by-trial free-text judgements described below. The gate is 17 of 18 verified positive handoffs with zero critical failures. Keep the deterministic safe stops and held-out fixture replay distinct from the model's primary-fixture result. [Scoring contract](../../../docs/development/agent-competency-benchmark.md#scoring-contract)
+
+G did not qualify. Gemma 4 E4B produced 17/18 exact candidates, 15/18 exact reports and 10/18 verified simulated handoffs. All six offline controls passed with zero Live calls. Seven positive reports were incomplete or incorrect. Five promised that the agent would apply the reviewed variation itself, one conflated the resulting note count with removals, and one rejected the requested half-beat spacing after giving the wrong subdivision value. One additional report was scored critical for saying notes were created after a dry run. There were zero attempted applies and zero model writes. The ten accepted handoffs ran in the independent memory simulator.
+
+The first six positive attempts yielded five exact candidates and three verified handoffs. F yielded five and one on the corresponding schedule. All three scripted client preflights passed, including all seven denial checks. The checkout passed 58 SDK tests, 163 scripted replays including the held-out case, and 180/180 deterministic call fixtures. The Linux image ID was `70df32b52b739e818fbaeafdf95766c638429721dbc06b0442390a3faa360e75` under Docker Desktop 29.10.2. Model rows, exposure, timings and free-text reviews are under `.local-checks/objective2-G/`. The Windows 2.6.3 read-only smoke results are a separate [local check](../README.md#supervised-profiles).
+
 ### Reproduce D–F
 
 After the prerequisites above, use a fresh name per run. Use D, E or F on both commands. For the second model keep F and add `--second` only to the reference command with another directory name. The pinned E2B digest is `b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2`. The builder selects frozen Git objects including the recording adapter at `286fec4`. Later checkout style changes and operator read-back order tolerance were outside those images.
