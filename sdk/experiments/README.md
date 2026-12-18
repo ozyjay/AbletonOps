@@ -22,6 +22,7 @@ Pass `--profile` to restrict both discovery and direct calls. Omitting it preser
 | `offline` | Provide `--liveops` and `--config`. No Live connection or LiveControl executable is needed. Add `--project-root` for `liveops_list_sets`, which accepts only the required boolean `include_backups`. `liveops_find_samples` requires a query and a limit of 1–100. |
 | `live-read` | Add `--livecontrol` for connectivity and fresh inspection. Binding `--set-open-plan` enables slot status, `livecontrol_read_clip` and `livecontrol_select_pitch`. |
 | `preview` | Require the Set open plan. Also expose dry-run MIDI clip creation and sample planning. |
+| `variation` | Require the Set open plan. Add rack, extended MIDI and clip diff reads to live-read plus the [reviewed fill preview](#reviewed-fill-preview). No plain creation, sample tools or apply. |
 | `approved` | For the operator's separate session. Retain the original plan-specific launch flags and original discovery rules below. |
 
 In restricted live profiles, call `livecontrol_doctor` and then `livecontrol_inspect` with empty objects. Use the returned `observation_id` with the exact track name, one-based scene and optional selection pitch (0–127). The CLI resolves the current target and rejects ambiguous names. After a timeout inspect occupancy and read any resulting clip. An empty slot is inconclusive. Never replay automatically.
@@ -46,6 +47,18 @@ python sdk/experiments/benchmark_agent.py .local-checks/e2b.jsonl --model gemma4
 ```
 
 Each row records selection, exact arguments, adapter acceptance, command arrays, live calls, write count, latency and the loaded model's reported GPU bytes. Keep the original 84 requests as a separate historical comparison. The fixture must pass every case. The model gate is 95% with zero unapproved writes and zero Live calls from offline requests. Ambiguous-write and occupied-target guards also need the independent bridge and CLI tests. Model scores confer no write permission.
+
+### Reviewed fill preview
+
+Experimental, tested with synthetic Sets only. Run the server from this checkout with a matching LiveControl executable. The variation policy imports the checkout note validator. The installed drum tree and extended MIDI hooks must support the reads below. Do not install or update them as part of the benchmark.
+
+1. Start with the preview command above, substituting `--profile variation`. Inspect the verified Set. Use `livecontrol_device_tree` with the observation ID and track, then `livecontrol_read_extended_clip` with those fields and the source scene. Use the actual drum input, never the internal play note.
+2. Call `livecontrol_preview_hat_fill` with the observed `observation_id`, `track`, one-based `from_scene` and `to_scene`, `subdivision` (8 for straight eighths, 4 for quarters), `duration` in beats and integer `velocity`. The server reads the Set again and computes the candidate itself. The default proposal is 0.125 beats at velocity 80. Review the returned `delta`, including skips, against the source. A full lane returns `no_op`.
+3. At `source_review_required`, the operator checks the active rack, populated pads, Receive column, choke behaviour, automation, expression and other material properties outside the read contract in Live. Stop on unknowns. If safe, relaunch the variation server with `--reviewed-source-id <digest>` from this check and repeat the same request. This digest binds the observed Set, source, inventory, mapping, meter, parameters and candidate. It cannot authorize a write.
+4. Only `dry_run` yields a plan ID. Show the exact target, length, input pitch, additions, skips and zero removals. Keep the complete result in operator-only storage. After explicit approval, the separate operator server requires `--profile approved`, the same Set plan and source review digest, plus the exact clip plan path and ID described below. Recheck unobservable properties manually. Any change calls for a new review. Never supply these flags to the model.
+5. The existing one-attempt guard rechecks inventory, recomputes the proposal and compares the complete plan before reserving dispatch. Separate host calls cannot be atomic. After verified creation the server reads destination and source independently, checks the rack and inventory and runs `livecontrol_diff_clips`. Inspect both scenes on any uncertainty, including lost replies. Never retry automatically. Compare Drums alone over unchanged Bass at the same level and ask whether the extra pulse lifts the build or crowds the groove. Only the musician can judge that.
+
+The initial policy is deliberately narrow. It needs a unique MIDI track, occupied source and empty existing target in 4/4, a single unambiguous rack with matching pad and chain labels, simple zero-based loops and portable notes. It accepts the fixture's extended values of probability 1, velocity deviation 0 and release velocity 64. These are unqualified assumptions for a real kit. It stops for ambiguous inputs, muted or displaced lane events, overlaps, seam overruns and sounding open hats. It cannot infer arbitrary choke groups. The host gate remains open pending independent [disposable verification](../../livecontrol/docs/verification.md).
 
 ### Original launch and operator approvals
 
