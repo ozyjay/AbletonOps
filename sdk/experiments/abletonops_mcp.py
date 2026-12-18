@@ -107,7 +107,9 @@ _NOTE = {"type": "object", "properties": _NOTE_FIELDS, "required": list(_NOTE_FI
          "additionalProperties": False}
 CLIP_CREATE_PREVIEW_TOOL = {
     "name": "livecontrol_preview_clip_create",
-    "description": "Dry-run creation of a MIDI clip in an empty slot in the observed Set.",
+    "description": ("Dry run only. Checks a complete MIDI clip in an empty slot. For variations first read "
+                    "the source and confirm pad inputs from the rack or musician. Stop and ask if unknown. "
+                    "Keep all original events. The result cannot confirm musical intent or authorize a write."),
     "inputSchema": {
         "type": "object",
         "properties": {
@@ -504,7 +506,8 @@ def _readonly(name: str, description: str, **fields) -> dict:
 _TEXT = {"type": "string", "minLength": 1}
 _SLOT = {"observation_id": _TEXT, "track": _TEXT, "scene": {"type": "integer", "minimum": 1}}
 DOCTOR = _readonly("livecontrol_doctor", "Check Live connectivity. Does not inspect clip occupancy.")
-READ_CLIP = _readonly("livecontrol_read_clip", "Read MIDI by exact track name and one-based scene.", **_SLOT)
+READ_CLIP = _readonly("livecontrol_read_clip", "Read source MIDI and playback bounds by exact track and one-based "
+                      "scene. Pitches alone cannot identify instruments. Only clip belongs in a note file.", **_SLOT)
 SELECT_PITCH = _readonly("livecontrol_select_pitch", "Select one MIDI pitch in the observed clip.",
                          **_SLOT, pitch={"type": "integer", "minimum": 0, "maximum": 127})
 FIND_SAMPLES = _readonly("liveops_find_samples", "Search indexed samples with Live closed.",
