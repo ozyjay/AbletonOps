@@ -151,6 +151,25 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(len(result["diff"]["added"]), 6)
         self.assertEqual(self.dispatched, 1)
 
+    def test_feedback_uses_new_review_and_preserves_both_clips(self):
+        self.assertEqual(self.apply()["status"], "verified")
+        before = snapshot(self.trial.backend)
+        wanted, _ = oracle(before, 1, 3, 1)
+        args = request(self.trial) | {"to_scene": 3, "subdivision": 4}
+        self.options.profile = "variation"
+        self.options.approved_clip_create_id = None
+        review = self.trial.tool(mcp.HAT_PREVIEW["name"], **args)
+        self.assertEqual(review["status"], "source_review_required")
+        self.options.reviewed_source_id = review["reviewed_source_id"]
+        plan = self.trial.tool(mcp.HAT_PREVIEW["name"], **args)
+        self.assertNotEqual(plan["plan_id"], self.plan["plan_id"])
+        self.assertEqual(plan["delta"]["additions"], [0, 1, 2, 3])
+        self.options.profile = "approved"
+        self.approve(plan)
+        self.assertEqual(self.apply()["status"], "verified")
+        self.assertEqual(snapshot(self.trial.backend), wanted)
+        self.assertEqual(self.dispatched, 2)
+
     def test_independent_note_order(self):
         self.after = "reordered"
         self.assertEqual(self.apply()["status"], "verified")
