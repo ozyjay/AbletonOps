@@ -1,6 +1,6 @@
 # Development roadmap
 
-See the [small-model music production proposal](agentic-music-production.md) for the Scene 1 variation investigation, supervised execution gaps and competency tests. The [Phase 1 agent competency benchmark proposal](agent-competency-benchmark.md) is the next proposed task for this workstream; it freezes production interfaces while establishing the multi-turn baseline.
+See the [small-model music production proposal](agentic-music-production.md) for the Scene 1 variation investigation, supervised execution gaps and competency tests. The [Phase 1 benchmark](agent-competency-benchmark.md) froze the reference before the guidance, validation, deterministic fill and supervised MCP changes. See [restricted client results](../../sdk/experiments/opencode/README.md) for the remaining reporting and qualification gaps. The shell/file route has replay evidence only.
 
 Roadmap updated 11 December 2026. Live Extensions SDK access was rechecked on 9 December 2026.
 

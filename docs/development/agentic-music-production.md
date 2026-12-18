@@ -4,6 +4,10 @@ Investigation dated 18 December 2026 · AbletonOps `10a8b56` · Proposal for rev
 
 **Start by testing whether the agent grounds a variation in the source.** Better JSON guidance alone would have let this agent preview the wrong music. Keep the musician and model responsible for intent and listening. Have LiveControl derive and check the exact edit. Keep LiveOps responsible for saved resources and identity where applicable. Use Gemma 4 E4B through OpenCode as the first test client. No new command, server or execution permission is required for the investigation.
 
+## Implementation status
+
+The investigation below describes the original system. The [Phase 1 measurements](../../sdk/experiments/competency.md) precede changes to both session skills, diagnostics, the pure `fill_missing_hits` operation and the [opt-in supervised preview](../../sdk/experiments/README.md#reviewed-fill-preview). See the [OpenCode comparisons](../../sdk/experiments/opencode/README.md) for what actually worked. The model still needs to communicate the exact change reliably before host qualification. The CLI syntax, OSC adapter and plain creation workflow remain available as before.
+
 ## What happened
 
 Local evidence comes from the OpenCode **Open set discussion** session ending 18 December at 00:04 Brisbane time, version 2.5.1, Build agent, Ollama `gemma4:e4b`. The sequence numbers below refer to `session_message.seq` joined to `session_part` in the local OpenCode database. Inspect tool inputs, outputs and exit metadata in order. Keep the database, song data and approval records local.

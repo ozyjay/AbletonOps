@@ -84,7 +84,9 @@ OpenCode target is Build, shell/file or separate restricted preview and offline 
 | Checkout session skill | `d6663efe35338e97bd874c490e44eeee83da803e416b9a28fad8834309a2e7f6` |
 | Workspace session skill | `b3c64a7d22e47c77d0efb92e195f8bf2db7beeba59dd285d394d1b774ea021f5` |
 
-## Phase 2 priorities
+## Phase 2 priorities recorded before comparison
+
+See the [subsequent comparisons](opencode/README.md) for outcomes. The shell/file baseline remains a prerequisite for claims about model behaviour on that route.
 
 1. Capture a separate isolated shell/file OpenCode A before changing guidance or tools for that route. Prioritize the observed unsupported pitch guesses and attempted unapproved creation on restricted MCP. No 17/18 multi-turn gate can be claimed from six trials.
 2. Test exact preservation of empty payloads and read-only inspection after uncertainty first. Compare B and C independently on the same cases and budgets. The direct errors identify probes, without attributing them to OpenCode.
