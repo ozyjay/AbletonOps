@@ -1,11 +1,11 @@
+import json
+import math
+import random
+import struct
 from collections import Counter, deque
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException
-import json
-import math
 from pathlib import Path
-import random
-import struct
 from typing import NamedTuple
 
 from .errors import LiveControlError
@@ -126,7 +126,7 @@ def _unique_object(pairs):
 
 def _fields(value, required, label):
     if not isinstance(value, dict):
-        raise ValueError(f"{label} must be an object with {', '.join(required)}.")
+        raise TypeError(f"{label} must be an object with {', '.join(required)}.")
     missing = [key for key in required if key not in value]
     unexpected = sorted(value.keys() - set(required))
     problems = []
@@ -147,7 +147,7 @@ def parse_clip(text):
         if length <= 0:
             raise ValueError("length_beats must be positive.")
         if not isinstance(data["notes"], list):
-            raise ValueError("notes must be an array.")
+            raise TypeError("notes must be an array.")
         notes = []
         for index, note in enumerate(data["notes"], 1):
             label = f"Note {index}"
@@ -169,7 +169,7 @@ def parse_clip(text):
                 raise ValueError(f"{label} must have positive duration and fit within the clip.")
             notes.append(Note(pitch, start, duration, velocity, mute))
         return Clip(length, tuple(notes))
-    except (ValueError, OverflowError, DecimalException, RecursionError) as error:
+    except (ValueError, TypeError, OverflowError, DecimalException, RecursionError) as error:
         raise LiveControlError("invalid_notes", f"Invalid note data. {str(error)[:384]}") from error
 
 
