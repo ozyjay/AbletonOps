@@ -191,6 +191,60 @@ def close(left, right):
     return math.isclose(left, right, rel_tol=1e-7, abs_tol=1e-6)
 
 
+def _fill_parameters(pitch, subdivision, duration, velocity):
+    if type(pitch) is not int or not 0 <= pitch <= 127:
+        raise LiveControlError("usage", "Supply one confirmed input pitch from 0 to 127.")
+    if type(subdivision) is not int or subdivision not in (4, 8):
+        raise LiveControlError("usage", "Use subdivision 8 for eighths or 4 for quarters.")
+    step = 4 / subdivision
+    if type(duration) not in (float, int) or not 0 < duration <= step or not float32(duration):
+        raise LiveControlError("usage", "Use a positive duration no longer than the spacing.")
+    if type(velocity) is not int or not 1 <= velocity <= 127:
+        raise LiveControlError("usage", "Use an integer velocity from 1 to 127.")
+    return step
+
+
+def _lane_hits(source, pitch, choke_pitches):
+    hits = {}
+    for note in source.notes:
+        if note.pitch in choke_pitches and not note.mute:
+            raise LiveControlError("variation_conflict", "Review sounding choke-group notes before filling.")
+        if note.pitch != pitch:
+            continue
+        # Offbeat eighths are retained when asking for fewer additions on a quarter grid.
+        beat = round(note.start * 2) / 2
+        if note.mute or note.velocity == 0 or not close(beat, note.start):
+            raise LiveControlError("variation_conflict", "Review a muted, silent or displaced hit.", beat=note.start)
+        hits[beat] = max(hits.get(beat, 0), note.start + note.duration)
+    return hits
+
+
+def fill_missing_hits(source: Clip, pitch: int, subdivision: int, duration: float, velocity: int,
+                      *, choke_pitches=()) -> tuple[Clip, dict]:
+    """Fill a confirmed lane of a portable clip. All positions use quarter-note beats."""
+    step = _fill_parameters(pitch, subdivision, duration, velocity)
+    if source.length_beats > 32768:
+        raise LiveControlError("variation_conflict", "Review the loop length before filling more than 65536 positions.")
+    hits = _lane_hits(source, pitch, choke_pitches)
+    grid = [i * step for i in range(math.ceil(source.length_beats / step))]
+    added = [Note(pitch, t, float32(duration), velocity, False) for t in grid if t not in hits]
+    releases = hits | {n.start: n.start + n.duration for n in added}
+    previous_end = 0
+    for beat, end in sorted(releases.items()):
+        if previous_end > beat and not close(previous_end, beat):
+            raise LiveControlError("variation_conflict", "Review overlapping hits.", beat=beat)
+        previous_end = end
+    if added and not _fits(added[-1].start, added[-1].duration, source.length_beats):
+        raise LiveControlError("variation_conflict", "The final hit would cross the loop end.")
+    candidate = Clip(source.length_beats, source.notes + tuple(added))
+    delta = {"pitch": pitch, "subdivision": subdivision, "spacing_beats": step,
+             "duration": float32(duration), "velocity": velocity, "mute": False,
+             "length_beats": source.length_beats, "existing": [n.start for n in source.notes if n.pitch == pitch],
+             "additions": [n.start for n in added], "skips": [t for t in grid if t in hits],
+             "removals": 0, "total": len(candidate.notes)}
+    return candidate, delta
+
+
 def same_notes(expected, actual):
     if len(expected) != len(actual):
         return False
