@@ -7,10 +7,10 @@ import struct
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import wave
 
-from livecontrol import osc, session
+from livecontrol import cli, osc, session
 from livecontrol.backend import SlotRef, is_number
 from livecontrol.backends.abletonosc import AbletonOSC
 from livecontrol.notes import Clip, Note, load_clip, same_notes, transform
@@ -139,6 +139,37 @@ class MIDIProperties(unittest.TestCase):
 
 
 class MusicalCLI(CLIHarness):
+    def test_note_diagnostics_preserve_cli_and_stop_before_backend(self):
+        backend = Mock()
+        parser = cli.parser()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "variation.json"
+            note = {"pitch": 36, "start_beats": 0, "duration_beats": 0.5}
+            clip = {"length_beats": 4, "notes": [note]}
+            inline = json.dumps(clip | {"notes": [note] * 64})
+            for arg, data, expected in [
+                (inline, None, ("Inline JSON", "--notes variation.json")),
+                (str(path), None, ("Cannot read note file", "variation.json")),
+                (str(path), clip | {"tempo_bpm": 126}, ("unexpected", "tempo_bpm")),
+                (str(path), clip, ("Note 1", "missing", "start", "duration", "velocity", "mute",
+                                   "unexpected", "start_beats", "duration_beats")),
+                (str(path), {"notes": [], "X" * 2000: 1}, ("missing length_beats", "unexpected")),
+            ]:
+                with self.subTest(expected=expected):
+                    if data:
+                        path.write_text(json.dumps(data))
+                    args = parser.parse_args([*self.create_args, "--notes", arg, "--dry-run", "--json"])
+                    with self.assertRaises(osc.LiveControlError):
+                        cli.run(args, backend_factory=backend)
+                    backend.assert_not_called()
+                    message = self.create("--dry-run", sample=arg, code="invalid_notes")["error"]["message"]
+                    for phrase in expected:
+                        self.assertIn(phrase, message)
+                    self.assertLess(len(message), 420)
+            valid = Clip(4, (Note(36, 0, .5, 90, False),))
+            path.write_text(json.dumps(valid.musical_payload()), encoding="utf-8-sig")
+            self.assertEqual(load_clip(path), valid)
+
     def test_invalid_note_structure_and_wire_overflow(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "input.json"

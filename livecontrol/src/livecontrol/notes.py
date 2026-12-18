@@ -119,17 +119,30 @@ def _unique_object(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"Duplicate JSON key {key!r}.")
+            raise ValueError(f"Duplicate JSON key {key!r:.64}.")
         result[key] = value
     return result
 
 
-def load_clip(path):
+def _fields(value, required, label):
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be an object with {', '.join(required)}.")
+    missing = [key for key in required if key not in value]
+    unexpected = sorted(value.keys() - set(required))
+    problems = []
+    if missing:
+        problems.append("missing " + ", ".join(missing))
+    if unexpected:
+        problems.append("unexpected " + ", ".join(ascii(key)[:48] for key in unexpected[:4]))
+    if problems:
+        raise ValueError(f"{label} has {' and '.join(problems)}. Use exactly {', '.join(required)}.")
+
+
+def parse_clip(text):
+    """Parse the same portable JSON for file input and supervised snapshots."""
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8-sig"), parse_float=Decimal,
-                          parse_constant=Decimal, object_pairs_hook=_unique_object)
-        if not isinstance(data, dict) or data.keys() != {"length_beats", "notes"}:
-            raise ValueError("Expected an object with length_beats and notes.")
+        data = json.loads(text, parse_float=Decimal, parse_constant=Decimal, object_pairs_hook=_unique_object)
+        _fields(data, ("length_beats", "notes"), "Clip")
         length = _number(data["length_beats"], "length_beats")
         if length <= 0:
             raise ValueError("length_beats must be positive.")
@@ -138,8 +151,7 @@ def load_clip(path):
         notes = []
         for index, note in enumerate(data["notes"], 1):
             label = f"Note {index}"
-            if not isinstance(note, dict) or note.keys() != set(Note._fields):
-                raise ValueError(f"{label} must have pitch, start, duration, velocity and mute.")
+            _fields(note, Note._fields, label)
             pitch, mute = note["pitch"], note["mute"]
             if type(pitch) is not int or not 0 <= pitch <= 127:
                 raise ValueError(f"{label} pitch must be an integer from 0 to 127.")
@@ -157,8 +169,22 @@ def load_clip(path):
                 raise ValueError(f"{label} must have positive duration and fit within the clip.")
             notes.append(Note(pitch, start, duration, velocity, mute))
         return Clip(length, tuple(notes))
-    except (OSError, ValueError, OverflowError, DecimalException, RecursionError) as error:
-        raise LiveControlError("invalid_notes", f"Invalid note file {path!r}. {error}") from error
+    except (ValueError, OverflowError, DecimalException, RecursionError) as error:
+        raise LiveControlError("invalid_notes", f"Invalid note data. {str(error)[:384]}") from error
+
+
+def load_clip(path):
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as error:
+        if str(path).lstrip().startswith(("{", "[")):
+            message = ("--notes expects a JSON file path. Save the clip object from clip read "
+                       "to variation.json and use --notes variation.json. Inline JSON is unsupported.")
+        else:
+            reason = error.strerror if isinstance(error, OSError) else str(error)
+            message = f"Cannot read note file {ascii(str(path))[:120]}. {str(reason)[:128]}"
+        raise LiveControlError("invalid_notes", message) from error
+    return parse_clip(text)
 
 
 def close(left, right):

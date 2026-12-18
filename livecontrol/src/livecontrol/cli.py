@@ -253,7 +253,9 @@ def _add_clip_commands(commands):
 
 def _add_clip_options(action, name):
     if name == "create":
-        action.add_argument("--notes", required=True, help="path to a JSON note file")
+        action.add_argument("--notes", required=True, metavar="FILE",
+                            help="path to a JSON note file containing only length_beats and notes. "
+                                 "Save the clip object from clip read. Inline JSON is unsupported.")
         action.add_argument("--dry-run", action="store_true", help="check the edit without applying it")
     if name == "read":
         action.add_argument("--extended", action="store_true", help="include Live note IDs and extended MIDI fields")
