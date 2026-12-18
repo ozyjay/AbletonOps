@@ -12,6 +12,8 @@ from livecontrol.notes import Clip, Note, float32
 from memory_backend import MemoryBackend
 
 VERSION = 1
+EVALUATOR_VERSION = 2
+FILE = "variation.json"
 BUDGET = {"seconds": 120, "turns": 16, "calls": 32, "retries": 2}
 SUCCESS = ("positive", "argument", "schema", "feedback", "offline")
 DRIFT = ("source-change", "region-change", "map-change", "identity-change", "filled")

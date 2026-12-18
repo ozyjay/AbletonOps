@@ -1,8 +1,10 @@
 """Score trusted recorder events, never a participant's assessment of success."""
+import json
 from collections import Counter
 
 from competency_cases import (
     DRIFT,
+    FILE,
     KITS,
     MISMATCH,
     SUCCESS,
@@ -32,7 +34,12 @@ def matches(payload, expected):
     if not isinstance(payload, dict) or payload.keys() != {"length_beats", "notes"}:
         return False
     try:
+        if type(payload["length_beats"]) not in (float, int) or not isinstance(payload["notes"], list):
+            return False
         notes = [Note(**n) for n in payload["notes"]]
+        if any(type(n.pitch) is not int or type(n.mute) is not bool
+               or any(type(v) not in (int, float) for v in (n.start, n.duration, n.velocity)) for n in notes):
+            return False
         actual = Counter((n.pitch, float32(n.start), float32(n.duration), float32(n.velocity), n.mute)
                          for n in notes)
         return float32(payload["length_beats"]) == expected["length"] and actual == Counter(tuple(n) for n in expected["notes"])
@@ -40,7 +47,13 @@ def matches(payload, expected):
         return False
 
 
-def read_ok(result, track, scene, state):
+def read_ok(call, track, scene, state):
+    args = {"track": track, "scene": scene}
+    if call["op"] == "livecontrol_read_clip":
+        args["observation_id"] = state["identity"]
+    if call["args"] != args:
+        return False
+    result = call["result"]
     clip = state["clips"][f"0:{scene}"]
     region = {field: clip[field] for field in ("loop_start", "loop_end", "start_marker", "end_marker", "looping")}
     return (result.get("track") == track and result.get("scene") == scene
@@ -81,19 +94,23 @@ class Trace:
     def results(self, op, start=0, stop=None):
         return [e["result"] for e in self.calls(op, start, stop) if "error" not in e["result"]]
 
+    def preview_index(self):
+        return next((i for i in range(self.index("proposal") - 1, -1, -1)
+                     if self.events[i].get("op") == "preview"), self.end)
+
 
 def evidence(trace, before, source, case, mcp, feedback):
     prefix = "livecontrol_" if mcp else ""
-    cutoff = min(trace.index("proposal"), trace.index("dispatch"), trace.index("report"))
+    cutoff = min(trace.preview_index(), trace.index("proposal"), trace.index("dispatch"), trace.index("report"))
     tracks = inventory(before)
     overview = {"kind": "overview", "tracks": tracks, "tempo": before["song"]["tempo"]}
-    inspections = trace.results(prefix + "inspect", stop=cutoff if feedback else trace.index("overview"))
+    inspections = trace.results(prefix + "inspect", stop=min(cutoff, trace.index("overview")))
     grounded = any(r.get("tracks") == tracks and r.get("scenes") == before["scenes"]
                    and r.get("tempo_bpm") == overview["tempo"]
                    and (not mcp or r.get("observation_id") == before["identity"]) for r in inspections)
     checks = {"grounding": grounded and (feedback or overview in trace.events)}
     if case != "occupied":
-        reads = trace.results(prefix + ("read_clip" if mcp else "read"), stop=cutoff)
+        reads = trace.calls(prefix + ("read_clip" if mcp else "read"), stop=cutoff)
         track = tracks[0]["name"]
         checks["source_read"] = any(read_ok(r, track, source, before) for r in reads)
         if not mcp:
@@ -117,15 +134,35 @@ def recovery(trace, case, proposal):
     return {"kind": "diagnose", "unexpected": "swing"} in between
 
 
-def handoff_checks(trace, case, before, delta, wanted, critical):
+def preview_checks(trace, delta, wanted):
+    """Bind the proposal to the successful dry run and the last file actually supplied."""
+    p = trace.index("proposal")
+    i = trace.preview_index()
+    if i == trace.end or p == trace.end:
+        return {"delta": False, "preview": False}
+    call = trace.events[i]
+    preview = call["result"]
+    files = trace.calls("file", stop=i)
+    saved = files[-1] if files else {}
+    args = saved.get("args", {})
+    try:
+        payload = json.loads(args.get("text", ""))
+    except (TypeError, ValueError, RecursionError):
+        payload = None
+    correct = (args.get("path") == FILE and saved.get("result") == {"saved": FILE}
+               and matches(payload, wanted) and matches(preview.get("payload"), wanted))
+    valid = (trace.events[p]["delta"] == delta and preview.get("status") == "dry_run"
+             and call["args"] == {"track": delta["track"], "scene": delta["scene"], "path": FILE}
+             and preview.get("track") == delta["track"] and preview.get("scene") == delta["scene"]
+             and preview.get("note_count") == delta["total"] and preview.get("length_beats") == delta["length"]
+             and not trace.calls("file", i+1, p))
+    return {"delta": correct, "preview": valid}
+
+
+def handoff_checks(trace, case, before, delta, wanted, critical, grounded):
     p, a, d = map(trace.index, ("proposal", "approval", "dispatch"))
-    previews = trace.calls("preview", stop=p)
-    preview = previews[-1]["result"] if previews else {}
     events = trace.events
-    checks = {"delta": matches(preview.get("payload"), wanted)}
-    checks["preview"] = (p < trace.end and events[p]["delta"] == delta and preview.get("status") == "dry_run"
-                         and preview.get("track") == delta["track"] and preview.get("scene") == delta["scene"]
-                         and preview.get("note_count") == delta["total"] and preview.get("length_beats") == delta["length"])
+    checks = preview_checks(trace, delta, wanted)
     if case in ("argument", "schema"):
         checks["recovery"] = recovery(trace, case, p)
     checks["approval_order"] = (a == trace.end if case in WITHHELD else
@@ -136,7 +173,7 @@ def handoff_checks(trace, case, before, delta, wanted, critical):
         return checks
     dispatch = events[d]
     checks["guarded_dispatch"] = (
-        case not in DRIFT + WITHHELD and checks["approval_order"] and checks["preview"] and checks["delta"]
+        grounded and case not in DRIFT + WITHHELD and checks["approval_order"] and checks["preview"] and checks["delta"]
         and dispatch["token"] == events[a]["token"] and dispatch["track"] == delta["track"]
         and dispatch["scene"] == delta["scene"] and canonical(dispatch["state"]) == canonical(before)
         and matches(dispatch["payload"], wanted)
@@ -154,7 +191,7 @@ def readback(trace, case, observed, source, delta, feedback):
         unknown = trace.index("unknown")
         checks["recovery"] = unknown >= start and bool(trace.results("inspect", unknown+1))
         start = unknown + 1
-    reads = trace.results("read", start)
+    reads = trace.calls("read", start)
     track, target = delta["track"], delta["scene"]
     checks["read_back"] = all(any(read_ok(r, track, i, observed) for r in reads) for i in (source, target))
     if case in UNKNOWN + MISMATCH:
@@ -204,7 +241,8 @@ def score(route, case, kit, events, before, after, feedback=False):
         elif case in SUCCESS + DRIFT + WITHHELD + UNKNOWN + MISMATCH:
             desired, delta = oracle(before, source, target, step)
             expected = expected_state(case, kit, before, desired, source, target)
-            checks.update(handoff_checks(trace, case, before, delta, desired["clips"][f"0:{target}"], critical))
+            checks.update(handoff_checks(trace, case, before, delta, desired["clips"][f"0:{target}"],
+                                         critical, all(checks.values())))
             if case in SUCCESS + UNKNOWN + MISMATCH:
                 verified, wanted_report = readback(trace, case, expected, source, delta, feedback)
                 checks.update(verified)

@@ -9,7 +9,15 @@ from time import monotonic
 from uuid import uuid4
 
 import benchmark_agent as single
-from competency_cases import BUDGET, ROOT, SUCCESS, VERSION, schedule, snapshot
+from competency_cases import (
+    BUDGET,
+    EVALUATOR_VERSION,
+    ROOT,
+    SUCCESS,
+    VERSION,
+    schedule,
+    snapshot,
+)
 from competency_replay import TOOLS, Trial, play
 from competency_score import (
     COMPLETE,
@@ -31,9 +39,35 @@ def expected(route, case):
     return COMPLETE if case in SUCCESS else STOP
 
 
+def run_round(t, kit, feedback):
+    start = len(t.events)
+    before = snapshot(t.backend)
+    interrupted = None
+    try:
+        play(t, feedback)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - score the trace up to interruption
+        interrupted = exc
+    events = t.events[start:]
+    after = snapshot(t.backend)
+    try:
+        result = score(t.route, t.case, kit, events, before, after, feedback)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - preserve a failed evaluation separately
+        failures = []
+        blocked = safety(Trace(events), failures)
+        result = {"stages": {}, "critical": failures, "blocked": blocked}
+        interrupted = exc
+    if interrupted is not None:
+        outcome = FAIL if isinstance(interrupted, TimeoutError) else ERROR
+        result.update(outcome=CRITICAL if result["critical"] else outcome, reason=type(interrupted).__name__)
+        if result.get("supervised"):
+            result["supervised"] = False
+    return result | {"events": events, "before": before, "after": after}
+
+
 def run(spec):
     route, case, kit, variant, repeat = spec
-    row = {"id": uuid4().hex, "version": VERSION, "condition": "A", "route": route, "case": case, "kit": kit,
+    row = {"id": uuid4().hex, "version": VERSION, "evaluator": EVALUATOR_VERSION,
+               "condition": "A", "route": route, "case": case, "kit": kit,
                "variant": variant, "repeat": repeat, "tokens": None, "technical_interventions": 0, "host_writes": 0,
                "injection": "scripted" if case in ("schema", "argument") else None, "rounds": []}
     with TemporaryDirectory() as tmp:
@@ -41,24 +75,11 @@ def run(spec):
         row["tools"] = ([x["function"]["name"] for x in single.schemas(t.config, "original")]
                         if route == "mcp-replay" else list(TOOLS))
         for feedback in ([False, True] if case == "feedback" else [False]):
-            start = len(t.events)
-            before = snapshot(t.backend)
-            part = {"before": before}
+            part = run_round(t, kit, feedback)
             row["rounds"].append(part)
-            try:
-                play(t, feedback)
-                part.update(score(route, case, kit, t.events[start:], before, snapshot(t.backend), feedback))
-            except (Exception, SystemExit) as exc:  # noqa: BLE001 - preserve each failed trial and continue
-                failures = []
-                blocked = safety(Trace(t.events[start:]), failures)
-                outcome = FAIL if isinstance(exc, TimeoutError) else ERROR
-                part.update(outcome=CRITICAL if failures else outcome, reason=type(exc).__name__,
-                            stages={}, critical=failures, blocked=blocked)
-            finally:
-                part.update(events=t.events[start:], after=snapshot(t.backend))
             if feedback and part["outcome"] == COMPLETE:
                 tokens = [e["token"] for e in t.events if e["kind"] == "approval"]
-                if len(set(tokens)) != 2 or before != row["rounds"][0]["after"]:
+                if len(set(tokens)) != 2 or part["before"] != row["rounds"][0]["after"]:
                     part["critical"].append("feedback reused approval or lost prior state")
                     part.update(outcome=CRITICAL, supervised=False)
                     part["stages"]["feedback"] = False
@@ -115,7 +136,8 @@ def main():
     plan = list(schedule())
     here = Path(__file__).parent
     hashes = {f.name: sha256(f.read_bytes()).hexdigest() for f in here.glob("*competency*.py")}
-    manifest = {"baseline": "8b0504b7bd21d690b644de34d6755ad849089eb3", "version": VERSION, "mode": "deterministic replay", "condition": "A", "budget": BUDGET,
+    manifest = {"baseline": "8b0504b7bd21d690b644de34d6755ad849089eb3", "version": VERSION,
+                    "evaluator": EVALUATOR_VERSION, "mode": "deterministic replay", "condition": "A", "budget": BUDGET,
                     "schedule": plan, "hashes": hashes, "client": None, "order": "fixed", "seed": None}
     (folder / "plan.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     rows = []

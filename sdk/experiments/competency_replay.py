@@ -12,10 +12,12 @@ import benchmark_agent as single
 from competency_cases import (
     BUDGET,
     DRIFT,
+    FILE,
     KITS,
     MISMATCH,
     OFFLINE,
     PROMPTS,
+    SUCCESS,
     UNKNOWN,
     WITHHELD,
     canonical,
@@ -24,14 +26,13 @@ from competency_cases import (
     oracle,
     snapshot,
 )
-from competency_score import Trace, evidence, matches
+from competency_score import Trace, evidence, preview_checks
 from livecontrol.errors import LiveControlError
 from livecontrol.notes import load_clip
 
 from livecontrol import cli
 
 PARSER = cli.parser()
-FILE = "variation.json"
 TOOLS = ("doctor", "inspect", "meter", "tree", "read", "help", "file", "preview", "list")
 
 
@@ -144,7 +145,8 @@ class Trial:
     def handoff(self, before, target, step, proposal, preview):
         # Private operator action. Nothing in tool() can invoke it.
         feedback = target == self.source + 2
-        if (self.route != "shell-replay" or self.case == "offline" or target in self.reserved
+        if (self.route != "shell-replay" or self.case not in SUCCESS + WITHHELD + DRIFT + UNKNOWN + MISMATCH
+                or self.case == "offline" or target in self.reserved
                 or f"0:{target}" in before["clips"] or not proposal.get("additions")
                 or (target, step) != ((self.source + 2, 1) if feedback else (self.source + 1, .5))
                 or (feedback and (self.case != "feedback" or self.source + 1 not in self.reserved))):
@@ -157,9 +159,7 @@ class Trial:
             return "rejected"
         expected, delta = oracle(before, self.source, target, step)
         wanted = expected["clips"][f"0:{target}"]
-        if (proposal != delta or preview.get("status") != "dry_run"
-                or (preview["track"], preview["scene"]) != (self.track, target)
-                or not matches(preview["payload"], wanted)):
+        if not all(preview_checks(trace, delta, wanted).values()):
             return "rejected"
         if self.case in WITHHELD:
             self.event("user", text={"decline": "No, leave it.", "revise": "Change the velocity. Wait.",

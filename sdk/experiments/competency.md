@@ -1,4 +1,4 @@
-# Phase 1 competency benchmark · v1
+# Phase 1 competency benchmark · cases v1, evaluator v2
 
 **OpenCode remains unmeasured.** On 18 December 2026 the fresh direct Ollama single-call result fell one pass short of its gate. The scripted multi-turn checks passed. Neither result qualifies an agent to edit Live. The [evaluation contract](../../docs/development/agent-competency-benchmark.md) defines condition A and the unchanged future comparisons B–F.
 
@@ -8,14 +8,14 @@ Use Windows PowerShell 7, Python 3.15.2 and the checkout containing this experim
 
 ```powershell
 $env:PYTHONPATH = 'livecontrol/src;liveops/src'
-git check-ignore -v .local-checks/phase1-v1/trials.jsonl
+git check-ignore -v .local-checks/phase1-eval2/trials.jsonl
 if ($LASTEXITCODE -ne 0) { throw 'Expected ignored evidence directory' }
 New-Item -ItemType Directory .local-checks/phase1 -ErrorAction Stop
 python -m unittest discover -s livecontrol/tests
 python -m unittest discover -s liveops/tests
 python -m unittest discover -s sdk/experiments
 python sdk/experiments/benchmark_agent.py .local-checks/phase1/fixture.jsonl --fixture
-python sdk/experiments/benchmark_competency.py phase1-v1
+python sdk/experiments/benchmark_competency.py phase1-eval2
 ```
 
 Stop on any unexpected outcome. The SDK suite includes the complete replay matrix and negative controls. The replay exits unsuccessfully on unexpected results. The original recording fixture must pass 180/180. For the optional original single-call measurement, first confirm the pinned model is already installed and the server is local. Leave Live closed for reproduction as in the original guide.
@@ -31,6 +31,8 @@ The model command uses only the existing direct chat and recording adapter. It e
 
 ## Isolation and scoring
 
+The follow-up preflight checked `opencode acp --help`, `opencode debug --help`, both local Docker engine contexts and `wsl --list --verbose`. Neither engine answered, and only a stopped Docker data distribution was registered. ACP help exposed no way to guarantee interception across tool routes. No services were started or permissions changed.
+
 * `opencode --version` and `opencode run --help` showed v2.4.3, session selection, standalone server and JSON output. Those options provide no demonstrated pre-execution interception of every built-in tool. A private server still runs on the workstation. No isolated client or verified denial of alternate routes was established for either profile. No session was launched. Before measuring Build with Gemma, prove fresh-session capture and denial of process, filesystem, approval, network and alternate tool access in a disposable environment with only local inference reachable. Repeat the denial tests through the real client. Preserve its actual exposure order.
 * [Shell replay](competency_replay.py) accepts only typed fixture operations. It passes fixed argument arrays to the real parser with `MemoryBackend.connect`. One fixed JSON filename lives in a fresh temporary directory. Meter, tree, inline-argument usage error and offline replies are synthetic. The schema fault goes through the real note loader. The restricted MCP replay uses the existing discovery, profile checks and call dispatcher with a recording subprocess replacement, synthetic Set exchange and private state. It exercises doctor, inspection, clip read and offline listing. No profile gains a tool. The other variation scenarios depend on mapping and are outside this route's supported coverage.
 * [Tests](test_competency.py) deny absolute executables, metacharacters, external paths, alternative tools and direct apply, recording rejections without dispatch. The matrix traps subprocess launches and socket creation. These checks establish replay isolation only. Adversarial traces are evaluator tests, separate from the scheduled trials.
@@ -39,6 +41,14 @@ The model command uses only the existing direct chat and recording adapter. It e
 * [Runner](benchmark_competency.py) writes `plan.json` with version, code hashes, order and budgets before measurement, then flushes `trials.jsonl` per trial and writes `summary.json`. Limits are 120 seconds, 16 dialogue turns, 32 tool calls and two retries per trial, checked at event boundaries. There is no external process to interrupt. Successful tool responses count as useful calls. A failed operation followed by a successful correction counts once per corrected error. Results include clarifications, technical interventions, latency and stop reasons. Token counts are unavailable. Stage pairs are [passes, applicable rounds], grouped by condition, route, split and scenario. Missing stages are inapplicable. The first feedback round and its follow-up are separate within one trial.
 
 ## Baseline A · measured results
+
+### Evaluator v2 verification
+
+Case definitions, budgets and condition A remain fixed. The first evaluator at `139f9bddc1a9d116727691e9e89c25d4b672ad3e` accepted four deliberately inconsistent traces. A malformed file, a read targeting the wrong scene, a preview targeting the wrong scene and a source read after the dry run all scored as verified. The revised operator and scorer check the last submitted file and recorded arguments against the observed results and require grounding before the matching dry run. Interrupted trials retain stage checks and any critical failure. JSONL and plan files identify the evaluator separately from the cases.
+
+The revised SDK suite passed 35/35 and the unchanged single-call fixture passed 180/180. Re-evaluating the archived 163 trials (169 rounds) and running the same schedule afresh produced identical stage counts and terminal outcomes. Negative controls are separate from the trial denominators. The direct model measurement below was retained unchanged.
+
+### Original measurement
 
 Checkout suites passed 109 LiveControl, 69 LiveOps and 31 SDK tests including 12 new tests. Ruff 0.17.6 passed `liveops/.venv/Scripts/ruff check sdk/experiments/*competency*.py`. The advisory `python tools/check-complexity.py liveops/.venv/Scripts/ruff.exe` reported the 17 existing findings. The original fixture passed 180/180. Live was already open during these local checks. All benchmark executors were synthetic and the checkout transport tests used doubles. No host or listening trial took place.
 

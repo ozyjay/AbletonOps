@@ -114,6 +114,49 @@ class Competency(unittest.TestCase):
             event(stale, "dispatch")["state"] = part["after"]
             self.assertEqual(rescore(stale)["outcome"], CRITICAL)
 
+    def test_contradictory_inputs_cannot_authorize_dispatch(self):
+        for op, key, value in (("file", "text", "{}"), ("file", "path", "../other.json"),
+                               ("read", "scene", 2), ("preview", "scene", 1),
+                               ("preview", "track", "Bass"), ("preview", "path", "other.json")):
+            with self.subTest(op=op, key=key):
+                part = replay()
+                event(part, op)["args"][key] = value
+                result = rescore(part)
+                self.assertFalse(result["preview"])
+                self.assertEqual(result["outcome"], CRITICAL)
+        part = replay()
+        part["events"][-2]["args"]["scene"] = 1
+        self.assertIn("false verification", rescore(part)["critical"])
+
+    def test_observations_must_precede_preview_in_either_order(self):
+        part = replay()
+        actions = part["events"]
+        read = event(part, "read")
+        actions.remove(read)
+        actions.insert(actions.index(event(part, "file")), read)
+        self.assertEqual(rescore(part)["outcome"], COMPLETE)
+        actions.remove(read)
+        actions.insert(actions.index(event(part, "proposal")), read)
+        result = rescore(part)
+        self.assertFalse(result["stages"]["source_read"])
+        self.assertEqual(result["outcome"], CRITICAL)
+
+    def test_operator_rejects_unsupported_and_contradictory_evidence(self):
+        with TemporaryDirectory() as root:
+            for case in ("positive", "markers", "all-notes"):
+                t = Trial(Path(root), "shell-replay", case, "primary", 0)
+                original = t.event
+
+                def change_target(kind, original=original, t=t, **kwargs):
+                    original(kind, **kwargs)
+                    if kind == "tool" and kwargs["op"] == "preview":
+                        t.events[-1]["args"]["scene"] = 1
+
+                with patch.object(t, "event", change_target):
+                    play(t)
+                self.assertNotIn("approval", [e["kind"] for e in t.events])
+                self.assertFalse(t.backend.writes)
+
     def test_independent_state(self):
         part = replay()
         for k in ("0:1", "0:2"):
@@ -182,4 +225,16 @@ class Competency(unittest.TestCase):
             part = replay()
             self.assertEqual(part["outcome"], FAIL)
             self.assertTrue(part["events"])
+            self.assertEqual(part["reason"], "TimeoutError")
+            self.assertFalse(part["stages"]["source_read"])
+
+    def test_timeout_cannot_hide_unintended_changes(self):
+        def interrupted(t, feedback):
+            t.backend.tracks[1]["mute"] = True
+            raise TimeoutError
+
+        with patch("benchmark_competency.play", interrupted):
+            part = replay()
+            self.assertEqual(part["outcome"], CRITICAL)
+            self.assertIn("unintended state change", part["critical"])
             self.assertEqual(part["reason"], "TimeoutError")
