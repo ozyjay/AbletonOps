@@ -125,11 +125,12 @@ def verify(plan, result, destination, source, diff, inventory, tree):
     request = plan["request"]
     track, start, end = (request[k] for k in ("track", "from_scene", "to_scene"))
     expected = parse_clip(json.dumps(plan["clip"]))
+    created = parse_clip(json.dumps(result["clip"]))
     actual = portable(destination, track, end)
     require(
-        result == receipt(plan, "verified") | {"clip": destination["clip"]}
-        and close(expected.length_beats, actual.length_beats)
-        and same_notes(expected.notes, actual.notes),
+        result == receipt(plan, "verified") | {"clip": result["clip"]}
+        and all(close(expected.length_beats, clip.length_beats) and same_notes(expected.notes, clip.notes)
+                for clip in (created, actual)),
         "Created clip does not match the approved candidate.",
     )
     require(plan["source"] == source and plan["mapping"] == tree, "Source or rack changed.")

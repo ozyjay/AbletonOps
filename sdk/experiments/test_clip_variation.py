@@ -132,6 +132,10 @@ class ApplyTests(unittest.TestCase):
                         inject(self.trial.backend, case, 1, 2)
                 elif self.after:
                     inject(self.trial.backend, self.after, 1, 2)
+                if self.after == "reordered":
+                    data["clip"]["notes"].reverse()
+            if self.after == "bad-diff" and command[1:3] == ["clip", "diff"]:
+                data["added"].pop()
         return subprocess.CompletedProcess([], 0, json.dumps(data).encode())
 
     def apply(self):
@@ -145,6 +149,15 @@ class ApplyTests(unittest.TestCase):
         result = self.apply()
         self.assertTrue(result["source_verified"] and result["destination_verified"])
         self.assertEqual(len(result["diff"]["added"]), 6)
+        self.assertEqual(self.dispatched, 1)
+
+    def test_independent_note_order(self):
+        self.after = "reordered"
+        self.assertEqual(self.apply()["status"], "verified")
+
+    def test_mismatched_diff_rejected_even_when_reads_match(self):
+        self.after = "bad-diff"
+        self.assertEqual(self.apply()["status"], "verification_failed")
         self.assertEqual(self.dispatched, 1)
 
     def test_rejects_drift_before_reservation(self):
