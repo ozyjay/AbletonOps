@@ -1,9 +1,15 @@
+import json
+import subprocess
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from tempfile import TemporaryDirectory
+from threading import Barrier
 from pathlib import Path
 from unittest.mock import patch
 
 import clip_variation as policy
-from competency_cases import KITS, oracle, snapshot
+from competency_cases import DRIFT, KITS, inject, oracle, snapshot
 from competency_replay import Trial, single
 
 mcp = single.mcp
@@ -77,3 +83,104 @@ class PreviewTests(unittest.TestCase):
         devices[0]["drum_pads"][0]["name"] = "Other"
         with self.assertRaises(policy.UnsafeVariation):
             policy.lane(nested)
+
+
+class ApplyTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.trial = setup_trial()
+        self.options = self.trial.config
+        self.options.reviewed_source_id = preview(self.trial)["reviewed_source_id"]
+        self.plan = preview(self.trial)
+        self.options.profile = "approved"
+        self.options.clip_create_plan = Path(directory.name) / "plan.json"
+        self.approve(self.plan)
+        self.after = None
+        self.dispatched = 0
+        self.enterContext(patch("bridge_lock.gettempdir", return_value=directory.name))
+        self.enterContext(patch.object(mcp, "live_bridge_lock", nullcontext))
+        self.enterContext(patch.object(mcp.subprocess, "run", self.record))
+
+    def approve(self, plan):
+        self.options.approved_clip_create_id = plan["plan_id"]
+        self.options.clip_create_plan.write_text(json.dumps(plan))
+
+    def record(self, command, **kwargs):
+        if command[0] == "ops.exe":
+            data = dict(status="open_observed", set="Fixture.als", observation_id=self.trial.backend.identity)
+        else:
+            data = self.trial.control(list(map(str, command[1:])))
+            if command[1:3] == ["clip", "create"]:
+                self.dispatched += 1
+                if self.after == "lost":
+                    raise subprocess.TimeoutExpired(command, 20)
+                if self.after == "both":
+                    for case in ("wrong-note", "source-mismatch"):
+                        inject(self.trial.backend, case, 1, 2)
+                elif self.after:
+                    inject(self.trial.backend, self.after, 1, 2)
+        return subprocess.CompletedProcess([], 0, json.dumps(data).encode())
+
+    def apply(self):
+        params = dict(name=mcp.CLIP_CREATE_APPLY_TOOL["name"],
+                      arguments=dict(plan_id=self.options.approved_clip_create_id))
+        return mcp.call_tool(self.options, params, {})["structuredContent"]
+
+    def test_verified(self):
+        result = self.apply()
+        self.assertTrue(result["source_verified"] and result["destination_verified"])
+        self.assertEqual(len(result["diff"]["added"]), 6)
+        self.assertEqual(self.dispatched, 1)
+
+    def test_rejects_drift_before_reservation(self):
+        for case in DRIFT:
+            with self.subTest(case=case):
+                self.trial = setup_trial()
+                inject(self.trial.backend, case, 1, 2)
+                self.assertEqual(self.apply()["error"]["code"], "set_changed")
+        self.assertEqual(self.dispatched, 0)
+        self.trial = setup_trial()
+        self.assertEqual(self.apply()["status"], "verified")
+
+    def test_rehashed_incomplete_approval(self):
+        for field in ("mapping", "kind", "source", "reviewed_source_id", "request", "delta", "meter"):
+            plan = {k: v for k, v in self.plan.items() if k not in (field, "plan_id")}
+            self.approve(plan | {"plan_id": mcp._clip_plan_id(plan)})
+            with self.assertRaises(mcp.RequestError):
+                self.apply()
+        plan = {k: v for k, v in self.plan.items() if k != "plan_id"}
+        plan["clip"]["notes"].pop()
+        self.approve(plan | {"plan_id": mcp._clip_plan_id(plan)})
+        self.assertEqual(self.apply()["error"]["code"], "set_changed")
+        self.assertEqual(self.dispatched, 0)
+
+    def test_concurrent_servers(self):
+        barrier = Barrier(2)
+        original = mcp._recheck_variation
+
+        def synchronized(*args):
+            original(*args)
+            barrier.wait(timeout=5)
+
+        with patch.object(mcp, "_recheck_variation", synchronized), ThreadPoolExecutor(2) as pool:
+            attempts = [pool.submit(self.apply) for _ in range(2)]
+            self.assertEqual(sum(isinstance(f.exception(), mcp.RequestError) for f in attempts), 1)
+            self.assertEqual([f.result()["status"] for f in attempts if not f.exception()], ["verified"])
+        self.assertEqual(self.dispatched, 1)
+
+    def test_lost_reply_no_replay_even_if_empty(self):
+        self.after = "lost"
+        self.assertEqual(self.apply()["status"], "dispatch_unknown")
+        self.trial = setup_trial()
+        with self.assertRaises(mcp.RequestError):
+            self.apply()
+        self.assertEqual(self.dispatched, 1)
+
+    def test_identical_mutation_does_not_pass_on_diff_alone(self):
+        self.after = "both"
+        self.assertEqual(self.apply()["status"], "verification_failed")
+
+    def test_source_change_after_dispatch(self):
+        self.after = "source-mismatch"
+        self.assertEqual(self.apply()["status"], "verification_failed")

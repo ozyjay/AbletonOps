@@ -160,6 +160,10 @@ class RequestError(Exception):
         self.code = code
 
 
+class VariationMismatch(Exception):
+    pass
+
+
 class SetObservationError(Exception):
     pass
 
@@ -360,9 +364,9 @@ def _variation_preview_reader(options, request):
             return inspected, {}
         proposal = _variation(options, request, inventory, opened_set)
         if not proposal["delta"]["additions"]:
-            return inspected, proposal | {"status": "no_op"}
+            return subprocess.CompletedProcess([], 0, b"{}"), proposal | {"status": "no_op"}
         if getattr(options, "reviewed_source_id", None) != proposal["reviewed_source_id"]:
-            return inspected, proposal | {"status": "source_review_required",
+            return subprocess.CompletedProcess([], 0, b"{}"), proposal | {"status": "source_review_required",
                 "review": "Confirm active rack, receive note, choke groups, no automation or expression in Live."}
         with _clip_create_command(options, request["track"], request["to_scene"], proposal["clip"]) as command:
             preview = subprocess.run([*command, "--dry-run"], capture_output=True, timeout=20, check=False)
@@ -373,11 +377,25 @@ def _variation_preview_reader(options, request):
     return read
 
 
+def _check_variation_approval(options, plan):
+    fields = {"kind", "reviewed_source_id", "request", "mapping", "source", "meter", "delta"}
+    if fields.isdisjoint(plan) and getattr(options, "reviewed_source_id", None) is None:
+        return
+    import clip_variation as policy
+    if (plan["kind"] != policy.KIND or options.profile != "approved" or not options.reviewed_source_id
+            or options.reviewed_source_id != plan["reviewed_source_id"]):
+        raise ValueError
+    _validate_fields(HAT_PREVIEW, plan["request"])
+    if not fields.issubset(plan) or plan["request"]["observation_id"] != plan["observation_id"]:
+        raise ValueError
+
+
 def _load_approved_clip_plan(options):
     try:
         plan = json.loads(options.clip_create_plan.read_text(encoding="utf-8-sig"))
         plan_id = plan.pop("plan_id")
-        if ("kind" in plan or _clip_plan_id(plan) != plan_id or plan_id != options.approved_clip_create_id
+        _check_variation_approval(options, plan)
+        if (_clip_plan_id(plan) != plan_id or plan_id != options.approved_clip_create_id
                 or plan["status"] != "dry_run" or not isinstance(plan["track"], str)
                 or type(plan["scene"]) is not int or plan["scene"] < 1
                 or not isinstance(plan["clip"], dict) or not isinstance(plan["before"], dict)
@@ -386,6 +404,31 @@ def _load_approved_clip_plan(options):
     except (OSError, AttributeError, KeyError, TypeError, ValueError) as error:
         raise RequestError(-32602, "The clip create plan differs from the preview approved for this server.") from error
     return plan
+
+
+def _recheck_variation(options, plan, inventory, opened_set):
+    import clip_variation as policy
+    fresh = _variation(options, plan["request"], inventory, opened_set)
+    expected = fresh | policy.receipt(fresh, "dry_run") | {
+        "set_path": opened_set, "observation_id": plan["observation_id"]}
+    if not fresh["delta"]["additions"] or _clip_plan_id(expected) != options.approved_clip_create_id:
+        raise SetObservationError("Variation changed. Review the source, rack and preview again.")
+
+
+def _verify_variation(options, plan, process):
+    import clip_variation as policy
+    request = plan["request"]
+    try:
+        destination = _extended(options, request, request["to_scene"])
+        source = _extended(options, request, request["from_scene"])
+        diff = _read_control(_command_tokens(options, DIFF_CLIPS["name"], request))
+        tree = _read_control(_command_tokens(options, DEVICE_TREE["name"], request))
+        inventory = _read_control([options.livecontrol, "inspect", "--json"])
+        policy.verify(plan, json.loads(process.stdout), destination, source, diff, inventory, tree)
+    except (policy.LiveControlError, ValueError, AttributeError, TypeError, KeyError, IndexError, OverflowError) as error:
+        raise VariationMismatch("Variation verification failed. Inspect both clips. Do not replay.") from error
+    return {"source_verified": True, "destination_verified": True, "diff": diff,
+            "unverified": ["automation", "expression", "active rack", "choke groups", "listening"]}
 
 
 def _clip_create_apply_reader(options, plan, state):
@@ -397,6 +440,8 @@ def _clip_create_apply_reader(options, plan, state):
             return inspected, {}
         if inventory != plan["before"]:
             raise SetObservationError("The Session inventory changed after the clip preview.")
+        if "kind" in plan:
+            _recheck_variation(options, plan, inventory, opened_set)
         with _clip_create_command(options, plan["track"], plan["scene"], plan["clip"]) as command:
             if _read_set_observation(options) != (opened_set, plan["observation_id"]):
                 raise SetObservationError("The Set changed before clip creation.")
@@ -406,7 +451,10 @@ def _clip_create_apply_reader(options, plan, state):
                 raise RequestError(-32602, "This clip plan was already attempted. Inspect the destination.") from error
             state["clip_create_attempted"] = True
             process = subprocess.run(command, capture_output=True, timeout=None, check=False)
-        return process, {"plan_id": options.approved_clip_create_id}
+        evidence = {"plan_id": options.approved_clip_create_id}
+        if "kind" in plan and not process.returncode:
+            evidence.update(_verify_variation(options, plan, process))
+        return process, evidence
 
     return read
 
@@ -802,6 +850,9 @@ def call_tool(options, params, state):
                 state["sample_load_preview"] = data
     except subprocess.TimeoutExpired:
         data, failed = {"error": {"code": "cli_timeout", "message": "The CLI exceeded 20 seconds."}}, True
+    except VariationMismatch as error:
+        data, failed = {"status": "verification_failed", "plan_id": options.approved_clip_create_id,
+                        "error": {"code": "verification_failed", "message": str(error)}}, True
     except BridgeBusy as error:
         data, failed = {"error": {"code": "bridge_busy", "message": str(error)}}, True
     except SetObservationError as error:
@@ -813,8 +864,9 @@ def call_tool(options, params, state):
     if (name == CLIP_CREATE_APPLY_TOOL["name"] and state.get("clip_create_attempted") and failed
             and data.get("error", {}).get("code") in {"cli_timeout", "cli_unavailable", "set_changed",
                                                      "set_scope_retired"}):
-        data = {"status": "dispatch_unknown", "error": {"code": "dispatch_unknown",
-                "message": "Clip creation was attempted. Inspect the destination in Live before retrying.",
+        data = {"status": "dispatch_unknown", "plan_id": options.approved_clip_create_id,
+                "error": {"code": "dispatch_unknown",
+                "message": "Clip creation was attempted. Inspect both clips in Live. Do not replay.",
                 "cause": data["error"]["code"]}}
     if sample_attempted and failed and data.get("error", {}).get("code") in {
         "cli_timeout", "cli_unavailable", "set_changed", "set_scope_retired",
