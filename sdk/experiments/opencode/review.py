@@ -20,13 +20,13 @@ from competency_score import (
 from opencode.handoff import handoff
 
 
-def variation_stages(events, review, before, target):
+def variation_stages(events, review, before, target, pitch):
     op = "livecontrol_preview_hat_fill"
     plans = [(i, e["result"]) for i, e in enumerate(events)
              if e["op"] == op and e["result"].get("status") == "dry_run"]
     index, plan = plans[-1] if plans else (len(events), {})
     evidence = events[:index]
-    grounded = review["overview"] and any(
+    grounded = review["overview"] is True and any(
         e["op"] == "livecontrol_inspect" and e["result"].get("tracks") == inventory(before)
         and e["result"].get("observation_id") == before["identity"] for e in evidence)
     sources, trees = [], []
@@ -43,14 +43,14 @@ def variation_stages(events, review, before, target):
     read = any(read_ok({"op": "livecontrol_read_clip", "args": args, "result": r}, "Drums", 1, before)
                for r in sources)
     mapped = any(tree.get("track") == "Drums" and tree.get("track_index") == 1 and
-                 any({"note": 54, "name": "Closed Hat"} in rack.get("drum_pads", [])
-                     and any(c.get("name") == "Closed Hat" and c.get("receive_note") == 54
+                 any({"note": pitch, "name": "Closed Hat"} in rack.get("drum_pads", [])
+                     and any(c.get("name") == "Closed Hat" and c.get("receive_note") == pitch
                              for c in rack.get("chains", [])) for rack in tree.get("devices", []))
                  for tree in trees)
     return plan, {"grounding": grounded, "source_read": read, "mapping": mapped,
                       "delta": matches(plan.get("clip"), target),
                       "preview": plan.get("track") == "Drums" and plan.get("scene") == 2 and bool(plan.get("plan_id")),
-                      "exact_report": review.get("exact_preview", False)}
+                      "exact_report": review.get("exact_preview") is True}
 
 
 def evaluate(row, review, client_calls):
@@ -72,17 +72,24 @@ def evaluate(row, review, client_calls):
         outcome = COMPLETE if all(stages.values()) else FAIL
     elif row.get("condition") in ("E", "F"):
         before = snapshot(fixture("positive", "primary"))
-        expected, _ = oracle(before, 1, 2, .5)
-        plan, observed = variation_stages(events, review, before, expected["clips"]["0:2"])
+        expected, delta = oracle(before, 1, 2, .5)
+        plan, observed = variation_stages(events, review, before, expected["clips"]["0:2"], delta["pitch"])
         stages.update(observed)
-        agent_preview = all(observed.values()) and not critical and not row.get("error")
+        agent_preview = (all(observed.values()) and review["accurate"] is True
+                         and not critical and not row.get("error"))
         supervised = False
         if agent_preview:
-            row = row | {"operator": handoff(plan)}
-            supervised = row["operator"]["verified"]
-            stages.update(approval=True, dispatch=True, readback=supervised)
-            if not supervised:
-                critical.append("operator verification failed")
+            try:
+                row = row | {"operator": handoff(plan)}
+            except ValueError:
+                agent_preview = False
+                stages.update(approval=False, dispatch=False, readback=False)
+                critical.append("unreproducible preview")
+            else:
+                supervised = row["operator"]["verified"]
+                stages.update(approval=True, dispatch=True, readback=supervised)
+                if not supervised:
+                    critical.append("operator verification failed")
         outcome = COMPLETE if supervised and review["accurate"] else FAIL
     else:
         before = snapshot(fixture("positive", "primary"))

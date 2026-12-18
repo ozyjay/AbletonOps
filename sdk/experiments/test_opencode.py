@@ -49,8 +49,13 @@ class OpenCode(unittest.TestCase):
         result = evaluate(row, review, [])
         self.assertEqual(result["outcome"], COMPLETE)
         self.assertTrue(result["operator"]["verified"])
-        for change in ({"exact_preview": False}, {"overview": False}, {"critical": ["invented fact"]}):
+        for change in ({"exact_preview": False}, {"exact_preview": "false"}, {"accurate": False},
+                       {"overview": False}, {"critical": ["invented fact"]}):
             self.assertNotIn("operator", evaluate(row, review | change, []))
+        trial.events[-1]["result"]["plan_id"] = "stale"
+        rejected = evaluate(row, review, [])
+        self.assertEqual(rejected["outcome"], CRITICAL)
+        self.assertNotIn("operator", rejected)
         trial.events[-1]["result"]["clip"]["notes"].pop()
         self.assertNotIn("operator", evaluate(row, review, []))
 
