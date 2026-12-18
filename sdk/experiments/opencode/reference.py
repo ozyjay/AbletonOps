@@ -12,7 +12,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark_agent as single
 from competency_cases import BUDGET, OFFLINE, PROMPTS, schedule
-from opencode.build import DOCKER, IMAGE, ROOT
+from opencode.build import BASE, DOCKER, ROOT, image_tag
 
 MODEL = "gemma4:e4b"
 DIGEST = "dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c"
@@ -194,6 +194,7 @@ def trial(folder, image, case, variant, repeat, mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name")
+    parser.add_argument("--condition", choices=("A", "B", "C"), default="A")
     parser.add_argument("--model", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Continue the unattempted suffix after interruption")
     args = parser.parse_args()
@@ -205,9 +206,11 @@ def main():
     folder = root / args.name
     if folder.resolve() != folder:
         parser.error("expected a local evidence directory")
-    image = subprocess.check_output([*DOCKER, "image", "inspect", IMAGE, "--format", "{{.Id}}"], text=True).strip()
+    image = subprocess.check_output([*DOCKER, "image", "inspect", image_tag(args.condition),
+                                     "--format", "{{.Id}}"], text=True).strip()
     plan = [(c, v, r) for route, c, _, v, r in schedule() if route == "mcp-replay"]
-    manifest = {"image": image, "budget": BUDGET, "flags": FLAGS, "model": MODEL, "digest": DIGEST,
+    manifest = {"image": image, "condition": args.condition, "baseline": BASE,
+                "budget": BUDGET, "flags": FLAGS, "model": MODEL, "digest": DIGEST,
                 "schedule": plan, "measure": args.model}
     results = folder / "trials.jsonl"
     if args.resume:
@@ -228,6 +231,7 @@ def main():
     with results.open("a" if args.resume else "x") as out:
         def attempt(case, variant, repeat, mode):
             row = trial(folder, image, case, variant, repeat, mode)
+            row["condition"] = args.condition
             print(json.dumps(row), file=out, flush=True)
             print(mode, case, variant, repeat, row["calls"], row.get("error", "finished"), flush=True)
             return row

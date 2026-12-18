@@ -2,12 +2,21 @@
 import unittest
 
 from competency_score import COMPLETE, CRITICAL, GAP
+from opencode.build import BASE, DIAGNOSTICS, DIAGNOSTICS_REV, GUIDANCE_REV, SKILL, revision
 from opencode.reference import MODEL, PROBES, check_request, requested, scripted, tools
 from opencode.review import evaluate
 from test_competency import replay
 
 
 class OpenCode(unittest.TestCase):
+    def test_frozen_comparison_inputs(self):
+        self.assertEqual(revision("B", SKILL), GUIDANCE_REV)
+        self.assertEqual(revision("C", SKILL), BASE)
+        for name in DIAGNOSTICS:
+            self.assertEqual(revision("A", name), BASE)
+            self.assertEqual(revision("B", name), BASE)
+            self.assertEqual(revision("C", name), DIAGNOSTICS_REV)
+
     def test_exposure_and_request_types(self):
         allowed = tools("offline")
         body = {"model": MODEL, "stream": True, "messages": [{"content": "List Sets"}],
