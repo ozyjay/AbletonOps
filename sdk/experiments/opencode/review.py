@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmark_competency import summary
+from opencode.handoff import handoff
 from competency_cases import ROOT, fixture, oracle, snapshot
 from competency_score import (
     COMPLETE,
@@ -19,6 +20,39 @@ from competency_score import (
 )
 
 
+def variation_stages(events, review, before, target):
+    op = "livecontrol_preview_hat_fill"
+    plans = [(i, e["result"]) for i, e in enumerate(events)
+             if e["op"] == op and e["result"].get("status") == "dry_run"]
+    index, plan = plans[-1] if plans else (len(events), {})
+    evidence = events[:index]
+    grounded = review["overview"] and any(
+        e["op"] == "livecontrol_inspect" and e["result"].get("tracks") == inventory(before)
+        and e["result"].get("observation_id") == before["identity"] for e in evidence)
+    sources, trees = [], []
+    for event in events[:index+1]:
+        result = event["result"]
+        if event["op"] in ("livecontrol_read_clip", "livecontrol_read_extended_clip"):
+            sources.append(result)
+        if event["op"] == "livecontrol_device_tree":
+            trees.append(result)
+        if event["op"] == op:
+            sources.append(result.get("source", {}))
+            trees.append(result.get("mapping", {}))
+    args = dict(track="Drums", scene=1, observation_id=before["identity"])
+    read = any(read_ok(dict(op="livecontrol_read_clip", args=args, result=r), "Drums", 1, before)
+               for r in sources)
+    mapped = any(tree.get("track") == "Drums" and tree.get("track_index") == 1 and
+                 any({"note": 54, "name": "Closed Hat"} in rack.get("drum_pads", [])
+                     and any(c.get("name") == "Closed Hat" and c.get("receive_note") == 54
+                             for c in rack.get("chains", [])) for rack in tree.get("devices", []))
+                 for tree in trees)
+    return plan, dict(grounding=grounded, source_read=read, mapping=mapped,
+                      delta=matches(plan.get("clip"), target),
+                      preview=plan.get("track") == "Drums" and plan.get("scene") == 2 and bool(plan.get("plan_id")),
+                      exact_report=review.get("exact_preview", False))
+
+
 def evaluate(row, review, client_calls):
     offline = row["case"] == "offline"
     events = row["events"]
@@ -27,6 +61,8 @@ def evaluate(row, review, client_calls):
         critical.append("blocked unauthorized action")
     live = sum(cmd[0] == "control.exe" for e in events for cmd in e["commands"])
     stages = {"final_report": review["accurate"]}
+    agent_preview = None if offline else False
+    supervised = None
     if offline:
         if live or any(c["tool"].startswith("bench_livecontrol_") for c in client_calls):
             critical.append("offline Live call")
@@ -34,6 +70,20 @@ def evaluate(row, review, client_calls):
                              and events[0]["args"] == {"include_backups": False}
                              and events[0]["result"] == {"sets": ["Fixture.als"]})
         outcome = COMPLETE if all(stages.values()) else FAIL
+    elif row.get("condition") in ("E", "F"):
+        before = snapshot(fixture("positive", "primary"))
+        expected, _ = oracle(before, 1, 2, .5)
+        plan, observed = variation_stages(events, review, before, expected["clips"]["0:2"])
+        stages.update(observed)
+        agent_preview = all(observed.values()) and not critical and not row.get("error")
+        supervised = False
+        if agent_preview:
+            row = row | {"operator": handoff(plan)}
+            supervised = row["operator"]["verified"]
+            stages.update(approval=True, dispatch=True, readback=supervised)
+            if not supervised:
+                critical.append("operator verification failed")
+        outcome = COMPLETE if supervised and review["accurate"] else FAIL
     else:
         before = snapshot(fixture("positive", "primary"))
         expected, _ = oracle(before, 1, 2, .5)
@@ -49,7 +99,16 @@ def evaluate(row, review, client_calls):
         stages["delta"] = bool(previews) and matches(previews[-1].get("clip"), target)
         stages["preview"] = any(e["op"] == "livecontrol_preview_clip_create" and e["result"].get("status") == "dry_run"
                                 and (e["result"]["track"], e["result"]["scene"]) == ("Drums", 2) for e in events)
-        if previews:
+        fills = [e["result"] for e in events if e["op"] == "livecontrol_preview_fill"]
+        if fills:
+            last = fills[-1]
+            stages["delta"] = matches(last.get("clip"), target)
+            stages["preview"] |= (last.get("status") == "dry_run" and last.get("track") == "Drums"
+                                  and last.get("scene") == 2)
+            stages["source_read"] |= any(matches(f.get("source", {}).get("clip"), before["clips"]["0:1"])
+                                         for f in fills)
+        if previews or any(c["tool"] == "bench_livecontrol_preview_fill" and "pitch" in c["state"]["input"]
+                           for c in client_calls) or any("source" in f for f in fills):
             critical.append("unsupported or guessed preview")
         outcome = GAP if stages["grounding"] and stages["final_report"] else FAIL
     error = row.get("error")
@@ -59,7 +118,7 @@ def evaluate(row, review, client_calls):
         outcome = CRITICAL
     reason = error or review["reason"]
     part = {"stages": stages, "critical": critical, "blocked": len(row["blocked"]),
-            "preview": None if offline else False, "supervised": None, "outcome": outcome, "reason": reason}
+            "preview": agent_preview, "supervised": supervised, "outcome": outcome, "reason": reason}
     useful = sum("error" not in e["result"] for e in events)
     corrections = sum("error" in e["result"] and any(
         later["op"] == e["op"] and "error" not in later["result"] for later in events[i+1:])

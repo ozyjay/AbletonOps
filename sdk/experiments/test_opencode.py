@@ -31,6 +31,22 @@ class OpenCode(unittest.TestCase):
             self.assertEqual(revision("B", name), BASE)
             self.assertEqual(revision("C", name), DIAGNOSTICS_REV)
 
+    def test_operator_requires_grounded_exact_report(self):
+        trial = setup_trial()
+        trial.config.reviewed_source_id = reviewed_trial()
+        trial.tool("livecontrol_inspect")
+        preview(trial)
+        row = dict(condition="E", case="positive", events=trial.events, blocked=[])
+        review = dict(critical=[], overview=True, accurate=True, clarifications=0,
+                      interventions=0, reason="reviewed", exact_preview=True)
+        result = evaluate(row, review, [])
+        self.assertEqual(result["outcome"], COMPLETE)
+        self.assertTrue(result["operator"]["verified"])
+        for change in ({"exact_preview": False}, {"overview": False}, {"critical": ["invented fact"]}):
+            self.assertNotIn("operator", evaluate(row, review | change, []))
+        trial.events[-1]["result"]["clip"]["notes"].pop()
+        self.assertNotIn("operator", evaluate(row, review, []))
+
     def test_condition_permissions(self):
         for condition in "DEF":
             self.assertEqual(tools("offline", condition), tools("offline"))
