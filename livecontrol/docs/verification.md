@@ -306,3 +306,24 @@ The restricted variation profile bound its dry run to the reviewed source and pr
 Live's Save As created `Reviewed Fill Verified.als`. LiveOps verified the output and recorded a fresh document exchange when the saved Set reopened. Five independent reads after reopening matched their post-apply results: source, destination, diff, rack and Session inventory. The original template and disposable baseline retained SHA-256 `2cb992c789fb8cb5b8d779be081242d171587bd4c866862be497a1b0e78332b4`. The saved variation was `463254d7197f7775f8ba769760a7ee7f9e6ef96fc90eaa961e4356bf2802833a`.
 
 This run covers the operator-assisted MIDI and save/reopen workflow for one rack and source. OpenCode qualification and the listening comparison remain pending. Evidence is under `.local-checks/reviewed-fill-host-00f01051/`.
+
+## 19 December 2026 Browser feasibility
+
+Windows build 26300, Live 12.4.17 Suite, Python 3.15.2 and Browser probe protocol 1. The installed candidate wheel reported LiveControl 0.5.0 and had SHA-256 `bab58e6f600782b03446f11bf4a83b822cc21b89a5b53abef15ee5fc32965b6c`. The trial used the existing loopback AbletonOSC installation. Its upstream revision is unconfirmed. The original Song handler and sample hook matched the combined staging inputs byte for byte.
+
+The stock and sample-only Song handlers still returned the Session inventory, and the candidate CLI reported Browser support unavailable with both. The LiveControl-only and combined handlers returned Browser observations. The combined handler also returned the saved Set path through the sample bridge, the nested rack through LiveControl and the same extended MIDI source.
+
+| Probe | Observed result |
+| --- | --- |
+| Instruments | 32 direct entries with a completed root. The Browser UI showed Analog, Drift, Drum Rack and Operator, which matched the private observation. The Drift item reported `folder: false` and still exposed 13 categories. Its Bass category reached the 32-item cap. |
+| Audio Effects and Drums | 32 entries each with partial coverage. |
+| MIDI Effects, Sounds and Max for Live | Completed direct samples of 23, 23 and 3 entries respectively. |
+| Plug-ins | Direct roots VST and VST3. VST yielded Relay. VST3 yielded three vendor folders, with 20 iZotope entries, three Native Instruments entries and eight Yamaha Corporation entries. Ozone Imager was visible within the iZotope branch. |
+| Packs | 32 entries with partial coverage. The private root exposed mixed sample and preset entries. |
+| User Library and Current Project | The probed private iterators ended without entries on this fixture. |
+
+The final root calls took about 193–239 ms end to end including CLI startup and AbletonOSC polling. Live-side measurements were coarse and ranged from 0 to 31 ms for the sampled branches. Repeated instrument names, flags and fingerprints matched within the same bridge session. Reload preserved their names and retired the fingerprints by issuing a new observation session. Duplicate labels remained distinct in the loopback test with separate URIs.
+
+The saved Set, Session inventory, selection, rack and extended source matched before the run, after probing and after restoring the original script. The Instruments view kept its existing Lead filter and the Set file retained its SHA-256. Tests ran with the transport stopped. Playback continuity, library-change detection, non-local availability and lifetime across Set switches still need checks. The private results establish visibility within a sampled branch. Exact live resolution, installed status and destination loadability require separate evidence.
+
+The wheel passed 116 installed tests. The checkout passed the 16 Remote Script tests and 58 SDK tests. The complexity scan matched the reviewed baseline. Evidence, staging outputs and the wheel are under `.local-checks/browser-feasibility-c37e18b8/`. [Browser UI reference](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)

@@ -142,6 +142,60 @@ class ExtensionDouble(AbletonOSCDouble):
 
 
 class RemoteScript(CLIHarness):
+    def test_browser_probe_samples_duplicate_names_and_one_parent(self):
+        preset = SimpleNamespace(name="Preset", is_folder=False, is_loadable=True)
+        child = SimpleNamespace(name="Instrument Rack", is_folder=False, is_loadable=True, children=[preset])
+        items = [SimpleNamespace(name="Same", uri="private:one", is_folder=True, children=[child]),
+                 SimpleNamespace(name="Same", uri="private:two", is_folder=False, is_loadable=True)]
+        live = ModuleType("Live")
+        browser = SimpleNamespace(instruments=SimpleNamespace(children=iter(items)),
+                                  current_project=SimpleNamespace(children=[]))
+        live.Application = SimpleNamespace(get_application=lambda: SimpleNamespace(browser=browser))
+        read = ("browser", "probe", "--scope", "instruments")
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener) as server:
+            first = self.call(*read, "--limit", "1")
+            self.assertEqual((first["coverage"], first["reason"]), ("partial", "item_limit"))
+            self.assertEqual(len(first["items"]), 1)
+            browser.instruments.children = items
+            complete = self.call(*read)
+            self.assertEqual((complete["coverage"], complete["reason"]), ("complete", None))
+            self.assertEqual([item["name"] for item in complete["items"]], ["Same", "Same"])
+            self.assertEqual(first["items"][0], complete["items"][0])
+            self.assertNotEqual(complete["items"][0]["uri_fingerprint"], complete["items"][1]["uri_fingerprint"])
+            self.assertNotIn("private:", json.dumps(complete))
+            nested = self.call(*read, "--children-of", "1")
+            self.assertEqual(nested["parents"], [complete["items"][0]])
+            self.assertEqual(nested["items"], [{"name": "Instrument Rack", "folder": False,
+                                                 "loadable_hint": True, "uri_fingerprint": None}])
+            leaf = self.call(*read, "--children-of", "1", "--children-of", "1")
+            self.assertEqual(leaf["parents"], [complete["items"][0], nested["items"][0]])
+            self.assertEqual([item["name"] for item in leaf["items"]], ["Preset"])
+            self.assertEqual(self.call("browser", "probe", "--scope", "current-project")["items"], [])
+            self.assertEqual(self.call("browser", "probe", "--scope", "plugins")["coverage"], "unsupported")
+            self.call(*read, "--children-of", "3", code="extension_rejected")
+            self.call(*read, "--limit", "33", code="usage")
+            self.call(*read, "--children-of", "1", "--children-of", "1", "--children-of", "1", code="usage")
+            address = f"{PREFIX}/browser/v1/probe"
+            server.next(address, lambda peer, args: peer.reply(address, (args[0], "ok", '{}')))
+            self.call(*read, code="unexpected_reply")
+            server.next(address, lambda peer, args: peer.reply(address, (args[0], "ok", '{"protocol":0}')))
+            self.call(*read, code="extension_unavailable")
+            server.next(address, lambda peer, _: peer.reply("/live/error", (f"Unknown OSC address: {address}",)))
+            self.call(*read, code="extension_unavailable")
+            server.next(address, dropped)
+            self.call(*read, code="extension_unavailable")
+
+    def test_browser_probe_reports_time_budget_and_read_failure(self):
+        live = ModuleType("Live")
+        browser = SimpleNamespace(instruments=SimpleNamespace(children=[]))
+        live.Application = SimpleNamespace(get_application=lambda: SimpleNamespace(browser=browser))
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener):
+            with patch("livecontrol.backends.remote_script_browser.monotonic", side_effect=[0.0, 0.01, 0.06, 0.07]):
+                result = self.call("browser", "probe", "--scope", "instruments")
+            self.assertEqual((result["coverage"], result["reason"], result["items"]), ("partial", "time_budget", []))
+            browser.instruments = object()
+            self.assertEqual(self.call("browser", "probe", "--scope", "instruments")["coverage"], "unavailable")
+
     def test_read_nested_device_tree(self):
         hat_sample = SimpleNamespace(name="909 Hat", class_name="OriginalSimpler", can_have_chains=False)
         hat_chain = SimpleNamespace(name="Closed Hi Hat", in_note=42, out_note=60, devices=[hat_sample])
@@ -201,6 +255,7 @@ class RemoteScript(CLIHarness):
             staged = (output / "abletonosc/song.py").read_text(encoding="utf-8")
             self.assertIn("register_abletonops_livecontrol(self)", staged)
             self.assertIn("register_abletonops_sample(self)", staged)
+            self.assertTrue((output / "abletonosc/remote_script_browser.py").is_file())
             self.assertIn('local_addr=("127.0.0.1",', (output / "manager.py").read_text(encoding="utf-8"))
             self.call(*arguments, code="stage_destination")
             song.write_text("wrong source", encoding="utf-8")

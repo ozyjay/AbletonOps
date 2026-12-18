@@ -8,6 +8,7 @@ from shutil import copytree, ignore_patterns
 from ..backend import ExtendedMidi, ExtendedNote, is_flag, is_number
 from ..errors import LiveControlError
 from ..notes import Note
+from .remote_script_browser import PROTOCOL
 from .remote_script_common import PREFIX, REGION_FIELDS
 
 
@@ -32,6 +33,52 @@ def request_extension(connection, operation, *arguments):
             except ValueError:
                 pass
     raise LiveControlError("unexpected_reply", f"Unexpected LiveControl hook response to {operation}.")
+
+
+def _browser_entry(entry):
+    if not isinstance(entry, dict) or set(entry) != {"name", "folder", "loadable_hint", "uri_fingerprint"}:
+        return False
+    fingerprint = entry["uri_fingerprint"]
+    return (isinstance(entry["name"], str)
+            and all(type(entry[key]) in (bool, type(None)) for key in ("folder", "loadable_hint"))
+            and (fingerprint is None or isinstance(fingerprint, str) and len(fingerprint) == 64))
+
+
+def _browser_scope(report, scope, positions, limit):
+    coverage, reason = report["coverage"], report["reason"]
+    parents, items = report["parents"], report["items"]
+    if (not isinstance(items, list) or len(items) > limit or not all(map(_browser_entry, items))
+            or (report["scope"], report["positions"]) != (scope, list(positions))):
+        return False
+    if (not isinstance(parents, list) or len(parents) > len(positions) or not all(map(_browser_entry, parents))
+            or (len(parents) < len(positions) and (items or coverage == "complete"))):
+        return False
+    if coverage == "complete":
+        return reason is None
+    return coverage in ("partial", "unsupported", "unavailable") and isinstance(reason, str) and bool(reason)
+
+
+def browser_observation(connection, scope, limit, positions):
+    try:
+        report = request_extension(connection, "browser/v1/probe", scope, limit, positions)
+    except LiveControlError as error:
+        missing = error.code == "abletonosc_error" and "Unknown OSC address:" in str(error)
+        if error.code != "extension_timeout" and not missing:
+            raise
+        raise LiveControlError("extension_unavailable", "No Browser probe reply. Check the staged hook and Live.") from error
+    version = report.get("protocol") if isinstance(report, dict) else None
+    if type(version) is int and version != PROTOCOL:
+        raise LiveControlError("extension_unavailable", "The staged hook uses a different Browser probe protocol.")
+    try:
+        valid = (type(version) is int
+                 and isinstance(report["session"], str) and bool(report["session"])
+                 and is_number(report["host_ms"]) and report["host_ms"] >= 0
+                 and _browser_scope(report, scope, positions, limit))
+    except (KeyError, TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise LiveControlError("unexpected_reply", "The hook returned an invalid Browser observation.")
+    return report
 
 
 def _extended_note(row):
@@ -81,7 +128,7 @@ def _staged_sources(source):
     files = {song: song_text, manager: manager_text.replace(default_server, local_server)}
     scripts = {hook: "remote_script.py"}
     scripts.update({song.parent / name: name for name in
-                    ("remote_script_common.py", "remote_script_arrangement.py", "remote_script_envelope.py",
+                    ("remote_script_common.py", "remote_script_arrangement.py", "remote_script_browser.py", "remote_script_envelope.py",
                      "remote_script_structure.py", "remote_script_warp.py")})
     for relative, name in scripts.items():
         if (source / relative).exists() or (source / relative).is_symlink():

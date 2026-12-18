@@ -75,6 +75,20 @@ livecontrol warp move --track 'Audio' --scene 1 --beat 2 --to-beat 2.25 --dry-ru
 
 `song structure` reports track order, parent groups, returns and Main. `arrangement take-lanes` lists the source takes and the main lane, with Arrangement spans and audio paths for comparison before and after a comp edit in Live. `warp add` uses the clip’s current mapping when `--beat` is omitted. `warp move` addresses an interior marker by its existing beat and keeps its sample position fixed. `warp read` identifies Live’s hidden endpoint separately from the visible markers.
 
+### Browser feasibility probe
+
+Use the current checkout CLI and re-stage the optional hook. On a saved disposable Set, check `doctor` and `inspect`, then probe one Browser scope at a time.
+
+```powershell
+livecontrol browser probe --scope instruments --limit 32 --json
+livecontrol browser probe --scope plugins --json
+livecontrol browser probe --scope plugins --children-of 2 --json
+```
+
+The last command samples the children of position 2 in the current plug-in root. Read the root first to identify that position. Repeat `--children-of` for one further level. Confirm the returned `parents` names because a position can change between observations. The probe returns the names and flags Live exposes, including a private loadability hint and a session-scoped URI fingerprint where available. Fingerprints let you compare repeated samples during a bridge session. They expire on reload.
+
+The sample defaults to eight items and caps each result at 32. `complete` means the private iterator ended at the sampled level. `partial` marks a sample stopped by the item or time budget. `unsupported` and `unavailable` identify scopes without readable evidence. The host checks a 40 ms budget between private API calls. A synchronous call can exceed it. Use `browser probe --help` for the scope list. [Scope and verification limits](docs/capabilities.md#browser-discovery-and-device-resolution)
+
 ## Inspect, read and create
 
 Track names are exact and must be unique in the Set. Scene numbers start at 1. `inspect` lists the tempo, scenes and each track’s slot occupancy. These commands use a scratch Set with a MIDI track named `Drums`, a source clip in scene 1 and an empty slot in scene 2.

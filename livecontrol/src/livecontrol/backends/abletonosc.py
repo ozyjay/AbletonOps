@@ -8,7 +8,7 @@ from ..backend import ArrangementClip, ClipRegion, Locator, Selection, is_flag, 
 from ..errors import LiveControlError
 from ..notes import Clip, Note, float32
 from ..osc import Connection, encode
-from .abletonosc_extensions import extended_midi, request_extension
+from .abletonosc_extensions import browser_observation, extended_midi, request_extension
 
 
 def _unexpected(address):
@@ -46,6 +46,9 @@ class AbletonOSC:
         address = "/live/test"
         if self._connection.request(address) != ("ok",):
             raise _unexpected(address)
+
+    def browser_probe(self, scope, limit, positions):
+        return browser_observation(self._connection, scope, limit, positions)
 
     def _property(self, address, indices=(), valid=is_number):
         values = self._connection.request(address, *indices, echo=indices)

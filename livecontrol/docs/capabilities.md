@@ -41,9 +41,11 @@ The last column gives the first implementation or investigation step. Each verb 
 
 ## Browser discovery and device resolution
 
-**Status:** planned. Browser traversal and automatic Browser-item loading still require host qualification. See the [shared six-phase roadmap](../../docs/development/roadmap.md#environment-discovery-and-resource-resolution).
+**Status:** a bounded read-only probe is available for feasibility checks. Stable pagination, exact item resolution and automatic loading remain on the [shared six-phase roadmap](../../docs/development/roadmap.md#environment-discovery-and-resource-resolution).
 
 LiveControl would expose observations from the running host and execute guarded loads. Its current device commands inspect devices already in the Set. LiveOps owns catalogue persistence, offline search and approval of library load plans. LiveControl may keep bounded, expiring state for pagination and dispatch recovery in the running bridge. [LiveOps catalogue and load workflow](../../docs/development/liveops-proposal.md#proposed-browser-catalogue-and-load-workflow)
+
+`browser probe` uses the existing loopback hook and the private Python Browser interface. It samples direct children of one root or a branch up to two levels below it. The endpoint uses Browser protocol 1 and correlates each OSC reply. It discards Live object references after the callback. Plugin format branches and opaque URI fingerprints are diagnostic observations. Empty private roots can differ from the visible Browser, and Native device entries can expose children even when their folder flag is false. A fingerprint supplies no destination-specific load evidence. [Usage](../README.md#browser-feasibility-probe) · [Disposable host evidence](verification.md#19-december-2026-browser-feasibility)
 
 ### Evidence and host assumptions
 

@@ -30,7 +30,7 @@ These are checkout changes. For the next release, publish the integration-capabl
 
 ## Environment discovery and resource resolution
 
-**Status:** planned, not a host-verified capability. This is the next proposed shared LiveControl/LiveOps workstream; it does not change existing verified operations or the deferred SDK/Move priorities. The [detailed proposal and acceptance gates](liveops-proposal.md#environment-discovery-and-resource-resolution-roadmap) are the shared design contract.
+**Status:** LiveControl has a bounded [read-only Browser probe](../../livecontrol/README.md#browser-feasibility-probe). The [disposable host check](../../livecontrol/docs/verification.md#19-december-2026-browser-feasibility) records which private roots and branches responded and where the evidence ends. The [detailed proposal and acceptance gates](liveops-proposal.md#environment-discovery-and-resource-resolution-roadmap) are the shared design contract.
 
 | Phase | Owner | Milestone |
 | --- | --- | --- |
