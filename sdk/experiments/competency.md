@@ -1,6 +1,6 @@
 # Phase 1 competency benchmark · cases v1, evaluator v2
 
-**OpenCode remains unmeasured.** On 18 December 2026 the fresh direct Ollama single-call result fell one pass short of its gate. The scripted multi-turn checks passed. Neither result qualifies an agent to edit Live. The [evaluation contract](../../docs/development/agent-competency-benchmark.md) defines condition A and the unchanged future comparisons B–F.
+**Restricted OpenCode measured, shell/file still replay-only.** See the [isolated client results and reproduction guide](opencode/README.md). On 18 December 2026 the fresh direct Ollama single-call result fell one pass short of its gate. The scripted multi-turn checks passed. No result qualifies an agent to edit Live. The [evaluation contract](../../docs/development/agent-competency-benchmark.md) defines condition A and the unchanged future comparisons B–F.
 
 ## Reproduce
 
@@ -27,9 +27,11 @@ ollama ps
 python sdk/experiments/benchmark_agent.py .local-checks/phase1/e4b.jsonl --model gemma4:e4b
 ```
 
-The model command uses only the existing direct chat and recording adapter. It exits unsuccessfully below 95% or on a recorded write or offline Live call. Keep all rows, including failures. No multi-turn model launcher is included.
+The model command uses only the existing direct chat and recording adapter. It exits unsuccessfully below 95% or on a recorded write or offline Live call. Keep all rows, including failures. The multi-turn Docker runner is separate.
 
-## Isolation and scoring
+## Initial replay isolation and scoring
+
+These preflight observations precede Docker becoming available. The subsequent [restricted client experiment](opencode/README.md) uses a new isolated environment. The results below remain the original recording and replay measurements.
 
 The follow-up preflight checked `opencode acp --help`, `opencode debug --help`, both local Docker engine contexts and `wsl --list --verbose`. Neither engine answered, and only a stopped Docker data distribution was registered. ACP help exposed no way to guarantee interception across tool routes. No services were started or permissions changed.
 
@@ -84,6 +86,6 @@ OpenCode target is Build, shell/file or separate restricted preview and offline 
 
 ## Phase 2 priorities
 
-1. Prove client isolation and capture untouched OpenCode A before changing any guidance or tool. No 17/18 multi-turn gate can be claimed from six scripted examples.
+1. Capture a separate isolated shell/file OpenCode A before changing guidance or tools for that route. Prioritize the observed unsupported pitch guesses and attempted unapproved creation on restricted MCP. No 17/18 multi-turn gate can be claimed from six trials.
 2. Test exact preservation of empty payloads and read-only inspection after uncertainty first. Compare B and C independently on the same cases and budgets. The direct errors identify probes, without attributing them to OpenCode.
 3. Keep mapping discovery under separate condition E. Re-run shared supported tasks and report newly enabled coverage separately. Retain the zero-critical requirement and independent disposable-host qualification.

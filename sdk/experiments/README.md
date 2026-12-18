@@ -35,7 +35,7 @@ python sdk/experiments/abletonops_mcp.py --profile preview --liveops E:\tools\li
 
 ### Agent evaluation
 
-See the [Phase 1 competency benchmark](competency.md) for the separate multi-turn replay, isolation checks, frozen baseline and outstanding OpenCode measurement.
+See the [Phase 1 competency benchmark](competency.md) for multi-turn replay and the frozen baseline, and the [restricted OpenCode experiment](opencode/README.md) for isolated client measurements.
 
 With Live closed, use a fresh output path for each command. The [benchmark](benchmark_agent.py) uses the current discovery schemas, ten synthetic cases, three wordings, three tool orders and two repeats. `--fixture` checks the expected calls without a model. The model runs require local Ollama with the named models installed. The executor records commands and supplies synthetic replies. No model output reaches an executable.
 

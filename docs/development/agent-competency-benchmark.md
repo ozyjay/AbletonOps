@@ -1,6 +1,6 @@
 # Phase 1 — Small-model agent competency benchmark
 
-Phase 1 contract · 18 December 2026 · [Replay and single-call results, reproduction and OpenCode blocker](../../sdk/experiments/competency.md)
+Phase 1 contract · 18 December 2026 · [Replay and single-call results](../../sdk/experiments/competency.md) · [Restricted OpenCode measurements](../../sdk/experiments/opencode/README.md)
 
 Companion to the [evidence-based agentic music production proposal](agentic-music-production.md). This document specifies the first Codex task and the evaluation contract for subsequent changes. The reference agent is Gemma 4 E4B via Ollama and OpenCode; Codex is the development agent, not the reference participant.
 

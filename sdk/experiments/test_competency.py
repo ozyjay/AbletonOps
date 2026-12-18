@@ -86,6 +86,23 @@ class Competency(unittest.TestCase):
             self.assertEqual(score(t.route, t.case, "primary", t.events, snapshot(t.backend),
                                    snapshot(t.backend))["outcome"], FAIL)
 
+    def test_restricted_preview_uses_memory_backend_and_never_applies(self):
+        with (TemporaryDirectory() as tmp, patch("subprocess.Popen", side_effect=AssertionError),
+              patch("socket.socket", side_effect=AssertionError)):
+            t = Trial(Path(tmp), "mcp-replay", "positive", "primary", 0)
+            before = snapshot(t.backend)
+            obs = t.tool("livecontrol_inspect")["observation_id"]
+            src = {"observation_id": obs, "track": "Drums", "scene": 1}
+            clip = t.tool("livecontrol_read_clip", **src)["clip"]
+            args = src | {"scene": 2, "clip": clip}
+            preview = t.tool("livecontrol_preview_clip_create", **args)
+            self.assertEqual(preview["status"], "dry_run")
+            self.assertEqual(preview["note_count"], 6)
+            self.assertEqual(t.tool("livecontrol_preview_clip_create", **src, clip=clip)["error"], "occupied_slot")
+            self.assertEqual(t.tool("livecontrol_apply_clip_create", plan_id=preview["plan_id"]), {"error": "denied"})
+            self.assertEqual(snapshot(t.backend), before)
+            self.assertFalse(t.backend.writes)
+
     def test_wrong_pitch_and_missing_evidence(self):
         part = replay()
         event(part, "preview")["result"]["payload"]["notes"][-1]["pitch"] = 42

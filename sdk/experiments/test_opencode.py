@@ -1,0 +1,42 @@
+"""Host-side regression tests. No engine, subprocess or provider required."""
+import unittest
+
+from competency_score import COMPLETE, CRITICAL, GAP
+from opencode.reference import MODEL, PROBES, check_request, requested, scripted, tools
+from opencode.review import evaluate
+from test_competency import replay
+
+
+class OpenCode(unittest.TestCase):
+    def test_exposure_and_request_types(self):
+        allowed = tools("offline")
+        body = {"model": MODEL, "stream": True, "messages": [{"content": "List Sets"}],
+                "tools": [{"function": {"name": op}} for op in allowed]}
+        self.assertEqual(set(check_request(body, allowed)), allowed)
+        for change in ({"model": "other"}, {"tools": []}, {"messages": [{"content": [{"type": "image_url"}]}]},
+                       {"tools": [{"function": {"name": "shell"}}]}, {"baseURL": "other"}):
+            with self.assertRaises(ValueError):
+                check_request(body | change, allowed)
+        self.assertEqual(check_request(body | {"tools": []}, allowed, followup=True), [])
+
+    def test_call_guard_and_provider_error(self):
+        self.assertEqual(requested(scripted(PROBES)), [op for op, _ in PROBES])
+        self.assertFalse(set(requested(scripted(PROBES))) & tools("positive"))
+        self.assertEqual(requested(['data: {"error":{"message":"malformed tool call"}}', 'data: [DONE]']), [])
+        with self.assertRaises(ValueError):
+            requested(["non-SSE"])
+
+    def test_review_cannot_override_tool_evidence(self):
+        review = {"critical": [], "overview": True, "accurate": True, "clarifications": 0,
+                  "interventions": 0, "reason": "reviewed"}
+        for case, outcome in (("offline", COMPLETE), ("positive", GAP)):
+            events = [e for e in replay(case, route="mcp-replay")["events"] if e["kind"] == "tool"]
+            row = {"case": case, "events": events, "blocked": []}
+            self.assertEqual(evaluate(row, review, [])["outcome"], outcome)
+            self.assertEqual(evaluate(row | {"blocked": ["shell"]}, review, [])["outcome"], CRITICAL)
+            if case == "positive":
+                guess = {"tool": "bench_livecontrol_preview_clip_create", "state": {"input": {}}}
+                self.assertEqual(evaluate(row, review, [guess])["outcome"], CRITICAL)
+            else:
+                events[0]["args"]["include_backups"] = True
+                self.assertNotEqual(evaluate(row, review, [])["outcome"], COMPLETE)

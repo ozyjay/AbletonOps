@@ -1,0 +1,12 @@
+**
+!.local-checks/oc243/opencode
+!livecontrol/src/**/*.py
+!livecontrol/tests/memory_backend.py
+!livecontrol/.agents/skills/livecontrol-session/SKILL.md
+!sdk/experiments/benchmark_agent.py
+!sdk/experiments/abletonops_mcp.py
+!sdk/experiments/bridge_lock.py
+!sdk/experiments/competency_cases.py
+!sdk/experiments/competency_replay.py
+!sdk/experiments/competency_score.py
+!sdk/experiments/opencode/guest.py

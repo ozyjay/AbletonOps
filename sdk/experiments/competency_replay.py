@@ -63,12 +63,17 @@ class Trial:
     def recorded_mcp(self, name, args, commands):
         def record(command, **kwargs):
             commands.append(["<root>" if s == self.root else str(s) for s in command])
+            action = command[1:3]
             if command[1:3] == ["set", "verify-open"]:
                 data = {"status": "open_observed", "set": "Fixture.als", "observation_id": self.backend.identity}
             elif command[1] == "list-sets":
                 data = {"sets": ["Fixture.als"] + (["Backup.als"] if "--include-backups" in command else [])}
-            elif command[1] in ("doctor", "inspect") or command[1:3] == ["clip", "read"]:
-                data = self.control(command[1:])
+            elif (command[1] in ("doctor", "inspect") or action in (["clip", "read"], ["clip", "select"], ["clip", "status"])
+                  or (action == ["clip", "create"] and command[-1] == "--dry-run")):
+                argv = list(map(str, command[1:]))
+                if action == ["clip", "create"]:
+                    commands[-1][command.index("--notes") + 1] = "<notes>"
+                data = self.control(argv)
             else:
                 return subprocess.CompletedProcess([], 1, b'{"error":"unrecorded"}')
             return subprocess.CompletedProcess([], 0, json.dumps(data).encode())
@@ -79,7 +84,9 @@ class Trial:
             try:
                 result = mcp.call_tool(self.config, {"name": name, "arguments": args}, self.state)
                 return result["structuredContent"]
-            except mcp.RequestError:
+            except mcp.RequestError as exc:
+                if name in {tool["name"] for tool in mcp.available_tools(self.config)}:
+                    return {"error": "invalid_arguments", "detail": str(exc)}
                 return {"error": "denied"}
 
     def tool(self, op, **args):
