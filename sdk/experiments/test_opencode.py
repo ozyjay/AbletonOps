@@ -6,9 +6,23 @@ from opencode.build import BASE, DIAGNOSTICS, DIAGNOSTICS_REV, GUIDANCE_REV, SKI
 from opencode.reference import MODEL, PROBES, check_request, requested, scripted, tools
 from opencode.review import evaluate
 from test_competency import replay
+from test_clip_variation import setup_trial, preview, request
+from opencode.guest import fill, reviewed_trial, fill_schema
 
 
 class OpenCode(unittest.TestCase):
+    def test_comparison_previews(self):
+        trial = setup_trial()
+        trial.config.reviewed_source_id = reviewed_trial()
+        result = preview(trial)
+        self.assertEqual(result["status"], "dry_run")
+        trial.config.profile = "preview"
+        args = request(trial) | {"pitch": 54}
+        self.assertEqual(set(args), set(fill_schema()["inputSchema"]["properties"]))
+        self.assertEqual(fill(trial, args)["clip"], result["clip"])
+        self.assertIn("error", fill(trial, args | {"approval": True}))
+        self.assertFalse(trial.backend.writes)
+
     def test_frozen_comparison_inputs(self):
         self.assertEqual(revision("B", SKILL), GUIDANCE_REV)
         self.assertEqual(revision("C", SKILL), BASE)

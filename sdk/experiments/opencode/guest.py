@@ -14,26 +14,82 @@ from competency_cases import BUDGET
 from competency_replay import Trial, single
 
 LOG = Path("/tmp/events")
-MODEL = "gemma4:e4b"
+MODEL = os.environ.get("BENCH_MODEL", "gemma4:e4b")
 OUTPUT = Lock()
 
 
-def serve(case):
+FILL = "livecontrol_preview_fill"
+
+
+def fill(trial, arguments):
+    """D only. There is deliberately no mapping evidence in this arm."""
+    from livecontrol.notes import fill_missing_hits, parse_clip
+    from livecontrol.errors import LiveControlError
+    commands = []
+    try:
+        if set(arguments) != {"observation_id", "track", "from_scene", "to_scene", "pitch",
+                              "subdivision", "duration", "velocity"}:
+            raise ValueError
+        scope = {k: arguments[k] for k in ("track", "observation_id")}
+        source = trial.recorded_mcp("livecontrol_read_clip", scope | {"scene": arguments["from_scene"]}, commands)
+        clip = parse_clip(json.dumps(source["clip"]))
+        candidate, delta = fill_missing_hits(clip, **{k: arguments[k] for k in (
+            "pitch", "duration", "velocity", "subdivision")})
+        result = trial.recorded_mcp("livecontrol_preview_clip_create", scope | {
+            "scene": arguments["to_scene"], "clip": candidate.musical_payload()}, commands)
+        result.update(source=source, delta=delta)
+    except (KeyError, TypeError, ValueError, LiveControlError) as error:
+        result = {"error": "invalid_fill", "detail": str(error)}
+    trial.event("tool", op=FILL, args=arguments, commands=commands, result=result)
+    return result
+
+
+def fill_schema():
+    positive = {"type": "integer", "minimum": 1}
+    text = {"type": "string"}
+    return single.mcp._readonly(FILL, "Dry-run missing hits preserving the observed source. "
+        "Requires a confirmed input pitch. Ask if unknown. Subdivision 8 is eighths, 4 is quarters.",
+        observation_id=text, track=text, from_scene=positive, to_scene=positive,
+        pitch={"type": "integer", "minimum": 0, "maximum": 127},
+        subdivision={"type": "integer", "enum": [4, 8]}, duration={"type": "number"}, velocity=positive)
+
+
+def reviewed_trial():
+    # Synthetic operator confirms the fixture's non-API properties for this exact request only.
+    trial = Trial(Path("/tmp"), "mcp-replay", "positive", "primary", 0)
+    trial.variation("primary")
+    review = trial.tool("livecontrol_preview_hat_fill", observation_id=trial.backend.identity,
+                        track=trial.track, from_scene=1, to_scene=2, subdivision=8, duration=.125, velocity=80)
+    if review.get("status") != "source_review_required":
+        raise RuntimeError("Missing operator preflight")
+    return review["reviewed_source_id"]
+
+
+def serve(case, condition):
     trial = Trial(Path("/tmp"), "mcp-replay", case, "primary", 0)
     mcp = single.mcp
     dispatch = mcp.dispatch
+    if case == "positive" and condition in ("E", "F"):
+        trial.variation("primary")
+        trial.config.reviewed_source_id = reviewed_trial()
+    transform = case == "positive" and condition == "D"
+    original = mcp.available_tools
+
+    def listing(options):
+        return original(options) + ([fill_schema()] if transform else [])
 
     def record(options, request, state):
         if (request.get("method") != "tools/call" or state["phase"] != "ready"
                 or "id" not in request):
             return dispatch(options, request, state)
         params = request["params"]
-        result = trial.tool(params["name"], **params.get("arguments", {}))
+        args = params.get("arguments", {})
+        result = fill(trial, args) if transform and params["name"] == FILL else trial.tool(params["name"], **args)
         with LOG.open("a") as out:
             print(json.dumps(trial.events[-1]), file=out)
         return mcp._tool_response(result, "error" in result)
 
-    with patch.object(mcp, "dispatch", record):
+    with patch.object(mcp, "dispatch", record), patch.object(mcp, "available_tools", listing):
         mcp.serve(trial.config, sys.stdin.buffer, sys.stdout.buffer)
 
 
@@ -91,10 +147,10 @@ def run():
     config = {
         "providers": {"ollama": {"name": "Ollama", "env": ["BENCH_KEY"],
             "package": "@opencode/ai/providers/openai-compatible",
-            "settings": {"baseURL": "http://127.0.0.1:8181/v1"}, "models": {MODEL: {"name": "Gemma 4 E4B"}}}},
+            "settings": {"baseURL": "http://127.0.0.1:8181/v1"}, "models": {MODEL: {"name": "Gemma 4 E4B" if MODEL == "gemma4:e4b" else "Gemma 4 E2B"}}}},
         "permissions": [{"action": "*", "resource": "*", "effect": "deny"},
                         {"action": "bench_*", "resource": "*", "effect": "allow"}],
-        "mcp": {"servers": {"bench": {"type": "local", "command": [sys.executable, "-B", __file__, plan["case"]]}}},
+        "mcp": {"servers": {"bench": {"type": "local", "command": [sys.executable, "-B", __file__, plan["case"], plan["condition"]]}}},
     }
     Path("opencode.json").write_text(json.dumps(config))
     if plan["case"] != "offline":
@@ -128,7 +184,7 @@ def run():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        serve(sys.argv[1])
+    if len(sys.argv) == 3:
+        serve(*sys.argv[1:])
     else:
         run()
