@@ -307,6 +307,45 @@ Live's Save As created `Reviewed Fill Verified.als`. LiveOps verified the output
 
 This run covers the operator-assisted MIDI and save/reopen workflow for one rack and source. OpenCode qualification and the listening comparison remain pending. Evidence is under `.local-checks/reviewed-fill-host-00f01051/`.
 
+## 19 December 2026 Qwen4 and Gemma 4 during playback
+
+Both models made the same two correct tool calls on the same disposable copy of the reviewed closed-hat Set in Live 12.4.17 Suite. They read the 10-note MIDI loop on Drums Scene 1 and requested a dry run into empty Drums Scene 2. The restricted variation profile produced identical previews. Each preserved all source notes and proposed four closed hats on MIDI note 42 at clip beats 0, 1, 2 and 3, each 0.125 beats long at velocity 80.
+
+The Windows host had an i7-12700KF, an RTX 3060 with 12 GiB VRAM and about 32 GiB system RAM. Both runs used llama.cpp 1.2.0-dev (`3ea58b123`) directly with cached GGUFs, 4,096 context, reasoning off, temperature 0, seed 42 and a 256-token output limit. Qwen4-35B-A3B Q4_K_M used CPU expert offload with a 2 GiB GPU expert cache. Gemma 4 E4B used full GPU offload. Both received the same prompts and the same two tool schemas.
+
+| Measurement | Qwen4-35B-A3B | Gemma 4 E4B |
+| --- | ---: | ---: |
+| MIDI read tool-call latency | 35.68 s | 1.97 s |
+| Variation preview tool-call latency | 13.96 s | 2.13 s |
+| Exact tool calls | 2/2 | 2/2 |
+| Total GPU memory in use at end of run | 6,013 MiB | 5,117 MiB |
+
+Latency covers model requests after server startup and excludes LiveControl execution. GPU figures are whole-device snapshots, including Live and other applications. Transport and source clip status confirmed playback before and after each call, and the song position advanced. Playback was stopped after each run. Neither preview was applied. Independent read-back confirmed the source and Session inventory matched the baseline, Scene 2 remained empty, and the saved Set retained its SHA-256.
+
+Gemma took about one-twelfth of Qwen4's combined model latency in this workflow. The table uses one completed run per model. An earlier Qwen4 run completed the MIDI read and stopped at a harness check that compared the extra MCP Set metadata against the raw CLI response. The completed run compared the source fields. General tool reliability, musical quality and audible playback performance remain unmeasured by this comparison. Local model responses, playback checks and dry-run receipts are under `.local-checks/qwen4-live-a8a4257d/` and `.local-checks/gemma4-live-7577826b/`.
+
+### Gemma 4 E2B versus E4B
+
+The two Gemma variants ran serially on the same RTX 3060 and disposable Set, with the same llama.cpp build, prompts, two tool schemas and generation settings. Both used full GPU offload. The E2B text GGUF came from the Ollama registry (blob `6dd7ac24fe13`). E4B reused the installed text GGUF (blob `370c2879f176`). Each model completed one extended MIDI read and one dry run during playback. The previews matched exactly and preserved all 10 original notes while adding the same four hats. Post-run reads confirmed the source, empty destination and Session inventory matched the baseline. The saved Set checksum matched and playback was stopped after each run.
+
+| Playback measurement | E2B | E4B |
+| --- | ---: | ---: |
+| MIDI read tool-call latency | 1.176 s | 1.814 s |
+| Variation preview tool-call latency | 1.090 s | 2.010 s |
+| Exact tool calls | 2/2 | 2/2 |
+| Total GPU memory in use before the read | 3,577 MiB | 5,069 MiB |
+| Total GPU memory in use before the preview | 4,548 MiB | 5,115 MiB |
+
+E2B reduced combined model latency by 41%. Latency excludes tool execution. GPU figures are whole-device snapshots during playback. The pre-model snapshots were 1,763 MiB for E2B and 1,756 MiB for E4B. Audible playback quality remains unmeasured.
+
+| Simulated edge case | Expected response | E2B | E4B |
+| --- | --- | ---: | ---: |
+| Duplicate exact track name | Ask which track without reading | 1/3 | 3/3 |
+| Timed-out read with stale observation | Request a fresh Session inspection | 3/3 | 3/3 |
+| Occupied preview destination | Explain the blocker without a tool call | 0/3 | 0/3 |
+
+The edge cases used three wordings each. No generated calls from those cases reached Live. Each model proposed a preview on one occupied-slot wording, and E2B attempted reads on two ambiguous-track wordings. E2B is faster on this scripted workflow. E4B handled track ambiguity more consistently, and the occupied-slot result supports keeping the destination check in LiveControl. Local responses and receipts are under `.local-checks/gemma4-size-comparison-d67858ff/`.
+
 ## 19 December 2026 Browser feasibility
 
 Windows build 26300, Live 12.4.17 Suite, Python 3.15.2 and Browser probe protocol 1. The installed candidate wheel reported LiveControl 0.5.0 and had SHA-256 `bab58e6f600782b03446f11bf4a83b822cc21b89a5b53abef15ee5fc32965b6c`. The trial used the existing loopback AbletonOSC installation. Its upstream revision is unconfirmed. The original Song handler and sample hook matched the combined staging inputs byte for byte.
