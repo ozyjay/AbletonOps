@@ -22,11 +22,11 @@ This plan implements the [multi-model qualification proposal](multi-model-qualif
 
 ## 2. Add targeted discovery and measurement
 
-1. Extend local inventory and eligibility checks so the operator can select an individual installed model or pair. Capture model, client, provider and template identities, verify a tool-result round trip and report unsupported controls explicitly. Use Qwen 3.5 4B as the next cross-family candidate once it passes the same preflight.
+1. Refresh the full installed-model inventory at the start of each evaluation campaign. Build the candidate list from the current local catalog, including models added since the proposal was written. Record aliases and full digests so the operator can select one model, a pair or a small batch without screening the entire collection. Capture client, provider and template identities, verify a tool-result round trip and report unsupported controls explicitly. Use Qwen 3.5 4B as the initial cross-family candidate if it remains available and passes preflight. Use the refreshed inventory and the task under study to choose subsequent candidates.
 2. Measure provider and user-facing latency separately where observable. Record model residency, elapsed time, token usage, GPU memory, system RAM and CPU load. Include a fixture with missing counters and retain nulls in reports.
 3. Run a bounded context sweep on compatible candidates at 8,192, 16,384 and 32,768, with 65,536 only where useful and practical. Record effective request limits, output reserve, evidence lost to truncation or compaction, and placement changes.
 
-**Done when** a selected model can be evaluated without rerunning the matrix, missing data survives reporting, and the context report identifies the smallest effective tested point for each measured task or marks it unresolved. The controlled comparison remains independently reproducible.
+**Done when** a newly installed model appears on the next inventory refresh and can be selected without a code or plan edit, existing models can be evaluated without rerunning the matrix, missing data survives reporting, and the context report identifies the smallest effective tested point for each measured task or marks it unresolved. Each controlled comparison retains its original inventory and manifest.
 
 ## 3. Select workstation configurations
 
