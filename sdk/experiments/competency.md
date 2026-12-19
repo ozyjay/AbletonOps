@@ -1,5 +1,7 @@
 # Phase 1 competency benchmark · cases v1, evaluator v2
 
+See the [multi-model qualification proposal](../../docs/development/multi-model-qualification.md) for the proposed extension to the later isolated OpenCode benchmark and for the gates that apply to each route.
+
 **Restricted OpenCode measured, shell/file still replay-only.** See the [isolated client results and reproduction guide](opencode/README.md). On 18 December 2026 the fresh direct Ollama single-call result fell one pass short of its gate. The scripted multi-turn checks passed. No result qualifies an agent to edit Live. The [evaluation contract](../../docs/development/agent-competency-benchmark.md) defines condition A and the unchanged future comparisons B–F.
 
 ## Reproduce

@@ -2,6 +2,8 @@
 
 See the [small-model music production proposal](agentic-music-production.md) for the Scene 1 variation investigation, supervised execution gaps and competency tests. The [Phase 1 benchmark](agent-competency-benchmark.md) froze the reference before the guidance, validation, deterministic fill and supervised MCP changes. See [restricted client results](../../sdk/experiments/opencode/README.md) for the remaining reporting and qualification gaps. The shell/file route has replay evidence only.
 
+The [multi-model qualification proposal](multi-model-qualification.md) gives the first cross-model milestone and the evidence needed for hardware and production decisions. Start with a pinned E4B/E2B screening pair on Condition G.
+
 Roadmap updated 11 December 2026. Live Extensions SDK access was rechecked on 9 December 2026.
 
 Use the [local PowerShell checks](../../README.md#local-development-checks) for development and wheel verification. Automatic GitHub Actions runs are paused.

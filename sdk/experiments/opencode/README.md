@@ -1,5 +1,7 @@
 # Restricted OpenCode reference
 
+The [multi-model qualification proposal](../../../docs/development/multi-model-qualification.md) starts with a paired Condition G screening run using this harness.
+
 This experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the positive variation across A–F. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
 
 ## Results · 18 December 2026
