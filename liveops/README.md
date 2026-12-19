@@ -195,7 +195,7 @@ liveops set apply-open --plan .\open-plan.json --live-executable $live --json
 
 Use the actual installed executable path and an interactive Windows session with access to Live’s normal profile. The executable route requires Live to be closed. If Live is already open, use the fresh plan, choose Open in Live and handle any Save or Cancel prompt there, then run `liveops set verify-open --plan .\open-plan.json --json`. An incomplete or different open returns `open_unverified`. If the log rotates, capture a fresh plan before the next attempt.
 
-The prepared-dialog adapter targets English Live 12.4.16 Suite. Resolve any unsaved changes first, then open Live's Open Document dialog. Add `--from-set 'Current Set Title'` to `plan-open` and omit `--live-executable` when applying. LiveOps rechecks that exact dialog, submits the full path, and waits for the log to confirm the exchange. Handle any unexpected prompt directly in Live. Qualification of this route in Live is pending.
+The prepared Open dialog adapter accepts English Live 12.4.16 and 12.4.17 Suite. Resolve any unsaved changes first, then open Live's Open Document dialog. Add `--from-set 'Current Set Title'` to `plan-open` and omit `--live-executable` when applying. LiveOps rechecks that exact dialog, submits the full path, and waits for the log to confirm the exchange. Handle any unexpected prompt directly in Live.
 
 ## Save an open Set in place
 

@@ -55,7 +55,7 @@ internal static class RenderDialog
         throw new InvalidOperationException("Cannot read: " + item.Current.Name);
     }
 
-    private static AutomationElement MainWindow(string title)
+    private static AutomationElement MainWindow(string title, bool openingSet)
     {
         string expected = title + SuiteSuffix;
         var windows = AutomationElement.RootElement.FindAll(TreeScope.Children,
@@ -65,9 +65,13 @@ internal static class RenderDialog
         using (var process = Process.GetProcessById(window.Current.ProcessId))
         {
             var executable = process.MainModule.FileVersionInfo;
+            bool supportedVersion = executable.FileVersion == "12.4.16" ||
+                (openingSet && executable.FileVersion == "12.4.17");
             if (executable.FileName == null || Path.GetFileName(executable.FileName) != "Ableton Live 12 Suite.exe"
-                || executable.FileVersion != "12.4.16")
-                throw new InvalidOperationException("Expected Ableton Live 12.4.16 Suite.");
+                || !supportedVersion)
+                throw new InvalidOperationException(openingSet
+                    ? "Expected Ableton Live 12.4.16 or 12.4.17 Suite."
+                    : "Expected Ableton Live 12.4.16 Suite.");
         }
         return window;
     }
@@ -371,8 +375,9 @@ internal static class RenderDialog
 
     private static void Run(string[] args)
     {
-        var window = MainWindow(args[1]);
-        if (args[0] == "open-observe" || args[0] == "open-apply" || args[0] == "open-prepare")
+        bool openingSet = args[0] == "open-observe" || args[0] == "open-apply" || args[0] == "open-prepare";
+        var window = MainWindow(args[1], openingSet);
+        if (openingSet)
         {
             RunDocumentDialog(args, window, false);
             return;

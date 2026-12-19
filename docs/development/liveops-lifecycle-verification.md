@@ -49,3 +49,9 @@ The in-place Save command uses the active saved path from the loopback AbletonOS
 In Live 12.4.16 Suite on Windows, the installed CLI saved `LO Save Check.als` in place after LiveControl renamed track 4 to `LO In-Place Save Proof`. An independent verify call found the same output hash and the clean window. LiveOps reopened the exact file, LiveControl read back the renamed track, and direct inspection found the name in the saved Set. The sibling reference Set kept its original hash. The wheel and transcripts are under `.local-checks/plain-save-host-20261209-022919`.
 
 For the next phase, LiveOps refreshed a workspace sample root and a read-only Core Library rack root. Search resolved the generated `LC Test Signal.wav` and the installed `MPE Invert.adg` to distinct absolute paths with fresh coverage. These are candidates for verifying a guided sample or rack load and subsequent device or clip read-back. The `lifecycle-library-*.json` transcripts record the resolved paths.
+
+## Prepared Open on Live 12.4.17
+
+On Windows with English Live 12.4.17 Suite, the installed candidate LiveOps 0.3.0 observed the Open Document dialog owned by the disposable `house1 Qualification` window. The operator opened the dialog with Ctrl+O. The adapter submitted the exact reviewed path of `909 Qualification.als` once. The Live log confirmed the document exchange and a separate LiveControl inventory identified the 909 Set. The original and disposable source files matched their baseline copies. Evidence is in `.local-checks/qualification-supervised-house1/`.
+
+Both the checkout and the candidate wheel passed all 69 LiveOps tests with LiveControl 0.5.0 available for the optional integration checks.

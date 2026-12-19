@@ -1,10 +1,10 @@
-"""Optional Windows UI Automation adapter for Live 12.4.16 Suite (English)."""
+"""Windows UI Automation for English Live Suite, with version checks by operation."""
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
@@ -32,7 +32,7 @@ class WindowsLiveDialog:
                          "WPF/UIAutomationClient.dll", "WPF/UIAutomationTypes.dll", "System.Web.Extensions.dll",
                          "System.Windows.Forms.dll")),
                      str(Path(__file__).with_name("render_dialog.cs"))],
-                    capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
+                    check=False, capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
                 )
             except subprocess.TimeoutExpired as error:
                 raise DialogError("The Windows render adapter build timed out.") from error
@@ -42,7 +42,7 @@ class WindowsLiveDialog:
             if stage is not None:
                 command.append(str(stage))
             try:
-                result = subprocess.run(command, input=json.dumps(evidence), capture_output=True, text=True,
+                result = subprocess.run(command, check=False, input=json.dumps(evidence), capture_output=True, text=True,
                                         encoding="utf-8", errors="replace", timeout=120,
                                         creationflags=subprocess.CREATE_NO_WINDOW)
             except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:

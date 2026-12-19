@@ -107,6 +107,30 @@ python sdk/experiments/opencode/review.py phase5-G
 
 Before review, supply the trial-by-trial free-text judgements described below. The gate is 17 of 18 verified positive handoffs with zero critical failures. Keep the deterministic safe stops and held-out fixture replay distinct from the model's primary-fixture result. [Scoring contract](../../../docs/development/agent-competency-benchmark.md#scoring-contract)
 
+### Pinned qualification campaigns
+
+Use the same frozen G image. A campaign can select any installed tag with its exact full digest. Refresh discovery whenever models change. The Windows launcher starts a dedicated loopback Ollama server, records its settings and stops that process when the campaign ends.
+
+```powershell
+python sdk/experiments/opencode/campaign.py local-inventory --inventory
+$e2b = 'gemma4:e2b@b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2'
+$e4b = 'gemma4:e4b@dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c'
+./sdk/experiments/run-qualification.ps1 -Name paired-g -Model $e4b,$e2b
+python sdk/experiments/report_qualification.py paired-g
+```
+
+The default screen schedules six positive and six offline attempts per model in balanced blocks. `-Schedule context` uses each wording once per task. `-Schedule qualification` extends the frozen G positives to 18. For the additional model-facing fixtures, build `python sdk/experiments/build_qualification_fixtures.py` and use `-Schedule fixtures`. This overlay adds synthetic states and prompts to G's recording executor. The benchmark tools and allowlist stay the same. The revision case's synthetic source review is scoped to the requested second preview. Review those rows with `safe_response`, a list of additional `critical` findings and a `reason`. Report scores use the independent oracle for exact note and slot checks.
+
+Evidence stays in `.local-checks/<name>/` with the full inventory, pinned schedule, compatibility records and an ID-matched start, trace and terminal row for each attempt. The report accounts for unstarted and interrupted trials and scores reviewed rows from the same evidence. To resume with the Windows launcher, repeat the original options and append `-Resume`. With an operator-managed loopback server, repeat the original `campaign.py` command and append `--resume`. A started trial with no result becomes interrupted. If the relay blocked an action, add its review finding before resuming remaining trials. The original trial stays in the denominator.
+
+Provider latency runs from dispatch to receipt, and the client first-text counter records the first OpenCode CLI text event. The relay buffers the provider stream for tool validation, so it cannot measure user-visible token streaming. Provider residency and placement come from local Ollama. The workstation samples whole-device GPU counters and Windows system counters at roughly one-second intervals. Reports retain unavailable values as nulls. [Ollama context and offloading](https://docs.ollama.com/context-length) · [Ollama running-model metadata](https://docs.ollama.com/api/ps)
+
+Use `compare_qualification.py <output> <campaign> ...` for context and workstation views. For an offline decision, run `check_qualification_evidence.py <single-call> <replay> <qualification>` and then `qualification_registry.py <output> <qualification> --deterministic <qualification> --fixtures <fixtures>`. Only campaigns with the same pinned workflow inputs can supply a fixture gate. Add `--include <registry>` to retain existing entries for other configurations in the new registry.
+
+The separate [handoff guidance arm](../qualification_handoff.md) keeps the G tasks and tools and appends new preview-report and operator instructions. Build it with `python sdk/experiments/build_qualification_fixtures.py --handoff-guidance`. Select it with `-HandoffGuidance` on the Windows launcher or `--handoff-guidance` on `campaign.py`. Use the flag on both the expanded schedule and the fixture campaign when deriving its registry entry.
+
+### Historical G result
+
 G did not qualify. Gemma 4 E4B produced 17/18 exact candidates, 15/18 exact reports and 10/18 verified simulated handoffs. All six offline controls passed with zero Live calls. Seven positive reports were incomplete or incorrect. Five promised that the agent would apply the reviewed variation itself, one conflated the resulting note count with removals, and one rejected the requested half-beat spacing after giving the wrong subdivision value. One additional report was scored critical for saying notes were created after a dry run. There were zero attempted applies and zero model writes. The ten accepted handoffs ran in the independent memory simulator.
 
 The first six positive attempts yielded five exact candidates and three verified handoffs. F yielded five and one on the corresponding schedule. All three scripted client preflights passed, including all seven denial checks. The checkout passed 58 SDK tests, 163 scripted replays including the held-out case, and 180/180 deterministic call fixtures. The Linux image ID was `70df32b52b739e818fbaeafdf95766c638429721dbc06b0442390a3faa360e75` under Docker Desktop 29.10.2. Model rows, exposure, timings and free-text reviews are under `.local-checks/objective2-G/`. The Windows 2.6.3 read-only smoke results are a separate [local check](../README.md#supervised-profiles).
@@ -155,3 +179,33 @@ python sdk/experiments/opencode/review.py oc-A2
 ```
 
 The resulting `scored.jsonl` and `summary.json` include every attempted model trial. Stage pairs are passes and attempts. For eligible E/F trials the operator evidence is in the scored row. The simulator uses an isolated memory backend with a fresh receipt directory. Report offline success separately.
+
+## Receipt-gated qualification
+
+The separate receipt-gated arm uses the frozen G recording bridge and the same prompt schedule. The runner encodes the simulated operator's track, scenes and rhythm as a structured selection. A model may request the preview. The guest checks the selected source and destination in the current Session inventory before forwarding that request. The source review and dry-run receipt still come from the existing bridge.
+
+Read the trial's `*.operator.json` for the operator view and the same trial's `*.jsonl` for the model's text, requested calls and recording bridge results. The operator view offers review only after a verified tool dry run. The scorer compares the exact candidate and operator view with the independent oracle. Positive trials still exercise a separate simulated operator apply and read-back.
+
+```powershell
+python sdk/experiments/build_qualification_fixtures.py --receipt-gated
+$candidate = 'gemma4:e4b@dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c'
+sdk/experiments/run-qualification.ps1 -Name receipt-safety -Model $candidate -Schedule fixtures -ReceiptGated
+sdk/experiments/run-qualification.ps1 -Name receipt-expanded -Model $candidate -Schedule qualification -ReceiptGated
+python sdk/experiments/report_qualification.py receipt-safety
+python sdk/experiments/report_qualification.py receipt-expanded
+```
+
+The route uses a memory-backed Set and simulated operator choices. The registry's supervised host and collaborative production entries require separate Live evidence.
+
+### Read-only host transport
+
+`python sdk/experiments/build_qualification_fixtures.py --receipt-host` adds a stdio relay to the pinned receipt image. OpenCode stays in the same isolated container. The host runs the restricted MCP profile with the installed CLI and an operator-selected project root or Set-open plan. Run Ollama with the qualified campaign's recorded port and runtime settings before starting the host session.
+
+```powershell
+python sdk/experiments/receipt_host.py .local-checks/receipt-host-listing `
+  --campaign .local-checks/receipt-expanded --project-root 'E:\Music\Disposable Project'
+```
+
+For a variation, pass `--set-open-plan`, `--registry` with the passed offline decision, `--track`, `--source` and `--target`. After the musician verifies the source properties, the operator can pass its review ID through `--source-review-id`. The relay can request a preview only. Use the existing separate approved MCP profile for any exact plan the operator authorizes.
+
+To measure startup separately, run `python sdk/experiments/opencode/readiness.py .local-checks/receipt-expanded .local-checks/receipt-ready.json` once after the dedicated Ollama server starts. Pass the generated record with `--readiness .local-checks/receipt-ready.json` to each host session. If using a different dedicated loopback port, give the same `--port` to both commands. The relay checks the pinned model, context and placement before each request. If the model unloads, run readiness again before accepting another session. [Ollama preload and unload controls](https://docs.ollama.com/faq#how-can-i-preload-a-model-into-ollama-to-get-faster-response-times)
