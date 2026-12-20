@@ -55,3 +55,23 @@ For the next phase, LiveOps refreshed a workspace sample root and a read-only Co
 On Windows with English Live 12.4.17 Suite, the installed candidate LiveOps 0.3.0 observed the Open Document dialog owned by the disposable `house1 Qualification` window. The operator opened the dialog with Ctrl+O. The adapter submitted the exact reviewed path of `909 Qualification.als` once. The Live log confirmed the document exchange and a separate LiveControl inventory identified the 909 Set. The original and disposable source files matched their baseline copies. Evidence is in `.local-checks/qualification-supervised-house1/`.
 
 Both the checkout and the candidate wheel passed all 69 LiveOps tests with LiveControl 0.5.0 available for the optional integration checks.
+
+## 20 December 2026 Browser catalogue
+
+The existing config-owned SQLite index retained its filesystem snapshot through Browser refreshes. On Windows Live
+12.4.17 Suite, it recorded 32 direct Instruments entries, 32 VST2/VST3 devices, 34 Drift Bass presets and racks, and
+one qualified built-in Max Audio Effect. Two Relay observations remained distinct by format. Temporarily hiding the
+VST2 source exposed a different Plug-ins layout without explicit format folders. The partial attempt kept both Relay
+rows and marked the previous snapshot stale. The original plug-in preference was restored.
+
+After the guarded Deep Bass append was verified and saved, LiveOps matched the saved device's Browser origin to the
+reviewed catalogue identity. The saved device also recorded the exact indexed Core Library `Deep Bass.adv` path.
+Combined search returned both observations with their separate evidence and freshness. With Live closed, a Browser
+refresh reported unavailable, the last complete Browser snapshot remained searchable, and the pre-Browser LiveOps
+binary returned the same filesystem-only result as the handoff binary against the updated index.
+
+The curated `modern house bass` search returned the reviewed Drift entry. A fresh live resolution found that exact
+resource, and an independent track read showed Deep Bass running as Drift in the disposable Set. Offline verification
+matched the two original stereo 48 kHz/24-bit recordings byte-for-byte to the A/B/B/A segment sequence in the
+listening comparison. The earlier listener verdict and the audition settings remain attached to the durable ID.
+[Audition recipe](../music/recipes/house-arrangement.md#release-comparison) · [Host and offline evidence](../../.local-checks/browser-roadmap-20261220/)

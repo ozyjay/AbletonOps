@@ -55,7 +55,7 @@ def report():
         "audio": "fades, warp marker deletion, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
         "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
-        "browser": "host qualification for paginated discovery and exact resolution, guarded loads and verification",
+        "browser": "wider Browser coverage and qualification of additional device and preset identities",
         "automation": "Arrangement envelope editing and Session curves beyond individual points",
         "arrangement": "locator creation and deletion, unwarped audio placement and timeline edits",
         "delivery": "freeze/flatten and automated per-track stem export",

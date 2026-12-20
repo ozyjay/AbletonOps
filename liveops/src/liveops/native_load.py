@@ -1,4 +1,4 @@
-"""Bind a catalogue result to an approved, one-shot native device insertion."""
+"""Bind a catalogue result to an approved, one-shot device append."""
 
 from hashlib import sha256
 import json
@@ -15,6 +15,7 @@ from .set_open import SetOpenError, verify_set_open
 
 PLAN_VERSION = 1
 ADAPTER = "livecontrol_native_insert"
+BROWSER_ADAPTER = "livecontrol_browser_load"
 
 
 def _fingerprint(plan):
@@ -38,10 +39,11 @@ def _require_set(bridge, path):
         raise LoadPlanError(str(error)) from error
 
 
-def _catalogue_item(config, profile, catalogue_id):
-    matches = search_browser(config, profile, scope="instruments", item_id=catalogue_id, limit=2)["matches"]
-    if len(matches) != 1 or matches[0]["kind"] != "instrument" or not matches[0]["source_key"]:
-        raise LoadPlanError("Choose an exact native instrument from the Browser catalogue.")
+def _catalogue_item(config, profile, catalogue_id, adapter):
+    scope = None if adapter == BROWSER_ADAPTER else "instruments"
+    matches = search_browser(config, profile, scope=scope, item_id=catalogue_id, limit=2)["matches"]
+    if len(matches) != 1 or not matches[0]["source_key"] or (scope and matches[0]["kind"] != "instrument"):
+        raise LoadPlanError("Choose an exact resource from the Browser catalogue for this load route.")
     return matches[0]
 
 
@@ -53,18 +55,24 @@ def _live_item(bridge, entry):
     return item["id"]
 
 
-def plan_native_insert(config, profile, catalogue_id, track, set_open_plan):
+def _preview_device(bridge, adapter, item_id, track):
+    method = "browser_load_preview" if adapter == BROWSER_ADAPTER else "native_load_preview"
+    preview = getattr(bridge, method, None)
+    if not callable(preview):
+        raise LoadPlanError("Install LiveControl with the requested device loading support.")
+    return preview(item_id, track)
+
+
+def plan_native_insert(config, profile, catalogue_id, track, set_open_plan, *, adapter=ADAPTER):
     set_open_plan = set_open_plan.resolve(strict=True)
     identity = _opened(set_open_plan)
-    resource = _catalogue_item(config, profile, catalogue_id)
+    resource = _catalogue_item(config, profile, catalogue_id, adapter)
     with open_bridge(LoadPlanError) as bridge:
-        if not callable(getattr(bridge, "native_load_preview", None)):
-            raise LoadPlanError("Install LiveControl with native Browser insertion support.")
         _require_set(bridge, identity[0])
-        preview = bridge.native_load_preview(_live_item(bridge, resource), track)
+        preview = _preview_device(bridge, adapter, _live_item(bridge, resource), track)
     if _opened(set_open_plan) != identity or preview.get("before", {}).get("path") != identity[0]:
         raise LoadPlanError("The Set changed while planning native insertion.")
-    plan = {"version": PLAN_VERSION, "adapter": ADAPTER, "status": "preview", "nonce": uuid4().hex,
+    plan = {"version": PLAN_VERSION, "adapter": adapter, "status": "preview", "nonce": uuid4().hex,
             "config_index": str(config.index), "config_filename": config.filename, "profile": profile,
             "set_open_plan": str(set_open_plan), "set_path": identity[0], "set_observation": identity[1],
             "catalogue_id": catalogue_id, "destination": {"track": track, "placement": "append"},
@@ -73,17 +81,17 @@ def plan_native_insert(config, profile, catalogue_id, track, set_open_plan):
     return plan | {"id": _fingerprint(plan)}
 
 
-def _load(plan_path, expected, config):
+def _load(plan_path, expected, config, adapter):
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
         identifier = plan.pop("id")
         if (identifier != expected or identifier != _fingerprint(plan) or plan["version"] != PLAN_VERSION
-                or plan["adapter"] != ADAPTER or plan["status"] != "preview"
+                or plan["adapter"] != adapter or plan["status"] != "preview"
                 or (plan["config_index"], plan["config_filename"]) != (str(config.index), config.filename)):
             raise ValueError
         return plan
     except (KeyError, TypeError, ValueError, AttributeError) as error:
-        raise LoadPlanError("Supply the unchanged approved native insertion plan and its original library config.") from error
+        raise LoadPlanError("Supply the unchanged approved device append plan and its original library config.") from error
 
 
 def _check_open_plan(plan):
@@ -111,19 +119,25 @@ def _mark(db, identifier, status, identity=None):
                       WHERE id = ? AND status NOT IN ('rejected', 'verified')""", (status, identity, identifier))
 
 
-def apply_native_insert(config, plan_path, expected):
-    plan = _load(plan_path, expected, config)
+def recorded_device_attempt(db, identifier):
+    has_ledger = db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'browser_native_attempts'").fetchone()
+    return db.execute("SELECT status, submitted_device FROM browser_native_attempts WHERE id = ?",
+                      (identifier,)).fetchone() if has_ledger else None
+
+
+def apply_native_insert(config, plan_path, expected, *, adapter=ADAPTER):
+    plan = _load(plan_path, expected, config, adapter)
     config.check_index_location()
     _check_open_plan(plan)
-    resource = _catalogue_item(config, plan["profile"], plan["catalogue_id"])
+    resource = _catalogue_item(config, plan["profile"], plan["catalogue_id"], adapter)
     preview = plan["preview"]
     if (resource["name"], resource["source_key"]) != (preview["item"]["name"], preview["item"]["source_key"]):
         raise LoadPlanError("The catalogue identity changed after the preview.")
     with open_bridge(LoadPlanError) as bridge, open_browser_index(config, writable=True) as db:
         _require_set(bridge, plan["set_path"])
-        fresh = bridge.native_load_preview(preview["item"]["id"], plan["destination"]["track"])
+        fresh = _preview_device(bridge, adapter, preview["item"]["id"], plan["destination"]["track"])
         if fresh != preview:
-            raise LoadPlanError("Live no longer matches the native insertion preview.")
+            raise LoadPlanError("Live no longer matches the device append preview.")
         _check_open_plan(plan)
         _reserve(db, plan, expected)
         result = bridge.native_load_submit(expected, preview)
@@ -132,15 +146,13 @@ def apply_native_insert(config, plan_path, expected):
     return result | {"status": status, "plan_id": expected}
 
 
-def verify_native_insert(config, plan_path, expected):
-    plan = _load(plan_path, expected, config)
+def verify_native_insert(config, plan_path, expected, *, adapter=ADAPTER):
+    plan = _load(plan_path, expected, config, adapter)
     config.check_index_location()
     _check_open_plan(plan)
     with open_bridge(LoadPlanError) as bridge, open_browser_index(config, writable=True) as db:
         _require_set(bridge, plan["set_path"])
-        has_ledger = db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'browser_native_attempts'").fetchone()
-        attempt = db.execute("SELECT status, submitted_device FROM browser_native_attempts WHERE id = ?",
-                             (expected,)).fetchone() if has_ledger else None
+        attempt = recorded_device_attempt(db, expected)
         if attempt is None or attempt["status"] == "rejected":
             raise LoadPlanError("The exact plan has no recorded dispatch attempt to verify.")
         observed = bridge.native_load_observe(expected, plan["preview"])

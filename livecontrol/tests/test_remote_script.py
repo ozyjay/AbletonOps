@@ -155,6 +155,8 @@ class RemoteScript(CLIHarness):
             first = self.call(*listing, "--scope", "instruments", "--limit", "2")
             self.assertEqual((first["coverage"], first["reason"], first["offset"]), ("partial", "more_pages", 0))
             cursor = first["cursor"]
+            server.next(f"{PREFIX}/browser/v2/page", dropped)
+            self.call(*listing, "--cursor", cursor, code="extension_timeout")
             page = self.call(*listing, "--cursor", cursor)
             self.assertEqual((page["generation"], page["coverage"], page["offset"]),
                              (first["generation"], "complete", 2))

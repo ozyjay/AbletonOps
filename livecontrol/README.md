@@ -91,7 +91,7 @@ The sample defaults to eight items and caps each result at 32. `complete` means 
 
 ### Read Browser pages
 
-The same staged hook provides read-only Instruments and Plug-ins discovery. Start with a scope, then pass the
+The same staged hook provides read-only Instruments, Plug-ins and Max for Live discovery. Start with a scope, then pass the
 returned cursor to read the next page. A `complete` final page covers the direct children of the requested branch.
 Use an item with `has_exact_reference: true` to confirm its identity or read its children. A changed branch, expired
 reference or Set switch requires a fresh listing.
@@ -106,6 +106,9 @@ livecontrol browser list --parent '<item id>' --json
 `browser list --generation '<generation>'` rechecks the branch and returns the first page. The `source_key` records
 URI-derived identity evidence for catalogue comparisons. It cannot be used as an item reference. The report describes
 visibility and leaves installation and destination loadability unknown.
+
+`max-audio-device` observes the qualified built-in Max Audio Effect by exact source identity. `max-for-live` observes
+the broader Browser hierarchy with the same branch limits as the other scopes.
 
 ## Inspect, read and create
 

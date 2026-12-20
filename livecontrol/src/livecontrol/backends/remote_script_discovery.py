@@ -4,12 +4,13 @@ from collections import OrderedDict
 from secrets import token_hex
 from time import monotonic
 
-from .remote_script_browser import DEPTH, WORK_SECONDS, observe_browser
+from .remote_script_browser import (DEPTH, MAX_AUDIO_DEVICE_SCOPE, WORK_SECONDS, materialize_browser_item, observe_browser,
+                                    observe_max_audio_device)
 from .remote_script_common import Rejected, digest, object_id
 
 
 PROTOCOL = 2
-SCOPES = ("instruments", "plugins")
+SCOPES = ("instruments", "plugins", "max-for-live", MAX_AUDIO_DEVICE_SCOPE)
 PAGE_LIMIT = 16
 BRANCH_LIMIT = 128
 SNAPSHOT_LIMIT = 8
@@ -32,6 +33,7 @@ class BrowserSnapshot:
         self.observation = observation
         self.scope = report["scope"]
         self.positions = tuple(report["positions"])
+        self.parents = tuple(entry["name"] for entry in report["parents"])
         self.revision = _revision(report)
         self.coverage = report["coverage"]
         self.reason = report["reason"]
@@ -83,6 +85,8 @@ class BrowserDiscovery:
         raise Rejected("The Browser reference is stale or unknown. Request a fresh observation.")
 
     def _observe(self, scope, positions, deadline):
+        if scope == MAX_AUDIO_DEVICE_SCOPE:
+            return observe_max_audio_device(self.instance, positions, deadline)
         return observe_browser(self.instance, scope, BRANCH_LIMIT, positions, deadline, include_source=True)
 
     def _retire(self, scope, positions):
@@ -156,3 +160,7 @@ class BrowserDiscovery:
 
     def exact(self, item_id, deadline):
         return self._resolve(item_id, self._target(), deadline)
+
+    def live_item(self, snapshot, index, deadline):
+        return materialize_browser_item(self.instance, snapshot.scope, snapshot.positions, index,
+                                        snapshot.items[index], deadline)

@@ -41,8 +41,8 @@ The last column gives the first implementation or investigation step. Each verb 
 
 ## Browser discovery and device resolution
 
-**Status:** the bounded read-only probe remains available. Instruments and Plug-ins also support bounded pagination
-and exact resolution on the recorded Windows host. Automatic loading follows the [shared six-phase roadmap](../../docs/development/roadmap.md#environment-discovery-and-resource-resolution).
+**Status:** bounded pagination and exact resolution cover Instruments, Plug-ins and the qualifying Max for Live observations.
+The recorded Windows host also supports individually qualified native and Browser appends through LiveOps. [Shared roadmap](../../docs/development/roadmap.md#environment-discovery-and-resource-resolution)
 
 LiveControl would expose observations from the running host and execute guarded loads. Its current device commands inspect devices already in the Set. LiveOps owns catalogue persistence, offline search and approval of library load plans. LiveControl may keep bounded, expiring state for pagination and dispatch recovery in the running bridge. [LiveOps catalogue and load workflow](../../docs/development/liveops-proposal.md#proposed-browser-catalogue-and-load-workflow)
 
@@ -53,7 +53,9 @@ levels of descent. Branches and references expire after two minutes or earlier i
 and exact resolution re-reads the bounded branch and its ancestors within the same 40 ms work budget. A detected
 change retires the affected observation and its descendants. The hook keeps observations as values and releases Live
 Browser objects after each callback. The work budget is checked between private API calls. A private synchronous call
-can overrun it. An unchanged observation proves the sampled hierarchy agreed at the checks performed. [Current host evidence](verification.md#20-december-2026-browser-host-and-runtime-discovery)
+can overrun it. An unchanged observation proves the sampled hierarchy agreed at the checks performed. The built-in
+Max Audio Effect has its own exact singleton observation because the full Max Audio Effect category exceeded the
+bounded traversal on the recorded host. [Current host evidence](verification.md#20-december-2026-browser-host-and-runtime-discovery)
 
 ### Evidence and host assumptions
 

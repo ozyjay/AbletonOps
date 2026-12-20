@@ -10,6 +10,7 @@ import sys
 from . import __version__
 from .browser_index import SCOPES as BROWSER_SCOPES, search_browser
 from .browser_curation import annotate_browser
+from .browser_file_link import link_browser_file
 from .browser_library import BrowserUnavailable, refresh_browser, resolve_catalogue
 from .capabilities import report
 from .inventory import scan
@@ -20,7 +21,7 @@ from .load_plan import (
     NATIVE_DEVICE_CATEGORIES, LoadPlanError, inspect_destination, plan_load, plan_native_device,
     verify_device_load, verify_sample_load,
 )
-from .native_load import apply_native_insert, plan_native_insert, verify_native_insert
+from .native_load import ADAPTER as NATIVE_ADAPTER, BROWSER_ADAPTER, apply_native_insert, plan_native_insert, verify_native_insert
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import render_command
@@ -102,10 +103,18 @@ def _browser_parser(actions):
     resolve.add_argument("--set-open-plan", type=Path, required=True)
     annotate.add_argument("--id", required=True)
     annotate.add_argument("--evidence", type=Path, required=True, help="Reviewed musical annotation JSON.")
+    link = actions.add_parser("browser-link-file", help="Link a verified Browser preset to its indexed file.")
+    link.add_argument("--config", type=Path)
+    link.add_argument("--root", required=True)
+    link.add_argument("--plan", type=Path, required=True)
+    link.add_argument("--expected-plan-id", required=True)
+    link.add_argument("--json", action="store_true")
+    link.add_argument("relative_path")
 
 
 def _load_parser(actions) -> None:
-    _native_insert_parser(actions)
+    _device_load_parser(actions, "native-insert", "qualified native instrument")
+    _device_load_parser(actions, "browser-load", "qualified Browser resource")
     sample = actions.add_parser("plan-sample-load", help="Preview automated audio import through the sample bridge.")
     sample.add_argument("--config", type=Path)
     sample.add_argument("--root", required=True)
@@ -339,14 +348,14 @@ def _guided_plan(args: argparse.Namespace, config, root) -> dict:
     return result
 
 
-def _native_insert_parser(actions):
-    plan = actions.add_parser("plan-native-insert", help="Preview a qualified native instrument append.")
+def _device_load_parser(actions, route, description):
+    plan = actions.add_parser(f"plan-{route}", help=f"Preview a {description} append.")
     plan.add_argument("--profile", default="local")
     plan.add_argument("--item", required=True, help="Catalogue item ID from browser-search.")
-    plan.add_argument("--track", required=True, help="Exact name of the destination MIDI track.")
+    plan.add_argument("--track", required=True, help="Exact destination track name.")
     plan.add_argument("--set-open-plan", type=Path, required=True)
-    apply = actions.add_parser("apply-native-insert", help="Submit the exact approved native instrument append once.")
-    verify = actions.add_parser("verify-native-insert", help="Read back the native instrument append.")
+    apply = actions.add_parser(f"apply-{route}", help=f"Submit the exact approved {description} append once.")
+    verify = actions.add_parser(f"verify-{route}", help=f"Read back the {description} append.")
     for command in (plan, apply, verify):
         command.add_argument("--config", type=Path)
         command.add_argument("--json", action="store_true")
@@ -355,13 +364,18 @@ def _native_insert_parser(actions):
         command.add_argument("--expected-plan-id", required=True)
 
 
-def _native_insert_command(args):
+DEVICE_LOAD_COMMANDS = {f"{action}-{route}": (action, adapter) for action in ("plan", "apply", "verify")
+                        for route, adapter in (("native-insert", NATIVE_ADAPTER), ("browser-load", BROWSER_ADAPTER))}
+
+
+def _device_load_command(args):
     config = load_config(args.config)
-    if args.action == "plan-native-insert":
-        return plan_native_insert(config, args.profile, args.item, args.track, args.set_open_plan), 0
-    apply = args.action == "apply-native-insert"
+    action, adapter = DEVICE_LOAD_COMMANDS[args.action]
+    if action == "plan":
+        return plan_native_insert(config, args.profile, args.item, args.track, args.set_open_plan, adapter=adapter), 0
+    apply = action == "apply"
     command = apply_native_insert if apply else verify_native_insert
-    result = command(config, args.plan, args.expected_plan_id)
+    result = command(config, args.plan, args.expected_plan_id, adapter=adapter)
     return result, int(result["status"] != ("submitted" if apply else "verified"))
 
 
@@ -373,6 +387,9 @@ def _browser_index_command(args):
         return resolve_catalogue(config, args.profile, args.id, args.set_open_plan), 0
     if args.action == "browser-annotate":
         return annotate_browser(config, args.profile, args.id, args.evidence), 0
+    if args.action == "browser-link-file":
+        return link_browser_file(config, config.select(args.root)[0], args.relative_path, args.plan,
+                                 args.expected_plan_id), 0
     return search_browser(config, args.profile, args.query, args.scope, args.id, args.limit, args.offset,
                           use=args.use, favorites=args.favorites), 0
 
@@ -400,10 +417,10 @@ def _indexed_command(args: argparse.Namespace) -> Outcome:
 def _library_command(args: argparse.Namespace) -> Outcome:
     if args.action in {"refresh", "plan-load", "plan-sample-load", "search"}:
         return _indexed_command(args)
-    if args.action in {"browser-refresh", "browser-search", "browser-resolve", "browser-annotate"}:
+    if args.action in {"browser-refresh", "browser-search", "browser-resolve", "browser-annotate", "browser-link-file"}:
         return _browser_index_command(args)
-    if args.action in {"plan-native-insert", "apply-native-insert", "verify-native-insert"}:
-        return _native_insert_command(args)
+    if args.action in DEVICE_LOAD_COMMANDS:
+        return _device_load_command(args)
     if args.action == "verify-load":
         result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
     elif args.action == "stage-sample-bridge":
@@ -449,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"liveops: {error}", file=sys.stderr)
         return 2
     except LoadPlanError as error:
-        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-native-insert", "plan-sample-load",
+        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-native-insert", "plan-browser-load", "plan-sample-load",
                                                           "stage-sample-bridge"} else "load_unverified")
         _print_json({"error": {"code": code, "message": str(error)}}, args.json)
         return 1

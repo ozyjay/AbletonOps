@@ -21,6 +21,10 @@ DEPTH = 2
 WORK_SECONDS = 0.04
 NAME_BYTES = 512
 PROTOCOL = 1
+MAX_AUDIO_DEVICE_SCOPE = "max-audio-device"
+# Qualified on Live 12.4.17. This pins the built-in device, independently of
+# any same-named .amxd visible elsewhere in the much larger Browser category.
+MAX_AUDIO_DEVICE_KEY = "d4159ffaff9335e8567871ea93ce1ea6c392d8df618fe6ce3f28a6e522d58a05"
 
 
 def _hint(item, property_name):
@@ -116,3 +120,56 @@ def observe_browser(instance, scope, limit, positions, deadline=None, *, include
     except (ImportError, AttributeError, TypeError, RuntimeError):
         coverage, reason = "unavailable", "browser_read_failed"
     return result | {"coverage": coverage, "reason": reason, "host_ms": round((monotonic() - start) * 1000, 3)}
+
+
+def materialize_browser_item(instance, scope, positions, index, expected, deadline):
+    """Return the rechecked Live item to the current callback only."""
+    from Live import Application
+
+    browser = Application.get_application().browser
+    if scope == MAX_AUDIO_DEVICE_SCOPE:
+        try:
+            item, entry = _qualified_max_audio_device(browser, instance, deadline)
+        except TimeoutError as error:
+            raise Rejected("The qualified Max Audio Effect exceeded the resolution budget.") from error
+        if positions or index or entry != expected:
+            raise Rejected("The qualified Max Audio Effect changed before dispatch.")
+        return browser, item
+    level = getattr(browser, SCOPES[scope])
+    try:
+        for position in (*positions, index + 1):
+            level = _parent_at(iter(level.children), position, deadline)
+    except TimeoutError as error:
+        raise Rejected("The live Browser item exceeded the resolution budget.") from error
+    if _entry(level, instance, scope, True) != expected or not level.is_loadable or monotonic() >= deadline:
+        raise Rejected("The exact Browser item changed or stopped being loadable before dispatch.")
+    return browser, level
+
+
+def _qualified_max_audio_device(browser, instance, deadline):
+    family = _parent_at(iter(browser.max_for_live.children), 1, deadline)
+    if family.name != "Max Audio Effect":
+        raise Rejected("The qualified Max Audio Effect category is unavailable.")
+    item = _parent_at(iter(family.children), 1, deadline)
+    entry = _entry(item, instance, "max-for-live", True)
+    if (entry["name"], entry["source_key"], entry["loadable_hint"]) != ("Max Audio Effect", MAX_AUDIO_DEVICE_KEY, True):
+        raise Rejected("The qualified Max Audio Effect identity is unavailable.")
+    if monotonic() >= deadline:
+        raise TimeoutError
+    return item, entry
+
+
+def observe_max_audio_device(instance, positions, deadline):
+    report = {"scope": MAX_AUDIO_DEVICE_SCOPE, "positions": positions, "parents": [], "items": []}
+    if positions:
+        return report | {"coverage": "unsupported", "reason": "built_in_device_only"}
+    try:
+        from Live import Application
+
+        browser = Application.get_application().browser
+        _, entry = _qualified_max_audio_device(browser, instance, deadline)
+    except TimeoutError:
+        return report | {"coverage": "partial", "reason": "time_budget"}
+    except (Rejected, AttributeError, ImportError, RuntimeError, TypeError):
+        return report | {"coverage": "unavailable", "reason": "qualified_device_unobserved"}
+    return report | {"coverage": "complete", "reason": None, "items": [entry]}

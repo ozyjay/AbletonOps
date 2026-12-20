@@ -59,6 +59,9 @@ class AbletonOSC:
     def native_load_preview(self, item, track):
         return request_extension(self._connection, "native-load/v1/preview", item, track)
 
+    def browser_load_preview(self, item, track):
+        return request_extension(self._connection, "browser-load/v1/preview", item, track)
+
     def native_load_submit(self, plan_id, preview):
         return request_extension(self._connection, "native-load/v1/submit", plan_id, preview)
 

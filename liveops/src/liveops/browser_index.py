@@ -4,11 +4,11 @@ from contextlib import contextmanager
 import json
 import sqlite3
 
-from .library_index import LibraryIndexError, open_index, verify_index_owner
+from .library_index import LibraryIndexError, coverage, open_index, verify_index_owner
 
 
 VERSION = 1
-SCOPES = ("instruments", "plugins")
+SCOPES = ("instruments", "plugins", "drift-bass", "max-audio-device")
 SCHEMA = (
     "CREATE TABLE browser_schema (version INTEGER NOT NULL)",
     """CREATE TABLE browser_scopes (
@@ -137,7 +137,31 @@ def search_browser(config, profile, query="", scope=None, item_id=None, limit=10
     for recover in (False, True):
         try:
             with open_browser_index(config, recover=recover) as db:
-                return _search(db, profile, query, scope, item_id, limit, offset, use, favorites)
+                result = _search(db, profile, query, scope, item_id, limit, offset, use, favorites)
+                if db is not None:
+                    _attach_file_links(db, config, profile, result["matches"])
+                return result
         except sqlite3.OperationalError as error:
             if recover or error.sqlite_errorcode != sqlite3.SQLITE_READONLY_ROLLBACK:
                 raise
+
+
+def _attach_file_links(db, config, profile, matches):
+    if not matches or not db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'browser_file_links'").fetchone():
+        return
+    by_id = {match["id"]: match for match in matches}
+    roots = {root.name: coverage(db, root) for root in config.roots}
+    for row in db.execute("""SELECT l.*, a.path AS indexed_path, a.size_bytes AS indexed_size,
+                                 a.modified_at AS indexed_modified_at
+                             FROM browser_file_links l LEFT JOIN assets a
+                             ON a.root_name = l.root AND a.relative_path = l.relative_path
+                             WHERE l.profile = ? AND l.id IN (SELECT value FROM json_each(?))
+                             ORDER BY l.root, l.relative_path""", (profile, json.dumps(list(by_id)))):
+        root = roots.get(row["root"], {})
+        state = root.get("freshness", "unindexed")
+        if (row["indexed_path"], row["indexed_size"], row["indexed_modified_at"]) != (row["path"], row["size"], row["modified_at"]):
+            state = "unconfirmed"
+        by_id[row["id"]].setdefault("filesystem_links", []).append({
+            "root": row["root"], "relative_path": row["relative_path"], "path": row["path"], "freshness": state,
+            "evidence": {"source": "saved_browser_origin", "set": row["set_path"], "plan_id": row["plan_id"]},
+        })

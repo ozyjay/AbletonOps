@@ -18,6 +18,9 @@ from .set_open import SetOpenError, verify_set_open
 FORMATS = {"VST": "vst2", "VST3": "vst3"}
 UNQUALIFIED_FORMAT_ROOTS = {"AU", "AUv2", "AUv3"}
 INSTRUMENT_KINDS = {True: "category", False: "instrument", None: "browser_item"}
+QUALIFIED_BRANCHES = {
+    "drift-bass": ("instruments", ("Drift", "Bass")),
+}
 # This fits within the bridge's bounded observation cache, including the parent branches.
 MAX_BRANCHES = 8
 MAX_BRANCH_ITEMS = 128
@@ -58,6 +61,7 @@ class BrowserTraversal:
         self.bridge = bridge
         self.profile = profile
         self.scope = scope
+        self.root_scope, self.parent_names = QUALIFIED_BRANCHES.get(scope, (scope, ()))
         self.first_pages = []
         self.protocol = None
         self.observation = None
@@ -68,7 +72,7 @@ class BrowserTraversal:
         identity = page["protocol"], page["observation"]
         if self.observation is None:
             self.protocol, self.observation = identity
-        if identity != (self.protocol, self.observation) or page["scope"] != self.scope:
+        if identity != (self.protocol, self.observation) or page["scope"] != self.root_scope:
             raise BrowserPartial("Live or the Browser observation changed during refresh.")
         return page
 
@@ -123,13 +127,37 @@ class BrowserTraversal:
                         raise BrowserPartial("The plug-in hierarchy extends beyond qualified device leaves.")
                     self.add(device, (format_entry, entry), "plugin", format)
 
-    def complete(self):
-        roots = self.branch(scope=self.scope)
+    def at_path(self, names):
+        entries = self.branch(scope=self.root_scope)
+        parents = []
+        for name in names:
+            matches = [item for item in entries if item["has_exact_reference"] and item["name"] == name]
+            if len(matches) != 1:
+                raise BrowserPartial("The current Browser parent is unavailable or ambiguous.")
+            parents.append(matches[0])
+            entries = self.branch(parent=matches[0]["id"])
+        return parents, entries
+
+    def _collect_items(self):
+        parents, entries = self.at_path(self.parent_names)
         if self.scope == "plugins":
-            self.plugins(roots)
-        else:
-            for entry in roots:
+            self.plugins(entries)
+        elif self.scope == "instruments":
+            for entry in entries:
                 self.add(entry, (), INSTRUMENT_KINDS[entry["folder"]])
+        elif self.scope == "max-audio-device":
+            for entry in entries:
+                if entry["folder"] is False:
+                    self.add(entry, parents, "max_audio_effect", "amxd")
+        elif self.scope == "drift-bass":
+            formats = {".adv": "preset", ".adg": "rack"}
+            for entry in entries:
+                suffix = Path(entry["name"]).suffix.casefold()
+                if entry["folder"] is False and suffix in formats:
+                    self.add(entry, parents, formats[suffix], suffix[1:])
+
+    def complete(self):
+        self._collect_items()
         for first in reversed(self.first_pages):
             if self.read(generation=first["generation"]) != first:
                 raise BrowserPartial("A Browser branch changed before catalogue publication.")
@@ -140,12 +168,7 @@ class BrowserTraversal:
 
 def live_catalogue_item(bridge, entry):
     traversal = BrowserTraversal(bridge, entry["profile"], entry["scope"])
-    entries = traversal.branch(scope=entry["scope"])
-    for parent in entry["path"][:-1]:
-        matches = [item for item in entries if item["has_exact_reference"] and item["name"] == parent]
-        if len(matches) != 1:
-            raise BrowserUnavailable("The current Browser parent is unavailable or ambiguous.")
-        entries = traversal.branch(parent=matches[0]["id"])
+    _, entries = traversal.at_path(entry["path"][:-1])
     matches = [item for item in entries if item["has_exact_reference"]
                and (item["name"], item["source_key"]) == (entry["name"], entry["source_key"])]
     if len(matches) != 1:

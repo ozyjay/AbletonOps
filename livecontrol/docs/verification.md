@@ -378,7 +378,7 @@ entries in both copies.
 With `Browser Switch.als` open and the transport stopped, the Plug-ins observation detected the temporary removal of
 the VST2 custom folder source. Both the earlier cursor and its first item reference were rejected. The same-Set
 observation then showed VST3 vendor folders directly at the root. This layout lacks the explicit format branch needed
-by the catalogue. The VST2 setting was restored. Live's Packs UI displayed `Granulator II` under `1 Update`, while
+by the catalogue. The VST2 setting was restored. Live's Packs UI displayed a downloadable `Granulator III` update, while
 the bounded private Packs sample ended at the item cap. That sample could not establish visibility or availability of the
 remote update. Packs and non-local availability remain outside protocol 2's supported scopes.
 
@@ -404,3 +404,36 @@ selected track 5 and its Analog device. An independent track read confirmed arm 
 matched all other observed device chains and Session inventory. The native load plan binds the observed Set exchange,
 exact Browser item, target and pre-insertion state. Browser preset, rack, plug-in and Max for Live load routes require
 separate host evidence. [Evidence directory](../../.local-checks/browser-roadmap-20261220/)
+
+## 20 December 2026 guarded Browser appends
+
+On Windows Live 12.4.17 Suite, a private `Browser.load_item` trial loaded five exact resources on the disposable
+`Browser Route Probe.als`. Each append was present when the callback returned and remained on its intended track
+when a competing track was selected immediately afterward. Changing the selected track before submission rejected
+the request with no chain change. A native preview on a separate copy also rejected two tracks with the same name.
+
+The installed candidate then verified these same resources in `Browser Installed Run.als` through the normal LiveOps
+plan, apply and verify entry points. All Session slots, preceding devices and other observed tracks matched the plan
+baselines. The Browser callback required the exact selected track, the last device when the chain was occupied, and the
+qualified insertion mode. It resolved the exact Browser source again before dispatch.
+
+| Candidate | Destination | Verification |
+| --- | --- | --- |
+| Drift `Deep Bass.adv` | `Browser Fixture MIDI`, position 1 | `Deep Bass` / `Drift`, matching low-pass frequency and resonance |
+| `808 Drifter.adg` | `Browser Rack MIDI`, position 1 | `808 Drifter` / `InstrumentGroupDevice`, matching Filter Cutoff and Release macros |
+| Relay VST2 | `3-Audio`, position 1 | `Relay` / `PluginDevice`, VST2 Browser source and `VstPluginInfo` in the saved trial |
+| Ozone Imager VST3 | `3-Audio`, position 2 | `Ozone Imager` / `PluginDevice`, VST3 Browser source and `Vst3PluginInfo` in the saved trial |
+| Built-in Max Audio Effect | `3-Audio`, position 3 | `Max Audio Effect` / `MxDeviceAudioEffect`, exact built-in Browser source |
+
+The full Max Audio Effect branch exceeded the item or work budget. The bounded singleton rechecked the exact
+built-in source independently and produced a complete one-device catalogue scope. LiveOps dropped one real VST3
+submission reply after dispatch and returned `dispatch_unknown`. A second apply was rejected. A fresh verification
+process found one Ozone Imager after Relay. Saved-file inspection identified both plug-in formats separately. The
+live verifier reports the observed device name and class and the format of the approved Browser source.
+
+The five-append trial used LiveControl `0.5.0` (`a0cca6eb58013e314f30442d88aa80a0fc3c507fe576db1f47d417a52eb46845`)
+and LiveOps `0.3.0` (`86632b2d93fe3af188bf534d5f6aa833f8e01e14fc1b917c306768bbd7d35487`). The handoff wheels
+add the explicit host-build guard and saved-file catalogue linkage. The host accepted both an Analog and a Max Audio
+Effect preview using the handoff hook on Live 12.4.17. The handoff wheels passed 117 installed LiveControl and 72
+installed LiveOps tests. The original installed Song handler matched its pre-trial SHA-256 after restoration.
+[Route traces and read-back](../../.local-checks/browser-roadmap-20261220/) · [Handoff wheel checksums](../../.local-checks/browser-roadmap-20261220/handoff-wheel-checksums.json)

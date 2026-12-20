@@ -91,12 +91,21 @@ as `--approved-native-plan` and its ID as `--approved-native-id`. That profile e
 single reviewed plan. A lost apply reply calls for verification. The LiveOps index records the attempt across MCP
 processes and an earlier pending attempt blocks another insertion in that Set.
 
+For a qualified preset, rack, plug-in or built-in Max device, set `--browser-device-route browser` in both sessions.
+Use `--device-preview-output`, `--approved-device-plan` and `--approved-device-id` for the same preview and approval
+handoff. The Browser route requires the intended track and end of its chain to be selected in Live.
+
 On 20 December, OpenCode 2.4.3 with local Ollama 0.40.24 and Gemma 4 E4B ran the two profiles against installed
 LiveControl 0.5.0 and a LiveOps 0.3.0 candidate. It inspected `Browser Agent Run.als`, searched and resolved Analog,
 then previewed it on `Browser Fixture MIDI`. The separate approved session made one apply and one verification
 request. Independent device and arm reads confirmed one `UltraAnalog` on track 5 and the track remained disarmed.
 The preview and approved sessions took 21.44 and 14.07 seconds respectively. The tool traces and independent
 read-back are under `.local-checks/browser-roadmap-20261220/`.
+
+A second run set `--browser-device-route browser` and used the same model to resolve `Deep Bass.adv` and preview
+its append on `Browser Fixture MIDI` in `Browser Model Preset.als`. The approved session called apply once and
+verify once. A fresh process read back `Deep Bass` / `Drift` with both reviewed filter parameters. Those sessions
+took 23.99 and 12.20 seconds. The earlier approved workflow and the Browser route used separate disposable Sets.
 
 To authorize one reviewed render plan, launch the server with `--approved-render-plan <absolute JSON path>` and `--approved-render-id <id from that plan>`. The resulting `liveops_render_apply` tool accepts that same `plan_id`. LiveOps checks the ID against the file it actually loads and performs its normal dialog, collision and recovery checks. The server holds the mutex until the CLI returns, and LiveOps owns the adapter deadlines. On the disposable Live fixture, MCP produced a four-second Main render whose PCM matched the earlier CLI reference. [Preparing a LiveOps render plan](../../liveops/README.md#render-a-main-wav) · [Host verification](../../docs/development/liveops-proposal.md#shared-bridge-and-mcp)
 

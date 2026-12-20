@@ -34,6 +34,9 @@ class Bridge:
     def native_load_preview(self, item: str, track: str) -> dict:
         return self._backend.native_load_preview(item, track)
 
+    def browser_load_preview(self, item: str, track: str) -> dict:
+        return self._backend.browser_load_preview(item, track)
+
     def native_load_submit(self, plan_id: str, preview: dict) -> dict:
         try:
             return self._backend.native_load_submit(plan_id, preview)

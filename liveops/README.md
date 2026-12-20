@@ -85,6 +85,8 @@ observed VST and VST3 device leaves under explicitly identified format branches.
 ```powershell
 liveops library browser-refresh --config library.toml --scope instruments --json
 liveops library browser-refresh --config library.toml --scope plugins --json
+liveops library browser-refresh --config library.toml --scope drift-bass --json
+liveops library browser-refresh --config library.toml --scope max-audio-device --json
 liveops library browser-search 'Ozone Imager' --config library.toml --scope plugins --json
 liveops library search 'Analog' --config library.toml --include-browser --json
 ```
@@ -129,7 +131,36 @@ liveops library verify-native-insert --config library.toml --plan .\analog-previ
 Review the exact preview before submission. After `dispatch_unknown`, use `verify-native-insert` to inspect the
 effect. Submissions are recorded in the config-owned index and a pending attempt blocks another append on that Set
 within the same index. A bridge restart or Set switch requires independent reconciliation. Guided loads remain
-available for presets, racks, plug-ins and Max for Live. [Host verification](../livecontrol/docs/verification.md#20-december-2026-guarded-native-insertion)
+available for assets outside the qualified routes. [Host verification](../livecontrol/docs/verification.md#20-december-2026-guarded-native-insertion)
+
+### Append a qualified Browser resource
+
+LiveOps also covers the exact `Deep Bass.adv` Drift preset, `808 Drifter.adg` rack, Relay VST2, Ozone Imager VST3
+and the built-in Max Audio Effect. Select the destination track and its last top-level device if the chain has devices.
+Use an empty-instrument MIDI track for the preset or rack and an audio track for the effects. Review the plan with
+the same stopped Set, disarmed tracks and selection. LiveControl rechecks these conditions at submission and verifies
+the resulting append, including the tested preset or rack parameters when available.
+
+```powershell
+liveops library plan-browser-load --config library.toml --item '<catalogue ID>' `
+    --track 'Instrument MIDI' --set-open-plan .\open.json --json > .\browser-preview.json
+liveops library apply-browser-load --config library.toml --plan .\browser-preview.json `
+    --expected-plan-id '<reviewed ID>' --json
+liveops library verify-browser-load --config library.toml --plan .\browser-preview.json `
+    --expected-plan-id '<reviewed ID>' --json
+```
+
+Use verification after an uncertain reply. LiveOps records native and Browser attempts in the same index, and an
+unresolved attempt blocks another append in the same Set within that index. [Guarded route evidence](../livecontrol/docs/verification.md#20-december-2026-guarded-browser-appends)
+
+For a verified preset or rack append, save the test Set and use `browser-link-file` to associate the Browser record
+with an exact indexed filesystem asset. LiveOps checks the saved device's original file reference and Browser source
+identity against the reviewed plan. The link records its evidence separately from both observations.
+
+```powershell
+liveops library browser-link-file --config library.toml --root core_drift_bass `
+    --plan .\browser-preview.json --expected-plan-id '<verified ID>' 'Deep Bass.adv' --json
+```
 
 ## Preview a guided library load
 

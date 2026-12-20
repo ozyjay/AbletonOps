@@ -638,8 +638,19 @@ NATIVE_APPLY = RENDER_TOOL | {"name": "liveops_apply_native_insert",
                               "description": "Submit the exact native preview approved for this operator session once."}
 NATIVE_VERIFY = _readonly("liveops_verify_native_insert", "Read the resulting device and check the observed Set. "
                            "Also use after an uncertain submit reply.", plan_id=_TEXT)
+BROWSER_LOAD_PREVIEW = _readonly("liveops_plan_browser_load", "Prepare a qualified Browser append. "
+                                 "Supply the exact selected destination track and catalogue ID. Report the plan ID and stop.",
+                                 observation_id=_TEXT, item_id=_TEXT, track=_TEXT)
+BROWSER_LOAD_APPLY = RENDER_TOOL | {"name": "liveops_apply_browser_load",
+                                    "description": "Submit the exact Browser append approved for this operator session once."}
+BROWSER_LOAD_VERIFY = _readonly("liveops_verify_browser_load", "Read back the approved Browser append and its identity evidence.",
+                                plan_id=_TEXT)
+DEVICE_PREVIEWS = {NATIVE_PREVIEW["name"]: "plan-native-insert", BROWSER_LOAD_PREVIEW["name"]: "plan-browser-load"}
+DEVICE_APPLIES = {NATIVE_APPLY["name"]: "apply-native-insert", BROWSER_LOAD_APPLY["name"]: "apply-browser-load"}
+DEVICE_VERIFIERS = {NATIVE_VERIFY["name"]: "verify-native-insert", BROWSER_LOAD_VERIFY["name"]: "verify-browser-load"}
 BROWSER_REQUESTS = frozenset(tool["name"] for tool in
-                             (BROWSER_SEARCH, BROWSER_RESOLVE, NATIVE_PREVIEW, NATIVE_APPLY, NATIVE_VERIFY))
+                             (BROWSER_SEARCH, BROWSER_RESOLVE, NATIVE_PREVIEW, NATIVE_APPLY, NATIVE_VERIFY,
+                              BROWSER_LOAD_PREVIEW, BROWSER_LOAD_APPLY, BROWSER_LOAD_VERIFY))
 
 
 def available_tools(options) -> list[dict]:
@@ -655,9 +666,12 @@ def available_tools(options) -> list[dict]:
     if profile == "approved":
         return _legacy_tools(options)
     if profile == "browser":
+        preview = BROWSER_LOAD_PREVIEW if getattr(options, "browser_device_route", "native") == "browser" else NATIVE_PREVIEW
         return [_readonly("livecontrol_inspect", "Read the track inventory and current Set observation ID."),
-                BROWSER_SEARCH, BROWSER_RESOLVE, NATIVE_PREVIEW]
+                BROWSER_SEARCH, BROWSER_RESOLVE, preview]
     if profile == "browser-approved":
+        if getattr(options, "browser_device_route", "native") == "browser":
+            return [BROWSER_LOAD_APPLY, BROWSER_LOAD_VERIFY]
         return [NATIVE_APPLY, NATIVE_VERIFY]
     if profile not in {"live-read", "preview", "variation"}:
         return []
@@ -732,27 +746,28 @@ def _browser_tokens(options, name, args):
     if name == BROWSER_SEARCH["name"]:
         return command + ["browser-search", *common, "--profile", options.browser_index_profile,
                           "--limit", str(args["limit"]), "--", args["query"]]
-    if name in (BROWSER_RESOLVE["name"], NATIVE_PREVIEW["name"]):
+    if name == BROWSER_RESOLVE["name"] or name in DEVICE_PREVIEWS:
         scope = ["--profile", options.browser_index_profile, "--set-open-plan", options.set_open_plan]
         if name == BROWSER_RESOLVE["name"]:
             return command + ["browser-resolve", *common, *scope, "--id", args["item_id"]]
-        return command + ["plan-native-insert", *common, *scope, "--item", args["item_id"], f"--track={args['track']}"]
-    route = "apply-native-insert" if name == NATIVE_APPLY["name"] else "verify-native-insert"
+        return command + [DEVICE_PREVIEWS[name], *common, *scope, "--item", args["item_id"], f"--track={args['track']}"]
+    route = (DEVICE_APPLIES | DEVICE_VERIFIERS)[name]
     return command + [route, *common, "--plan", options.approved_native_plan,
                       "--expected-plan-id", options.approved_native_id]
 
 
-def _approved_native(options, arguments):
+def _approved_device(options, arguments):
     if arguments != {"plan_id": options.approved_native_id}:
-        raise RequestError(-32602, "Supply the exact native insertion plan ID approved for this server.")
+        raise RequestError(-32602, "Supply the exact device append plan ID approved for this server.")
     try:
         plan = json.loads(options.approved_native_plan.read_text(encoding="utf-8-sig"))
-        if (plan["id"] != options.approved_native_id or plan["adapter"] != "livecontrol_native_insert"
+        adapter = "livecontrol_browser_load" if getattr(options, "browser_device_route", "native") == "browser" else "livecontrol_native_insert"
+        if (plan["id"] != options.approved_native_id or plan["adapter"] != adapter
                 or Path(plan["set_open_plan"]).resolve() != options.set_open_plan or plan["version"] != 1):
             raise ValueError
         return plan["set_observation"]
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise RequestError(-32602, "The approved native plan does not match this Set scope.") from error
+        raise RequestError(-32602, "The approved device plan does not match this route and Set scope.") from error
 
 
 def _browser_item(item):
@@ -770,7 +785,7 @@ def _compact_browser_response(options, name, data, evidence):
         if data["observation_id"] != evidence["observation_id"]:
             raise SetObservationError("The Browser resolved a different Set observation.")
         return {"version": 1, "status": "resolved", "item": _browser_item(data["item"]), **evidence}
-    if name == NATIVE_PREVIEW["name"]:
+    if name in DEVICE_PREVIEWS:
         if data["set_observation"] != evidence["observation_id"]:
             raise SetObservationError("The preview was created for a different Set observation.")
         preview = data["preview"]
@@ -778,12 +793,15 @@ def _compact_browser_response(options, name, data, evidence):
         compact = {"version": 1, "status": "preview", "plan_id": data["id"], "item": preview["item"]["name"],
                    "destination": data["destination"], "device_index": len(chain["devices"]) + 1,
                    "selection_effect": data["selection_effect"], **evidence}
+        if name == BROWSER_LOAD_PREVIEW["name"]:
+            compact.update(path=preview["path"], expected_name=preview["expected_name"],
+                           parameters=preview["parameters"], browser_source_format=preview["source_format"])
         with options.native_preview_output.open("x", encoding="utf-8") as stream:
             json.dump(data, stream, allow_nan=False)
         return compact
-    if name == NATIVE_VERIFY["name"] and data["status"] == "verified":
+    if name in DEVICE_VERIFIERS and data["status"] == "verified":
         data = data | {"device": {key: data["device"][key] for key in ("name", "class_name")}}
-    if name == NATIVE_APPLY["name"]:
+    if name in DEVICE_APPLIES:
         data = {key: value for key, value in data.items() if key != "submitted_device"}
     return data | {"version": 1, **evidence}
 
@@ -791,10 +809,10 @@ def _compact_browser_response(options, name, data, evidence):
 def _call_browser(options, tool, args, state):
     _validate_fields(tool, args)
     name = tool["name"]
-    search, applying = name == BROWSER_SEARCH["name"], name == NATIVE_APPLY["name"]
+    search, applying = name == BROWSER_SEARCH["name"], name in DEVICE_APPLIES
     if applying and state.get("native_attempted"):
-        raise RequestError(-32602, "This server already attempted the approved native insertion. Verify its effect.")
-    expected = (_approved_native(options, args) if name in {NATIVE_APPLY["name"], NATIVE_VERIFY["name"]}
+        raise RequestError(-32602, "This server already attempted the approved device append. Verify its effect.")
+    expected = (_approved_device(options, args) if applying or name in DEVICE_VERIFIERS
                 else args.get("observation_id"))
     attempted = False
 
@@ -824,7 +842,7 @@ def _call_browser(options, tool, args, state):
         code, message = "browser_unavailable", "The Browser CLI produced no usable response."
     if attempted:
         return _tool_response({"version": 1, "status": "dispatch_unknown", "plan_id": options.approved_native_id,
-                               "reason": "The native insertion may have been submitted. Verify before any further action."}, True)
+                               "reason": "The device append may have been submitted. Verify before any further action."}, True)
     return _tool_response({"version": 1, "error": {"code": code, "message": message}}, True)
 
 
@@ -1072,9 +1090,12 @@ def main():
     parser.add_argument("--approved-clip-create-id", help="ID from the reviewed clip creation preview.")
     parser.add_argument("--reviewed-source-id", help="Operator review digest from the variation profile.")
     parser.add_argument("--browser-index-profile", default="local", help="Browser catalogue host profile.")
-    parser.add_argument("--native-preview-output", type=Path, help="New file for the Browser profile's preview.")
-    parser.add_argument("--approved-native-plan", type=Path, help="Exact preview for the browser-approved profile.")
-    parser.add_argument("--approved-native-id", help="Review ID from the native insertion preview.")
+    parser.add_argument("--browser-device-route", choices=("native", "browser"), default="native")
+    parser.add_argument("--native-preview-output", "--device-preview-output", type=Path,
+                        help="New file for the Browser profile's preview.")
+    parser.add_argument("--approved-native-plan", "--approved-device-plan", type=Path,
+                        help="Exact preview for the browser-approved profile.")
+    parser.add_argument("--approved-native-id", "--approved-device-id", help="Review ID from the device append preview.")
     options = parser.parse_args()
     if options.reviewed_source_id is not None and (options.profile not in {"variation", "approved"}
             or not re.fullmatch(r"[0-9a-f]{64}", options.reviewed_source_id)):
