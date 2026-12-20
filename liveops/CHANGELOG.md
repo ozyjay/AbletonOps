@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.3.0...liveops-v0.4.0) (2026-12-20)
+
+
+### Features
+
+* **liveops:** connect Browser discovery to agents and audition evidence ([b0658b1](https://github.com/ozyjay/AbletonOps/commit/b0658b141a419c0fa36a484c6855550fb5b80169))
+* **liveops:** discover, index and guard native Browser loads ([d25427f](https://github.com/ozyjay/AbletonOps/commit/d25427f421542db242c4e54cf2c4c700efbf26ac))
+* **liveops:** qualify Browser appends and link saved preset origins ([fcf7a1a](https://github.com/ozyjay/AbletonOps/commit/fcf7a1ab77b142039b97ecd06e3fa62b03efb09d))
+
 ## [0.3.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.2.0...liveops-v0.3.0) (2026-12-12)
 
 
