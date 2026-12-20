@@ -40,14 +40,24 @@ Exit status `0` indicates a complete scan. Exit status `1` indicates a partial s
 
 ## Library index
 
-To index your Ableton User Library, run the [setup script](setup-library.ps1) from the repository root in PowerShell 7, then build the index.
+With `liveops` on PATH, run the [setup script](setup-library.ps1) from the repository root in PowerShell 7 to configure and index your Ableton User Library.
 
 ```powershell
-.\liveops\setup-library.ps1
-liveops library refresh --json
+.\liveops\setup-library.ps1 -Refresh
 ```
 
-The script reads the most recently modified Live library preferences and uses the Windows default User Library location when no path is configured. Pass `-UserLibraryPath 'D:\Ableton\User Library'` to choose the folder shown in Live's **Settings → Library**, or add `-WhatIf` to preview the setup. The script creates `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml` and preserves an existing config.
+On first run the script reads the most recently modified Live library preferences and uses the Windows default User Library location when no path is configured. Pass `-UserLibraryPath 'D:\Ableton\User Library'` to choose the folder shown in Live's **Settings → Library**. The script saves its configuration to `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml`.
+
+To include the Core Library, factory Packs and saved Projects, pass the directories on your machine. The script adds missing roots and preserves existing entries. If a named root already uses a different path, edit the config to change it. Add `-WhatIf` to preview the operations.
+
+```powershell
+.\liveops\setup-library.ps1 -Refresh `
+    -CoreLibraryPath 'C:\ProgramData\Ableton\Live 12 Suite\Resources\Core Library' `
+    -FactoryPacksPath 'D:\Ableton\Factory Packs' `
+    -ProjectsPath 'D:\Ableton\Projects'
+```
+
+On later runs, `setup-library.ps1 -Refresh` refreshes every configured root. You can omit `-Refresh` to set up the config and index it later. If a refresh fails, correct the reported issue and rerun with `-Refresh`.
 
 Edit that UTF-8 TOML file to add other folders, or pass `--config PATH` to use a separate config. TOML single quotes preserve Windows backslashes. Relative paths start from the config directory.
 
