@@ -40,7 +40,16 @@ Exit status `0` indicates a complete scan. Exit status `1` indicates a partial s
 
 ## Library index
 
-Save a UTF-8 TOML file at `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml`, or pass `--config PATH` to either library command. Edit the example paths to match your folders. TOML single quotes preserve Windows backslashes. Relative paths start from the config directory.
+To index your Ableton User Library, run the [setup script](setup-library.ps1) from the repository root in PowerShell 7, then build the index.
+
+```powershell
+.\liveops\setup-library.ps1
+liveops library refresh --json
+```
+
+The script reads the most recently modified Live library preferences and uses the Windows default User Library location when no path is configured. Pass `-UserLibraryPath 'D:\Ableton\User Library'` to choose the folder shown in Live's **Settings → Library**, or add `-WhatIf` to preview the setup. The script creates `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml` and preserves an existing config.
+
+Edit that UTF-8 TOML file to add other folders, or pass `--config PATH` to use a separate config. TOML single quotes preserve Windows backslashes. Relative paths start from the config directory.
 
 ```toml
 [roots.user]
