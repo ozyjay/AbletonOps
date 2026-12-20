@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.5.0...livecontrol-v0.6.0) (2026-12-20)
+
+
+### Features
+
+* **browser:** implement browser probe for Live's Browser API with scoped sampling ([3fd0680](https://github.com/ozyjay/AbletonOps/commit/3fd068013fa205a1a805a787e7848f714c3fffbf))
+* **livecontrol:** fill missing hits without replacing source events ([0f2fc6c](https://github.com/ozyjay/AbletonOps/commit/0f2fc6cbf238d40559bb13aba99a673ed632b92e))
+* **liveops:** discover, index and guard native Browser loads ([d25427f](https://github.com/ozyjay/AbletonOps/commit/d25427f421542db242c4e54cf2c4c700efbf26ac))
+* **liveops:** qualify Browser appends and link saved preset origins ([fcf7a1a](https://github.com/ozyjay/AbletonOps/commit/fcf7a1ab77b142039b97ecd06e3fa62b03efb09d))
+* **opencode:** extend conditions and improve reporting for variation previews ([3a7a6be](https://github.com/ozyjay/AbletonOps/commit/3a7a6bee013ebc1858b70f4a342cc9e464f25a16))
+
+
+### Bug Fixes
+
+* **livecontrol:** report bounded note path and schema diagnostics ([17eace4](https://github.com/ozyjay/AbletonOps/commit/17eace49a6ccd29a29c43663b336b7e05ce3c0a0))
+
+
+### Documentation
+
+* **livecontrol:** require grounded previews and operator handoff ([153e5ee](https://github.com/ozyjay/AbletonOps/commit/153e5ee08c3878a6d67caaf77db31d9f373d0e96))
+* **verification:** add detailed performance comparison for Qwen4 and Gemma 4 models ([096329d](https://github.com/ozyjay/AbletonOps/commit/096329d1c5665cb16111a5b44aaf1614c6e18c89))
+
 ## [0.5.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.4.0...livecontrol-v0.5.0) (2026-12-17)
 
 
