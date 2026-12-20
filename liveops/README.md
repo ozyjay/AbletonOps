@@ -40,24 +40,25 @@ Exit status `0` indicates a complete scan. Exit status `1` indicates a partial s
 
 ## Library index
 
-With `liveops` on PATH, run the [setup script](setup-library.ps1) from the repository root in PowerShell 7 to configure and index your Ableton User Library.
+Run `liveops library setup` from any folder to configure and index your Ableton User Library.
 
 ```powershell
-.\liveops\setup-library.ps1 -Refresh
+liveops library setup --json
 ```
 
-On first run the script reads the most recently modified Live library preferences and uses the Windows default User Library location when no path is configured. Pass `-UserLibraryPath 'D:\Ableton\User Library'` to choose the folder shown in Live's **Settings → Library**. The script saves its configuration to `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml`.
+Without root options, the first run checks the most recently modified Live library preferences and falls back to `Documents\Ableton\User Library`. Pass `--user-library 'D:\Ableton\User Library'` to use the location shown in Live's **Settings → Library**. LiveOps saves the config to `%LOCALAPPDATA%\AbletonOps\LiveOps\library.toml` by default.
 
-To include the Core Library, factory Packs and saved Projects, pass the directories on your machine. The script adds missing roots and preserves existing entries. If a named root already uses a different path, edit the config to change it. Add `-WhatIf` to preview the operations.
+Pass root options to configure the directories you choose. Setup adds missing root tables and preserves existing entries. If a named root already uses a different path, edit the config to change it. Add `--dry-run` to preview the roots without writing any files.
 
 ```powershell
-.\liveops\setup-library.ps1 -Refresh `
-    -CoreLibraryPath 'C:\ProgramData\Ableton\Live 12 Suite\Resources\Core Library' `
-    -FactoryPacksPath 'D:\Ableton\Factory Packs' `
-    -ProjectsPath 'D:\Ableton\Projects'
+liveops library setup --json `
+    --user-library 'D:\Ableton\User Library' `
+    --core-library 'C:\ProgramData\Ableton\Live 12 Suite\Resources\Core Library' `
+    --factory-packs 'D:\Ableton\Factory Packs' `
+    --projects 'D:\Ableton\Projects'
 ```
 
-On later runs, `setup-library.ps1 -Refresh` refreshes every configured root. You can omit `-Refresh` to set up the config and index it later. If a refresh fails, correct the reported issue and rerun with `-Refresh`.
+On later runs, `liveops library setup --json` refreshes every configured root. Use `--config-only` to save the config and index it later. If a refresh fails, the config stays saved and the command returns the same status and root diagnostics as `library refresh`. Correct the reported issue and rerun setup. For earlier releases, use the [PowerShell setup script](setup-library.ps1).
 
 Edit that UTF-8 TOML file to add other folders, or pass `--config PATH` to use a separate config. TOML single quotes preserve Windows backslashes. Relative paths start from the config directory.
 

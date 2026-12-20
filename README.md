@@ -22,7 +22,7 @@ livecontrol --version
 liveops --version
 ```
 
-For the first LiveControl connection, follow the [AbletonOSC setup](livecontrol/README.md#install-on-windows). For saved Sets, see the [LiveOps examples](liveops/README.md). To index your Ableton User Library, run `.\liveops\setup-library.ps1 -Refresh`. See [LiveOps library setup](liveops/README.md#library-index) to include the Core Library, factory Packs, or project folders.
+For the first LiveControl connection, follow the [AbletonOSC setup](livecontrol/README.md#install-on-windows). For saved Sets, see the [LiveOps examples](liveops/README.md). To configure and index your Ableton User Library, run `liveops library setup --json`. See [LiveOps library setup](liveops/README.md#library-index) to include the Core Library, factory Packs, or project folders.
 
 ## Local development checks
 

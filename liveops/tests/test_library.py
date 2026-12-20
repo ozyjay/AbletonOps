@@ -41,11 +41,62 @@ class LibraryTests(unittest.TestCase):
 
     def cli(self, action, *args, config=None):
         stdout, stderr = StringIO(), StringIO()
-        offline_actions = {"refresh", "search", "plan-load", "browser-search", "browser-annotate"}
+        offline_actions = {"setup", "refresh", "search", "plan-load", "browser-search", "browser-annotate"}
         config_args = ["--config", str(config or self.config)] if action in offline_actions else []
         with redirect_stdout(stdout), redirect_stderr(stderr):
             status = main(["library", action, *config_args, "--json", *args])
         return status, json.loads(stdout.getvalue())
+
+    def test_setup_creates_and_refreshes_default_config_from_live_preferences(self):
+        preferences = self.parent / "roaming/Ableton/Live 12/Preferences/Library.cfg"
+        preferences.parent.mkdir(parents=True)
+        preferences.write_text(
+            '<Library><UserLibrary><LibraryProject>'
+            f'<ProjectPath Value="{self.parent.as_posix()}"/><ProjectName Value="User Library"/>'
+            '</LibraryProject></UserLibrary></Library>', encoding="utf-8",
+        )
+        self.file("My Rack.adg")
+        app_data = self.parent / "local"
+        default_config = app_data / "AbletonOps/LiveOps/library.toml"
+        with patch.dict(os.environ, {"LOCALAPPDATA": str(app_data), "APPDATA": str(self.parent / "roaming")}):
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["library", "setup", "--json"]), 0)
+            result = json.loads(stdout.getvalue())
+        self.assertEqual(result["added_roots"], ["user"])
+        self.assertEqual(Path(result["config"]), default_config)
+        self.assertEqual(self.cli("search", "My Rack", config=default_config)[1]["matches"][0]["type"], "rack")
+
+    def test_setup_previews_and_adds_roots_without_rewriting_existing_entries(self):
+        packs = self.parent / "Factory Packs"
+        packs.mkdir()
+        self.file("Kit-909 Classic.adg", root=packs)
+        self.config.write_bytes(self.config.read_bytes() + b"# Keep relative paths and comments\n")
+        original = self.config.read_bytes()
+        options = ("--factory-packs", str(packs))
+        status, preview = self.cli("setup", *options, "--dry-run")
+        self.assertEqual((status, preview["status"], preview["added_roots"]), (0, "preview", ["factory_packs"]))
+        self.assertEqual(self.config.read_bytes(), original)
+        self.assertFalse(self.config.with_suffix(".sqlite3").exists())
+
+        self.assertEqual(self.cli("setup", *options)[0], 0)
+        updated = self.config.read_bytes()
+        self.assertTrue(updated.startswith(original))
+        self.assertEqual(self.cli("setup", *options)[1]["added_roots"], [])
+        self.assertEqual(self.cli("setup", "--factory-packs", str(self.root))[0], 2)
+        self.assertEqual(self.config.read_bytes(), updated)
+        self.assertEqual(self.cli("search", "Kit-909 Classic")[1]["matches"][0]["root"], "factory_packs")
+
+    def test_setup_preserves_config_when_refresh_is_partial_and_can_retry(self):
+        self.file("rack.adg")
+        self.configure(user=(self.root.name, "user_library"), projects=("missing", "projects"))
+        packs = self.parent / "Packs"
+        packs.mkdir()
+        status, result = self.cli("setup", "--factory-packs", str(packs))
+        self.assertEqual((status, result["status"], result["added_roots"]), (1, "partial", ["factory_packs"]))
+        (self.parent / "missing").mkdir()
+        status, result = self.cli("setup")
+        self.assertEqual((status, result["status"], result["added_roots"]), (0, "complete", []))
 
     def test_browser_catalogue_migrates_existing_index_and_retains_last_complete_refresh(self):
         self.file("Analog.adv")

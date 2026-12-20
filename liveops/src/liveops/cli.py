@@ -17,6 +17,7 @@ from .inventory import scan
 from .library import DEFAULT_MAX_ENTRIES, ConfigError, load_config, refresh_library
 from .library_index import LibraryIndexError, search_index
 from .library_scan import TYPE_CHOICES
+from .library_setup import SETUP_ROOTS, setup_library
 from .load_plan import (
     NATIVE_DEVICE_CATEGORIES, LoadPlanError, inspect_destination, plan_load, plan_native_device,
     verify_device_load, verify_sample_load,
@@ -52,8 +53,9 @@ def _integer(label: str, minimum: int, maximum: int = (1 << 63) - 1):
 
 
 def _library_parser(commands) -> None:
-    library = commands.add_parser("library", help="Refresh or search an offline library index.")
+    library = commands.add_parser("library", help="Set up, refresh, or search an offline library index.")
     actions = library.add_subparsers(dest="action", required=True)
+    _library_setup_parser(actions)
     refresh = actions.add_parser("refresh", help="Scan configured roots and update the index.")
     search = actions.add_parser("search", help="Search the last complete snapshots.")
     plan = actions.add_parser("plan-load", help="Preview a guided load into Live.")
@@ -80,6 +82,18 @@ def _library_parser(commands) -> None:
                       help="Expected preset parameter as NAME=VALUE. Repeat for each value to check.")
     _browser_parser(actions)
     _load_parser(actions)
+
+
+def _library_setup_parser(actions):
+    setup = actions.add_parser("setup", help="Initialize or extend the library config and refresh its index.")
+    setup.add_argument("--config", type=Path, help="Library TOML config path.")
+    for option, (_, _, description) in SETUP_ROOTS.items():
+        setup.add_argument(f"--{option.replace('_', '-')}", type=Path, metavar="PATH", help=description)
+    setup.add_argument("--config-only", action="store_true", help="Save the configuration without refreshing the index.")
+    setup.add_argument("--dry-run", action="store_true", help="Show the planned roots without writing the config or index.")
+    setup.add_argument("--max-entries", type=_integer("Entry limit", 1), default=DEFAULT_MAX_ENTRIES,
+                       help="Maximum filesystem entries to scan per root (default: %(default)s).")
+    setup.add_argument("--json", action="store_true", help="Print compact JSON.")
 
 
 def _browser_parser(actions):
@@ -415,6 +429,10 @@ def _indexed_command(args: argparse.Namespace) -> Outcome:
 
 
 def _library_command(args: argparse.Namespace) -> Outcome:
+    if args.action == "setup":
+        requested = {option: value for option in SETUP_ROOTS if (value := getattr(args, option)) is not None}
+        return setup_library(args.config, requested, dry_run=args.dry_run, config_only=args.config_only,
+                             max_entries=args.max_entries)
     if args.action in {"refresh", "plan-load", "plan-sample-load", "search"}:
         return _indexed_command(args)
     if args.action in {"browser-refresh", "browser-search", "browser-resolve", "browser-annotate", "browser-link-file"}:

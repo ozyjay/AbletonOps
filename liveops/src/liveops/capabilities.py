@@ -4,6 +4,7 @@
 def report() -> dict:
     offline = [
         ("list-sets", "read"),
+        ("library setup", "configure_and_index"),
         ("library refresh", "index"),
         ("library search", "read"),
         ("library browser-search", "read"),

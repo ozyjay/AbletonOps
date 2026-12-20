@@ -37,7 +37,10 @@ class LibraryConfig:
         raise ConfigError(f"Unknown library root {name!r}.")
 
     def check_index_location(self) -> None:
-        index_ancestors = {path.stat() for path in self.index.parents}
+        index_ancestors = set()
+        for parent in self.index.parents:
+            with suppress(FileNotFoundError):
+                index_ancestors.add(parent.stat())
         for root in self.roots:
             try:
                 info = root.path.lstat()
@@ -49,17 +52,28 @@ class LibraryConfig:
                 raise ConfigError(f"The index would be inside library root {root.name!r}: {self.index}")
 
 
-def load_config(path: Path | None) -> LibraryConfig:
+def config_path(path: Path | None) -> Path:
     if path is None:
         local_app_data = os.environ.get("LOCALAPPDATA")
         if not local_app_data:
             raise ConfigError("LOCALAPPDATA is unset. Specify --config PATH.")
         path = Path(local_app_data) / "AbletonOps" / "LiveOps" / "library.toml"
+    return Path(os.path.abspath(path))
+
+
+def load_config(path: Path | None) -> LibraryConfig:
+    path = config_path(path)
     try:
-        path = Path(os.path.abspath(path))
-        with path.open("rb") as file:
-            data = tomllib.load(file)
-        config_directory = path.parent.resolve(strict=True)
+        contents = path.read_bytes()
+    except OSError as error:
+        raise ConfigError(f"Could not read library config {path}: {error}") from error
+    return parse_config(path, contents)
+
+
+def parse_config(path: Path, contents: bytes) -> LibraryConfig:
+    try:
+        data = tomllib.loads(contents.decode("utf-8"))
+        config_directory = path.parent.resolve()
         index = (config_directory / path.name).with_suffix(".sqlite3")
         if index.name.casefold() == path.name.casefold():
             raise ConfigError("Choose a config filename with a suffix other than .sqlite3.")
