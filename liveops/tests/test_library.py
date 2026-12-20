@@ -41,7 +41,7 @@ class LibraryTests(unittest.TestCase):
 
     def cli(self, action, *args, config=None):
         stdout, stderr = StringIO(), StringIO()
-        offline_actions = {"refresh", "search", "plan-load", "browser-search"}
+        offline_actions = {"refresh", "search", "plan-load", "browser-search", "browser-annotate"}
         config_args = ["--config", str(config or self.config)] if action in offline_actions else []
         with redirect_stdout(stdout), redirect_stderr(stderr):
             status = main(["library", action, *config_args, "--json", *args])
@@ -104,6 +104,19 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(len(used), 1)
         self.assertIn(used[0]["id"], {match["id"] for match in indexed})
 
+        evidence = self.parent / "evidence.json"
+        annotation = {"suitability": ["House bass"], "favorite": True,
+                      "provenance": {"author": "fixture reviewer", "date": "2026-12-20", "source": "review.md"},
+                      "audition": {"variable": "release", "baseline": "short", "variant": "long",
+                                   "result": "short preferred", "source": "audition.md"}}
+        evidence.write_text(json.dumps(annotation), encoding="utf-8")
+        candidate = used[0]["id"]
+        self.assertEqual(self.cli("browser-annotate", "--id", candidate, "--evidence", str(evidence))[0], 0)
+        self.assertEqual(refresh()[0]["status"], "complete")
+        recommended = self.cli("browser-search", "--use", "house BASS", "--favorites")[1]["matches"]
+        self.assertEqual([(match["id"], match["curation"]) for match in recommended], [(candidate, annotation)])
+        self.assertEqual(recommended[0]["installation"], "unknown")
+
         with open_browser_index(config, writable=True) as earlier, open_browser_index(config, writable=True) as later:
             start_refresh(earlier, "local", "instruments", "earlier", "1")
             start_refresh(later, "local", "instruments", "later", "2")
@@ -111,6 +124,7 @@ class LibraryTests(unittest.TestCase):
             self.assertFalse(finish_refresh(earlier, "local", "instruments", "earlier", RefreshOutcome("complete"), "4"))
         retained = self.cli("browser-search", "analog")[1]["matches"]
         self.assertEqual([match["id"] for match in retained], [used[0]["id"]])
+        self.assertEqual(retained[0]["curation"], annotation)
 
     def test_cli_index_search_types_pagination_and_unchanged_source(self):
         files = [self.file("A/Kické_100%.WAV"), self.file("B/Kické_100%.WAV"),

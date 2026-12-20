@@ -26,6 +26,12 @@ The saved Set has the loop brace at bars 5–9. On 10 December, Live rendered th
 
 For the release audition, listen around beat 3 of each bar in the loop. In the first 30 ms after those four kicks, the longer release left bass tails at approximately −79 to −74 dBFS RMS. The short release was below the measurement floor at those kicks. The measurements are in `release-kick-windows.json` alongside the WAVs. Compare how the bass fills the preceding gaps and whether the kicks still feel clear.
 
+The [Drift Browser annotation](../../../examples/music/modern-house-bass/drift-browser-evidence.json) links this
+comparison to the native instrument using the catalogue's exact Drift ID. It records the tested Deep Bass patch and
+listener verdict. Search the curated `modern house bass` label, resolve the result in the current Set, then use the same
+Drift patch for both releases. Compare the saved A and B WAVs in both orders. The annotation leaves the favorite
+field unset.
+
 The listener also heard a slight click on the bass. Drift's Env 1 Attack was 0.10 ms in both renders. To test whether the amp envelope contributes, audition 3 ms against the original attack on a copy. Keep the release, oscillator settings, MIDI and routing fixed. Listen first with the bass soloed, then with the kick, and check whether the click softens while the bass still enters clearly.
 
 The click was harder to hear with the drums playing and still audible. The listener also found the bass register difficult to hear on their system and requested a two-octave lift throughout the Bass track. The saved listening Set now uses that register in Session and Arrangement. Saved read-back verified all seven occupied Session clips and the 48-note Arrangement clip at beats 16–64. The earlier WAVs document the original lower register. Compare attack times at the higher register to test the remaining click.

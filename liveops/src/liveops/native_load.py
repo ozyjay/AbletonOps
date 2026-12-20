@@ -7,7 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 from .browser_index import open_browser_index, search_browser
-from .browser_library import BrowserTraversal, BrowserUnavailable
+from .browser_library import BrowserUnavailable, live_catalogue_item
 from .live_set_identity import SetPathError, open_bridge, require_saved_set_path
 from .load_plan import LoadPlanError
 from .set_open import SetOpenError, verify_set_open
@@ -45,17 +45,12 @@ def _catalogue_item(config, profile, catalogue_id):
     return matches[0]
 
 
-def _live_item(bridge, profile, entry):
-    traversal = BrowserTraversal(bridge, profile, entry["scope"])
+def _live_item(bridge, entry):
     try:
-        items = traversal.branch(scope=entry["scope"])
+        item, _ = live_catalogue_item(bridge, entry)
     except BrowserUnavailable as error:
         raise LoadPlanError(str(error)) from error
-    matches = [item for item in items if item["has_exact_reference"]
-               and (item["name"], item["source_key"]) == (entry["name"], entry["source_key"])]
-    if len(matches) != 1:
-        raise LoadPlanError("The catalogue resource is unavailable or ambiguous in the current Live Browser.")
-    return matches[0]["id"]
+    return item["id"]
 
 
 def plan_native_insert(config, profile, catalogue_id, track, set_open_plan):
@@ -66,7 +61,7 @@ def plan_native_insert(config, profile, catalogue_id, track, set_open_plan):
         if not callable(getattr(bridge, "native_load_preview", None)):
             raise LoadPlanError("Install LiveControl with native Browser insertion support.")
         _require_set(bridge, identity[0])
-        preview = bridge.native_load_preview(_live_item(bridge, profile, resource), track)
+        preview = bridge.native_load_preview(_live_item(bridge, resource), track)
     if _opened(set_open_plan) != identity or preview.get("before", {}).get("path") != identity[0]:
         raise LoadPlanError("The Set changed while planning native insertion.")
     plan = {"version": PLAN_VERSION, "adapter": ADAPTER, "status": "preview", "nonce": uuid4().hex,

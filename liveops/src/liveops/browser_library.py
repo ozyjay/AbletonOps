@@ -5,12 +5,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
+from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
 from .browser_index import finish_refresh, open_browser_index, search_browser, start_refresh
 from .filesystem import utc_timestamp
-from .live_set_identity import open_bridge
+from .live_set_identity import SetPathError, open_bridge, require_saved_set_path
+from .set_open import SetOpenError, verify_set_open
 
 
 FORMATS = {"VST": "vst2", "VST3": "vst3"}
@@ -100,7 +102,8 @@ class BrowserTraversal:
         identity = tuple(entry["source_key"] if entry["has_exact_reference"] else entry["id"]
                          for entry in (*parents, item))
         identifier = sha256(json.dumps((self.profile, self.scope, identity)).encode()).hexdigest()
-        self.items.append(BrowserItem(identifier, item["name"], path, kind, format, item["source_key"]))
+        source_key = item["source_key"] if item["has_exact_reference"] else None
+        self.items.append(BrowserItem(identifier, item["name"], path, kind, format, source_key))
 
     def plugins(self, roots):
         for format_entry in roots:
@@ -133,6 +136,42 @@ class BrowserTraversal:
         if len({row.id for row in self.items}) != len(self.items):
             raise BrowserPartial("The Browser returned ambiguous catalogue identities.")
         return RefreshOutcome("complete", items=tuple(self.items), protocol=self.protocol)
+
+
+def live_catalogue_item(bridge, entry):
+    traversal = BrowserTraversal(bridge, entry["profile"], entry["scope"])
+    entries = traversal.branch(scope=entry["scope"])
+    for parent in entry["path"][:-1]:
+        matches = [item for item in entries if item["has_exact_reference"] and item["name"] == parent]
+        if len(matches) != 1:
+            raise BrowserUnavailable("The current Browser parent is unavailable or ambiguous.")
+        entries = traversal.branch(parent=matches[0]["id"])
+    matches = [item for item in entries if item["has_exact_reference"]
+               and (item["name"], item["source_key"]) == (entry["name"], entry["source_key"])]
+    if len(matches) != 1:
+        raise BrowserUnavailable("The current Browser item is unavailable or ambiguous.")
+    return matches[0], traversal.observation
+
+
+def resolve_catalogue(config, profile, item_id, open_plan):
+    matches = search_browser(config, profile, item_id=item_id, limit=2)["matches"]
+    if len(matches) != 1 or not matches[0]["source_key"]:
+        raise BrowserUnavailable("Choose a catalogue item with exact observed identity evidence.")
+    try:
+        before = verify_set_open(open_plan)
+        if before["status"] != "open_observed":
+            raise BrowserUnavailable("The supplied plan does not confirm the open Set.")
+        with open_bridge(BrowserUnavailable) as bridge:
+            if not callable(getattr(bridge, "browser_page", None)):
+                raise BrowserUnavailable("Install LiveControl with Browser discovery protocol 2.")
+            require_saved_set_path(bridge, Path(before["set"]))
+            _, observation = live_catalogue_item(bridge, matches[0])
+        if verify_set_open(open_plan) != before:
+            raise BrowserUnavailable("The Set changed while resolving the Browser item.")
+    except (SetPathError, SetOpenError) as error:
+        raise BrowserUnavailable(str(error)) from error
+    return {"version": 1, "status": "resolved", "observation_id": before["observation_id"],
+            "browser_observation": observation, "item": matches[0]}
 
 
 def _collect(profile, scope, connect):

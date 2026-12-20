@@ -9,7 +9,8 @@ import sys
 
 from . import __version__
 from .browser_index import SCOPES as BROWSER_SCOPES, search_browser
-from .browser_library import refresh_browser
+from .browser_curation import annotate_browser
+from .browser_library import BrowserUnavailable, refresh_browser, resolve_catalogue
 from .capabilities import report
 from .inventory import scan
 from .library import DEFAULT_MAX_ENTRIES, ConfigError, load_config, refresh_library
@@ -83,15 +84,24 @@ def _library_parser(commands) -> None:
 def _browser_parser(actions):
     refresh = actions.add_parser("browser-refresh", help="Record a complete Browser snapshot from Live.")
     search = actions.add_parser("browser-search", help="Search recorded Browser observations offline.")
-    for command in (refresh, search):
+    resolve = actions.add_parser("browser-resolve", help="Resolve an exact catalogue item in the current Set.")
+    annotate = actions.add_parser("browser-annotate", help="Record evidence-backed musical information for a catalogue item.")
+    for command in (refresh, search, resolve, annotate):
         command.add_argument("--config", type=Path, help="Library TOML config path.")
         command.add_argument("--profile", default="local", help="Local name for the Browser host profile.")
-        command.add_argument("--scope", choices=BROWSER_SCOPES, required=command is refresh)
         command.add_argument("--json", action="store_true")
+    refresh.add_argument("--scope", choices=BROWSER_SCOPES, required=True)
+    search.add_argument("--scope", choices=BROWSER_SCOPES)
     search.add_argument("query", nargs="?", default="")
     search.add_argument("--id", help="Exact catalogue item ID.")
     search.add_argument("--limit", type=_integer("Page size", 1, 1000), default=100)
     search.add_argument("--offset", type=_integer("Offset", 0), default=0)
+    search.add_argument("--use", help="Filter by an exact curated suitability label.")
+    search.add_argument("--favorites", action="store_true", help="Show items explicitly marked as favorites.")
+    resolve.add_argument("--id", required=True)
+    resolve.add_argument("--set-open-plan", type=Path, required=True)
+    annotate.add_argument("--id", required=True)
+    annotate.add_argument("--evidence", type=Path, required=True, help="Reviewed musical annotation JSON.")
 
 
 def _load_parser(actions) -> None:
@@ -359,7 +369,12 @@ def _browser_index_command(args):
     config = load_config(args.config)
     if args.action == "browser-refresh":
         return refresh_browser(config, args.profile, args.scope)
-    return search_browser(config, args.profile, args.query, args.scope, args.id, args.limit, args.offset), 0
+    if args.action == "browser-resolve":
+        return resolve_catalogue(config, args.profile, args.id, args.set_open_plan), 0
+    if args.action == "browser-annotate":
+        return annotate_browser(config, args.profile, args.id, args.evidence), 0
+    return search_browser(config, args.profile, args.query, args.scope, args.id, args.limit, args.offset,
+                          use=args.use, favorites=args.favorites), 0
 
 
 def _indexed_command(args: argparse.Namespace) -> Outcome:
@@ -385,7 +400,7 @@ def _indexed_command(args: argparse.Namespace) -> Outcome:
 def _library_command(args: argparse.Namespace) -> Outcome:
     if args.action in {"refresh", "plan-load", "plan-sample-load", "search"}:
         return _indexed_command(args)
-    if args.action in {"browser-refresh", "browser-search"}:
+    if args.action in {"browser-refresh", "browser-search", "browser-resolve", "browser-annotate"}:
         return _browser_index_command(args)
     if args.action in {"plan-native-insert", "apply-native-insert", "verify-native-insert"}:
         return _native_insert_command(args)
@@ -440,6 +455,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except ArchiveError as error:
         _print_json({"error": {"code": "archive_unavailable", "message": str(error)}}, args.json)
+        return 1
+    except BrowserUnavailable as error:
+        _print_json({"error": {"code": "browser_unavailable", "message": str(error)}}, args.json)
         return 1
     except (LibraryIndexError, OSError, sqlite3.Error) as error:
         _print_json({"error": {"code": "index_unavailable", "message": str(error)}}, args.json)

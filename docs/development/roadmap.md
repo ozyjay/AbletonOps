@@ -43,8 +43,8 @@ record the tested layout, Set switch and source-change behavior. The [acceptance
 | 2. Runtime discovery | LiveControl | Bounded, paginated Instruments and Plug-ins observations and exact session-scoped resolution. |
 | 3. Catalogue integration | LiveOps | Config-owned SQLite Browser snapshots, freshness and offline search. A layout without explicit plug-in formats preserves the preceding snapshot as stale. |
 | 4. Guarded loading | Both | Explicit-track Analog insertion and lost-reply read-back verified. Preset, rack, plug-in and Max for Live routes require separate host checks. |
-| 5. Local agent integration | LiveOps | Extend existing CLI/MCP workflows with compact results, stale-plan protection and a disposable host acceptance run. |
-| 6. Musical knowledge (later) | LiveOps / musical knowledge | Curated suitability, favourites and audition evidence with provenance. |
+| 5. Local agent integration | LiveOps | OpenCode completed a preview and a separate approved Analog apply with independent read-back. [Host run](../../sdk/experiments/README.md#browser-agent-handoff) |
+| 6. Musical knowledge | LiveOps / musical knowledge | Curated suitability, favourites and audition provenance are linked to durable IDs. The Drift recommendation resolved in Live and the saved A/B audio was rechecked. [Drift audition](../music/recipes/house-arrangement.md#release-comparison) |
 
 Start with native instruments/effects, recognised VST3/VST2 plug-ins, presets and racks. Packs and Max for Live follow where qualified; vendor-specific libraries are deferred. Browser visibility, local installation, current resolvability and verified loads are distinct observations. The existing [LiveControl capability inventory](../../livecontrol/docs/capabilities.md#browser-discovery-and-device-resolution) owns runtime details; LiveOps owns the durable catalogue and orchestration.
 

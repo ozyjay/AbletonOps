@@ -97,6 +97,19 @@ reported separately. The Browser tables have their own schema version and are an
 index. Older LiveOps builds that support index version 2 can still search and refresh filesystem snapshots in the
 same file.
 
+`browser-resolve --id '<catalogue ID>' --set-open-plan .\open.json` checks that a saved result still identifies
+one current Browser item. To attach reviewed musical evidence, use the exact catalogue ID and a separate annotation
+file. `--use` matches a curated suitability label. `--favorites` filters for an explicit favorite in the annotation.
+
+```powershell
+liveops library browser-annotate --config library.toml --id '<Drift catalogue ID>' `
+    --evidence .\examples\music\modern-house-bass\drift-browser-evidence.json --json
+liveops library browser-search --config library.toml --use 'modern house bass' --json
+```
+
+An annotation records its author, date, source and any audition result. A future refresh retains it when the same
+exact catalogue identity is observed again. [Drift audition](../docs/music/recipes/house-arrangement.md#release-comparison)
+
 ### Append the qualified native instrument
 
 The Windows Live 12.4.17 host check covers Analog on a stopped, disarmed Set and an ungrouped MIDI track with

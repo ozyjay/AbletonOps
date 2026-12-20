@@ -24,7 +24,8 @@ class BridgeTests(unittest.TestCase):
         self.enterContext(patch("bridge_lock.gettempdir", return_value=state_directory))
 
     def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None,
-                 approved_sample=None, approved_save=None, profile=None, project_root=None):
+                 approved_sample=None, approved_save=None, profile=None, project_root=None,
+                 native_preview_output=None, approved_native=None):
         incoming = io.BytesIO(b"".join((json.dumps(item) + "\n").encode() for item in requests))
         outgoing = io.BytesIO()
         plan, plan_id = approved_render or (None, None)
@@ -32,12 +33,15 @@ class BridgeTests(unittest.TestCase):
         clip_plan, clip_id = approved_clip or (None, None)
         sample_plan, sample_id = approved_sample or (None, None)
         save_plan, save_id = approved_save or (None, None)
+        native_plan, native_id = approved_native or (None, None)
         options = SimpleNamespace(profile=profile, project_root=project_root, liveops="ops.exe", livecontrol="control.exe", config="library.toml",
                                   approved_render_plan=plan, approved_render_id=plan_id, set_open_plan=set_open_plan,
                                   approved_set_open_id=open_id, live_executable=executable,
                                   clip_create_plan=clip_plan, approved_clip_create_id=clip_id,
                                   approved_sample_load_plan=sample_plan, approved_sample_load_id=sample_id,
-                                  approved_save_as_plan=save_plan, approved_save_as_id=save_id)
+                                  approved_save_as_plan=save_plan, approved_save_as_id=save_id,
+                                  browser_index_profile="local", native_preview_output=native_preview_output,
+                                  approved_native_plan=native_plan, approved_native_id=native_id)
         serve(options, incoming, outgoing)
         return [json.loads(line) for line in outgoing.getvalue().splitlines()]
 
@@ -68,6 +72,62 @@ class BridgeTests(unittest.TestCase):
             self.assertIn("--include-backups", commands[1])
             self.assertEqual(commands[2][-7:], ["--type", "sample", "--limit", "5", "--json", "--", "--kick"])
             self.assertTrue(all(r["error"]["code"] == -32602 for r in responses[3:]))
+
+    def test_browser_profiles_bind_preview_and_one_attempt_to_a_set(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        open_plan = root / "open.json"
+        output = root / "native.json"
+        item = {"id": "catalogue", "name": "Analog", "path": ["Analog"], "kind": "instrument", "format": None,
+                "freshness": "fresh", "source_key": "private-evidence"}
+        opened = {"status": "open_observed", "set": "Fixture.als", "observation_id": "current"}
+        plan = {"version": 1, "status": "preview", "set_open_plan": str(open_plan), "set_observation": "current",
+                "adapter": "livecontrol_native_insert", "id": "approved", "selection_effect": "Selects Analog.",
+                "destination": {"track": "Fixture MIDI"}, "preview": {"item": item, "track_index": 1,
+                                  "before": {"chains": [{"devices": []}]}}}
+        actions = []
+
+        def run(command, **kwargs):
+            del kwargs
+            route = command[2] if command[0] == "ops.exe" else "inspect"
+            actions.append(route)
+            if route == "apply-native-insert":
+                raise subprocess.TimeoutExpired(command, 20)
+            payloads = {"verify-open": opened, "inspect": {"tracks": []},
+                        "browser-search": {"matches": [item], "next_offset": None},
+                        "browser-resolve": {"observation_id": "current", "item": item},
+                        "plan-native-insert": plan,
+                        "verify-native-insert": {"status": "verified", "device": {"name": "Analog", "class_name": "UltraAnalog", "id": 1}}}
+            return subprocess.CompletedProcess(command, 0, json.dumps(payloads[route]).encode())
+
+        lookup = {"observation_id": "current", "item_id": "catalogue"}
+        with patch("abletonops_mcp.subprocess.run", side_effect=run):
+            listing, *responses = self.profile("browser", ("liveops_search_browser", {"query": "Analog", "limit": 2}),
+                ("liveops_resolve_browser", lookup | {"observation_id": "stale"}),
+                ("liveops_resolve_browser", lookup),
+                ("liveops_plan_native_insert", lookup | {"track": "Fixture MIDI"}),
+                ("liveops_apply_native_insert", {"plan_id": "approved"}),
+                set_open_plan=open_plan, native_preview_output=output)
+            self.assertEqual(len(listing["result"]["tools"]), 4)
+            search, stale, resolved, preview, unavailable = responses
+            self.assertNotIn("source_key", search["result"]["structuredContent"]["matches"][0])
+            self.assertEqual(stale["result"]["structuredContent"]["error"]["code"], "set_changed")
+            self.assertEqual(resolved["result"]["structuredContent"]["status"], "resolved")
+            self.assertEqual(preview["result"]["structuredContent"]["plan_id"], "approved")
+            self.assertEqual(json.loads(output.read_text()), plan)
+            self.assertEqual(unavailable["error"]["code"], -32602)
+            listing, wrong, unknown, replay, verified = self.profile("browser-approved",
+                ("liveops_apply_native_insert", {"plan_id": "other"}),
+                ("liveops_apply_native_insert", {"plan_id": "approved"}),
+                ("liveops_apply_native_insert", {"plan_id": "approved"}),
+                ("liveops_verify_native_insert", {"plan_id": "approved"}),
+                set_open_plan=open_plan, approved_native=(output, "approved"))
+            self.assertEqual(len(listing["result"]["tools"]), 2)
+            self.assertEqual(wrong["error"]["code"], -32602)
+            self.assertEqual(unknown["result"]["structuredContent"]["status"], "dispatch_unknown")
+            self.assertEqual(replay["error"]["code"], -32602)
+            self.assertEqual(verified["result"]["structuredContent"]["device"]["name"], "Analog")
+        self.assertEqual(actions.count("browser-resolve"), 1)
+        self.assertEqual(actions.count("apply-native-insert"), 1)
 
     def test_live_read_validates_and_scopes_clip_requests(self):
         slot = {"observation_id": "current", "track": "Sub Bass", "scene": 7}

@@ -79,6 +79,25 @@ python sdk/experiments/abletonops_mcp.py --liveops E:\tools\liveops.exe --liveco
 
 The local stdio server implements MCP `2025-06-18` initialization and exposes four read-only tools by default. Use `liveops_capabilities` and `livecontrol_capabilities` to see available operations and recorded verification, `liveops_search_library` to search the configured index, and `livecontrol_inspect` for the current Set inventory. Capability reports and search work without Live and independently of the mutex. Cooperating server processes in the same Windows session use a named mutex for Live operations. If another process holds it for two seconds, the call returns `bridge_busy`. Direct LiveControl calls use the existing AbletonOSC port ownership check. The full open, load, edit, Save As and reopen workflow passed in one disposable Set. After a cold launch, use `livecontrol doctor` to confirm AbletonOSC is ready if the first inspection times out. [Host verification](../../docs/development/liveops-proposal.md#phased-mvps-and-acceptance-tests) · [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) · [Tool discovery](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
 
+### Browser agent handoff
+
+Launch `abletonops_mcp.py --profile browser` with `--livecontrol`, `--liveops`, `--config`, `--set-open-plan` and
+an unused `--native-preview-output` file. This profile exposes Session inspection, bounded catalogue search, exact
+resolution and native insertion preview. It writes the exact preview to the declared file and returns the plan ID and
+destination. Catalogue search can display separately sourced suitability and favorite information.
+
+Launch a separate `--profile browser-approved` session with the same Set and catalogue arguments, the reviewed file
+as `--approved-native-plan` and its ID as `--approved-native-id`. That profile exposes apply and read-back for the
+single reviewed plan. A lost apply reply calls for verification. The LiveOps index records the attempt across MCP
+processes and an earlier pending attempt blocks another insertion in that Set.
+
+On 20 December, OpenCode 2.4.3 with local Ollama 0.40.24 and Gemma 4 E4B ran the two profiles against installed
+LiveControl 0.5.0 and a LiveOps 0.3.0 candidate. It inspected `Browser Agent Run.als`, searched and resolved Analog,
+then previewed it on `Browser Fixture MIDI`. The separate approved session made one apply and one verification
+request. Independent device and arm reads confirmed one `UltraAnalog` on track 5 and the track remained disarmed.
+The preview and approved sessions took 21.44 and 14.07 seconds respectively. The tool traces and independent
+read-back are under `.local-checks/browser-roadmap-20261220/`.
+
 To authorize one reviewed render plan, launch the server with `--approved-render-plan <absolute JSON path>` and `--approved-render-id <id from that plan>`. The resulting `liveops_render_apply` tool accepts that same `plan_id`. LiveOps checks the ID against the file it actually loads and performs its normal dialog, collision and recovery checks. The server holds the mutex until the CLI returns, and LiveOps owns the adapter deadlines. On the disposable Live fixture, MCP produced a four-second Main render whose PCM matched the earlier CLI reference. [Preparing a LiveOps render plan](../../liveops/README.md#render-a-main-wav) · [Host verification](../../docs/development/liveops-proposal.md#shared-bridge-and-mcp)
 
 To scope inspection to a completed Set open, launch with `--set-open-plan <absolute JSON path>`. Open that Set after the plan's log checkpoint. The bridge checks the recorded exchange before and after `livecontrol_inspect` and returns `set_path` and `observation_id`. Supply that ID when refreshing a saved inspection. A later document exchange invalidates it, including reopening the same file. This check depends on Live logging the exchange and on the Set and log still matching the plan. Current track and slot state still comes from LiveControl.

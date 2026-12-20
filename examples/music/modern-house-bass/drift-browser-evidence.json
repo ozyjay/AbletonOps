@@ -1,0 +1,16 @@
+{
+  "suitability": ["modern house bass"],
+  "favorite": null,
+  "provenance": {
+    "author": "AbletonOps listening record",
+    "date": "2026-12-10",
+    "source": "docs/music/recipes/house-arrangement.md#release-comparison"
+  },
+  "audition": {
+    "variable": "Drift Deep Bass envelope 1 release",
+    "baseline": "40.9 ms release, 0.10 ms attack, bars 5–9",
+    "variant": "211 ms release, same attack and MIDI, +0.043 dB bass RMS-matching trim",
+    "result": "The listener liked both release settings and stated no preference.",
+    "source": "docs/music/recipes/house-arrangement.md#release-comparison"
+  }
+}

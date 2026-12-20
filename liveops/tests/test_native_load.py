@@ -45,9 +45,13 @@ class NativeInsertTests(unittest.TestCase):
         opened = {"status": "open_observed", "set": str(fixture), "observation_id": "fresh"}
         with (patch("liveops.cli.refresh_browser", side_effect=self._refresh_with(bridge)),
               patch("liveops.native_load.verify_set_open", return_value=opened) as opened_read,
+              patch("liveops.browser_library.verify_set_open", return_value=opened),
+              patch("liveops.browser_library.open_bridge", side_effect=lambda _: nullcontext(bridge)),
               patch("liveops.native_load.open_bridge", side_effect=lambda _: nullcontext(bridge))):
             cli("browser-refresh", "--scope", "instruments")
             catalogue = cli("browser-search", "Analog")["matches"][0]["id"]
+            resolved = cli("browser-resolve", "--id", catalogue, "--set-open-plan", open_plan)
+            self.assertEqual((resolved["status"], resolved["item"]["id"]), ("resolved", catalogue))
             plan = cli("plan-native-insert", "--item", catalogue, "--track", "MIDI", "--set-open-plan", open_plan)
             saved_plan.write_text(json.dumps(plan), encoding="utf-8")
             arguments = ("--plan", saved_plan, "--expected-plan-id")

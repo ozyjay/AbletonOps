@@ -95,29 +95,49 @@ def _coverage(db, profile):
     return results
 
 
-def _search(db, profile, query, scope, item_id, limit, offset):
+def _matches(db, profile, query, scope, item_id, limit, offset, use, favorites):
+    curated = db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'browser_curation'").fetchone() is not None
+    if not curated and (use is not None or favorites):
+        return ()
+    # The optional table is added on the first annotation. Earlier indexes remain searchable.
+    columns = ", c.annotation" if curated else ", NULL AS annotation"
+    join = "LEFT JOIN browser_curation c ON c.profile = b.profile AND c.id = b.id" if curated else ""
+    criteria, params = [], [profile, scope, scope, item_id, item_id, item_id, query.casefold()]
+    if use is not None:
+        criteria.append("AND EXISTS (SELECT 1 FROM json_each(c.uses_folded) WHERE value = ?)")
+        params.append(use.casefold())
+    if favorites:
+        criteria.append("AND c.favorite = 1")
+    return db.execute(f"""SELECT b.scope, b.id, b.name, b.path, b.kind, b.format, b.source_key {columns}
+                          FROM browser_items b {join} WHERE b.profile = ? AND (? IS NULL OR b.scope = ?)
+                          AND ((? IS NOT NULL AND b.id = ?) OR (? IS NULL AND instr(b.folded, ?) > 0))
+                          {' '.join(criteria)} ORDER BY b.scope, b.folded, b.id LIMIT ? OFFSET ?""",
+                      (*params, limit + 1, offset))
+
+
+def _search(db, profile, query, scope, item_id, limit, offset, use, favorites):
     scopes = _coverage(db, profile)
     matches = []
     if db is not None:
-        rows = db.execute("""SELECT scope, id, name, path, kind, format, source_key
-                             FROM browser_items WHERE profile = ? AND (? IS NULL OR scope = ?)
-                             AND ((? IS NOT NULL AND id = ?) OR (? IS NULL AND instr(folded, ?) > 0))
-                             ORDER BY scope, folded, id LIMIT ? OFFSET ?""",
-                          (profile, scope, scope, item_id, item_id, item_id, query.casefold(), limit + 1, offset))
+        rows = _matches(db, profile, query, scope, item_id, limit, offset, use, favorites)
         indexed = {state["scope"]: state for state in scopes}
         for row in rows:
             state = indexed[row["scope"]]
-            matches.append(dict(row) | {"path": json.loads(row["path"]), "profile": profile, "source": "live_browser",
-                                        "freshness": state["freshness"], "observed_at": state["last_complete_at"],
-                                        "visibility": "observed", "installation": "unknown", "loadability": "unknown"})
+            item = dict(row)
+            annotation = item.pop("annotation")
+            if annotation is not None:
+                item["curation"] = json.loads(annotation)
+            matches.append(item | {"path": json.loads(row["path"]), "profile": profile, "source": "live_browser",
+                                   "freshness": state["freshness"], "observed_at": state["last_complete_at"],
+                                   "visibility": "observed", "installation": "unknown", "loadability": "unknown"})
     return {"scopes": scopes, "matches": matches[:limit], "next_offset": offset + limit if len(matches) > limit else None}
 
 
-def search_browser(config, profile, query="", scope=None, item_id=None, limit=100, offset=0):
+def search_browser(config, profile, query="", scope=None, item_id=None, limit=100, offset=0, *, use=None, favorites=False):
     for recover in (False, True):
         try:
             with open_browser_index(config, recover=recover) as db:
-                return _search(db, profile, query, scope, item_id, limit, offset)
+                return _search(db, profile, query, scope, item_id, limit, offset, use, favorites)
         except sqlite3.OperationalError as error:
             if recover or error.sqlite_errorcode != sqlite3.SQLITE_READONLY_ROLLBACK:
                 raise

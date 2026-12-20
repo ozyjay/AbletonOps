@@ -627,6 +627,19 @@ SELECT_PITCH = _readonly("livecontrol_select_pitch", "Select one MIDI pitch in t
                          **_SLOT, pitch={"type": "integer", "minimum": 0, "maximum": 127})
 FIND_SAMPLES = _readonly("liveops_find_samples", "Search indexed samples with Live closed.",
                          query=_TEXT, limit={"type": "integer", "minimum": 1, "maximum": 100})
+BROWSER_SEARCH = _readonly("liveops_search_browser", "Search saved Browser observations. Returns catalogue IDs.",
+                           query=_TEXT, limit={"type": "integer", "minimum": 1, "maximum": 12})
+BROWSER_RESOLVE = _readonly("liveops_resolve_browser", "Find the exact catalogue item in the observed Live Set.",
+                            observation_id=_TEXT, item_id=_TEXT)
+NATIVE_PREVIEW = _readonly("liveops_plan_native_insert", "Prepare one reviewed native instrument append. "
+                            "Supply an exact track name and catalogue ID. Report the preview ID and stop.",
+                            observation_id=_TEXT, item_id=_TEXT, track=_TEXT)
+NATIVE_APPLY = RENDER_TOOL | {"name": "liveops_apply_native_insert",
+                              "description": "Submit the exact native preview approved for this operator session once."}
+NATIVE_VERIFY = _readonly("liveops_verify_native_insert", "Read the resulting device and check the observed Set. "
+                           "Also use after an uncertain submit reply.", plan_id=_TEXT)
+BROWSER_REQUESTS = frozenset(tool["name"] for tool in
+                             (BROWSER_SEARCH, BROWSER_RESOLVE, NATIVE_PREVIEW, NATIVE_APPLY, NATIVE_VERIFY))
 
 
 def available_tools(options) -> list[dict]:
@@ -641,6 +654,11 @@ def available_tools(options) -> list[dict]:
         return tools
     if profile == "approved":
         return _legacy_tools(options)
+    if profile == "browser":
+        return [_readonly("livecontrol_inspect", "Read the track inventory and current Set observation ID."),
+                BROWSER_SEARCH, BROWSER_RESOLVE, NATIVE_PREVIEW]
+    if profile == "browser-approved":
+        return [NATIVE_APPLY, NATIVE_VERIFY]
     if profile not in {"live-read", "preview", "variation"}:
         return []
     # A fresh inspection creates the observation ID used by the other tools.
@@ -708,16 +726,120 @@ def _command_tokens(options, name: str, args: dict) -> list:
     return command + (["--pitch", str(args["pitch"])] if action == "select" else [])
 
 
+def _browser_tokens(options, name, args):
+    command = [options.liveops, "library"]
+    common = ["--config", options.config, "--json"]
+    if name == BROWSER_SEARCH["name"]:
+        return command + ["browser-search", *common, "--profile", options.browser_index_profile,
+                          "--limit", str(args["limit"]), "--", args["query"]]
+    if name in (BROWSER_RESOLVE["name"], NATIVE_PREVIEW["name"]):
+        scope = ["--profile", options.browser_index_profile, "--set-open-plan", options.set_open_plan]
+        if name == BROWSER_RESOLVE["name"]:
+            return command + ["browser-resolve", *common, *scope, "--id", args["item_id"]]
+        return command + ["plan-native-insert", *common, *scope, "--item", args["item_id"], f"--track={args['track']}"]
+    route = "apply-native-insert" if name == NATIVE_APPLY["name"] else "verify-native-insert"
+    return command + [route, *common, "--plan", options.approved_native_plan,
+                      "--expected-plan-id", options.approved_native_id]
+
+
+def _approved_native(options, arguments):
+    if arguments != {"plan_id": options.approved_native_id}:
+        raise RequestError(-32602, "Supply the exact native insertion plan ID approved for this server.")
+    try:
+        plan = json.loads(options.approved_native_plan.read_text(encoding="utf-8-sig"))
+        if (plan["id"] != options.approved_native_id or plan["adapter"] != "livecontrol_native_insert"
+                or Path(plan["set_open_plan"]).resolve() != options.set_open_plan or plan["version"] != 1):
+            raise ValueError
+        return plan["set_observation"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RequestError(-32602, "The approved native plan does not match this Set scope.") from error
+
+
+def _browser_item(item):
+    view = {field: item[field] for field in ("id", "name", "path", "kind", "format", "freshness")}
+    if "curation" in item:
+        view["curation"] = {key: item["curation"][key] for key in ("suitability", "favorite", "provenance")}
+    return view
+
+
+def _compact_browser_response(options, name, data, evidence):
+    if name == BROWSER_SEARCH["name"]:
+        return {"version": 1, "matches": [_browser_item(item) for item in data["matches"]],
+                "next_offset": data["next_offset"]}
+    if name == BROWSER_RESOLVE["name"]:
+        if data["observation_id"] != evidence["observation_id"]:
+            raise SetObservationError("The Browser resolved a different Set observation.")
+        return {"version": 1, "status": "resolved", "item": _browser_item(data["item"]), **evidence}
+    if name == NATIVE_PREVIEW["name"]:
+        if data["set_observation"] != evidence["observation_id"]:
+            raise SetObservationError("The preview was created for a different Set observation.")
+        preview = data["preview"]
+        chain = preview["before"]["chains"][preview["track_index"] - 1]
+        compact = {"version": 1, "status": "preview", "plan_id": data["id"], "item": preview["item"]["name"],
+                   "destination": data["destination"], "device_index": len(chain["devices"]) + 1,
+                   "selection_effect": data["selection_effect"], **evidence}
+        with options.native_preview_output.open("x", encoding="utf-8") as stream:
+            json.dump(data, stream, allow_nan=False)
+        return compact
+    if name == NATIVE_VERIFY["name"] and data["status"] == "verified":
+        data = data | {"device": {key: data["device"][key] for key in ("name", "class_name")}}
+    if name == NATIVE_APPLY["name"]:
+        data = {key: value for key, value in data.items() if key != "submitted_device"}
+    return data | {"version": 1, **evidence}
+
+
+def _call_browser(options, tool, args, state):
+    _validate_fields(tool, args)
+    name = tool["name"]
+    search, applying = name == BROWSER_SEARCH["name"], name == NATIVE_APPLY["name"]
+    if applying and state.get("native_attempted"):
+        raise RequestError(-32602, "This server already attempted the approved native insertion. Verify its effect.")
+    expected = (_approved_native(options, args) if name in {NATIVE_APPLY["name"], NATIVE_VERIFY["name"]}
+                else args.get("observation_id"))
+    attempted = False
+
+    def run(_):
+        nonlocal attempted
+        if applying:
+            state["native_attempted"] = attempted = True
+        return subprocess.run(_browser_tokens(options, name, args), capture_output=True, timeout=20, check=False), {}
+
+    try:
+        with nullcontext() if search else live_bridge_lock():
+            process, evidence = run(None) if search else _in_observed_set(options, expected, run)
+            data = json.loads(process.stdout)
+            if not isinstance(data, dict):
+                raise ValueError("Expected a JSON object.")
+            failed = process.returncode != 0
+            if not failed:
+                data = _compact_browser_response(options, name, data, evidence)
+            return _tool_response(data, failed)
+    except BridgeBusy as error:
+        code, message = "bridge_busy", str(error)
+    except (SetObservationError, SetScopeRetired) as error:
+        code, message = "set_changed", str(error)
+    except FileExistsError:
+        code, message = "preview_exists", "This server's preview output already contains a reviewed plan."
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        code, message = "browser_unavailable", "The Browser CLI produced no usable response."
+    if attempted:
+        return _tool_response({"version": 1, "status": "dispatch_unknown", "plan_id": options.approved_native_id,
+                               "reason": "The native insertion may have been submitted. Verify before any further action."}, True)
+    return _tool_response({"version": 1, "error": {"code": code, "message": message}}, True)
+
+
 def call_tool(options, params, state):
     name = params.get("name")
     tool = next((item for item in available_tools(options) if item["name"] == name), None)
     if tool is None:
         raise RequestError(-32602, "Tool unavailable in this server profile.")
     arguments = params.get("arguments", {})
-    if name == "livecontrol_inspect" and getattr(options, "profile", None) in {"live-read", "preview", "variation"} and arguments:
+    if name == "livecontrol_inspect" and getattr(options, "profile", None) in {"live-read", "preview", "variation", "browser"} and arguments:
         raise RequestError(-32602, "Use an empty object to obtain a fresh inspection.")
     if not isinstance(arguments, dict):
         raise RequestError(-32602, "Tool arguments must be an object.")
+    if name in BROWSER_REQUESTS:
+        return _call_browser(options, tool, arguments, state)
     timeout = 20
     check_set = False
     read = None
@@ -931,7 +1053,8 @@ def serve(options, incoming, outgoing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("offline", "live-read", "preview", "variation", "approved"))
+    parser.add_argument("--profile", choices=("offline", "live-read", "preview", "variation", "approved",
+                                              "browser", "browser-approved"))
     parser.add_argument("--project-root", type=Path, help="Single operator-selected saved Set inventory root.")
     parser.add_argument("--livecontrol", type=Path)
     for name in ("liveops", "config"):
@@ -948,11 +1071,15 @@ def main():
     parser.add_argument("--clip-create-plan", type=Path, help="Enable clip creation for this reviewed preview.")
     parser.add_argument("--approved-clip-create-id", help="ID from the reviewed clip creation preview.")
     parser.add_argument("--reviewed-source-id", help="Operator review digest from the variation profile.")
+    parser.add_argument("--browser-index-profile", default="local", help="Browser catalogue host profile.")
+    parser.add_argument("--native-preview-output", type=Path, help="New file for the Browser profile's preview.")
+    parser.add_argument("--approved-native-plan", type=Path, help="Exact preview for the browser-approved profile.")
+    parser.add_argument("--approved-native-id", help="Review ID from the native insertion preview.")
     options = parser.parse_args()
     if options.reviewed_source_id is not None and (options.profile not in {"variation", "approved"}
             or not re.fullmatch(r"[0-9a-f]{64}", options.reviewed_source_id)):
         parser.error("Supply a variation source review SHA-256 ID for variation or approved only.")
-    if options.profile in {"offline", "live-read", "preview", "variation"} and any(
+    if options.profile in {"offline", "live-read", "preview", "variation", "browser"} and any(
             value is not None for key, value in vars(options).items()
             if key.startswith("approved_") or key in ("clip_create_plan", "live_executable")):
         parser.error("Write approvals require the approved profile.")
@@ -962,8 +1089,8 @@ def main():
         if options.profile != "offline" or not options.project_root.is_dir():
             parser.error("--project-root requires an existing directory and the offline profile.")
         options.project_root = options.project_root.resolve(strict=True)
-    if options.profile in {"preview", "variation"} and options.set_open_plan is None:
-        parser.error("Preview and variation require --set-open-plan.")
+    if options.profile in {"preview", "variation", "browser", "browser-approved"} and options.set_open_plan is None:
+        parser.error("This profile requires --set-open-plan.")
     for name in ("liveops", "livecontrol", "config"):
         path = getattr(options, name)
         if name == "livecontrol" and options.profile == "offline":
@@ -1012,6 +1139,17 @@ def main():
                 or not re.fullmatch(r"[0-9a-f]{64}", options.approved_clip_create_id)):
             parser.error("Provide a Set open plan, the reviewed clip preview and its 64-character SHA-256 ID.")
         options.clip_create_plan = options.clip_create_plan.resolve()
+    if options.profile == "browser":
+        if options.native_preview_output is None or options.native_preview_output.exists():
+            parser.error("The browser profile requires a new --native-preview-output file.")
+        options.native_preview_output = options.native_preview_output.resolve()
+    if options.profile == "browser-approved":
+        if (options.approved_native_plan is None or not options.approved_native_plan.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", options.approved_native_id or "")):
+            parser.error("The browser-approved profile requires the reviewed native plan and ID.")
+        options.approved_native_plan = options.approved_native_plan.resolve()
+    elif options.approved_native_plan is not None or options.approved_native_id is not None:
+        parser.error("Native insertion approvals require the browser-approved profile.")
     serve(options, sys.stdin.buffer, sys.stdout.buffer)
 
 
