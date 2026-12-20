@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.4.0...liveops-v0.5.0) (2026-12-20)
+
+
+### Features
+
+* **liveops:** add setup script for Ableton User Library indexing and update README ([f8ae322](https://github.com/ozyjay/AbletonOps/commit/f8ae322a304dd1ffb03aa4e5c6a36bf760737401))
+* **liveops:** enhance setup script for Ableton User Library indexing and update documentation ([29e5e68](https://github.com/ozyjay/AbletonOps/commit/29e5e68101b7b676b6e5e062b59ac1e7132f4b3f))
+* **liveops:** implement library setup command for configuration and indexing ([64b2ffb](https://github.com/ozyjay/AbletonOps/commit/64b2ffb5d613cd757b595b6a0ff7b8b3361e022b))
+
 ## [0.4.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.3.0...liveops-v0.4.0) (2026-12-20)
 
 
