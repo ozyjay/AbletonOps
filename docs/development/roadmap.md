@@ -32,14 +32,17 @@ These are checkout changes. For the next release, publish the integration-capabl
 
 ## Environment discovery and resource resolution
 
-**Status:** LiveControl has a bounded [read-only Browser probe](../../livecontrol/README.md#browser-feasibility-probe). The [disposable host check](../../livecontrol/docs/verification.md#19-december-2026-browser-feasibility) records which private roots and branches responded and where the evidence ends. The [detailed proposal and acceptance gates](liveops-proposal.md#environment-discovery-and-resource-resolution-roadmap) are the shared design contract.
+**Status:** LiveControl's bounded probe now has paginated Instruments and Plug-ins observations and exact item resolution.
+LiveOps can refresh those scopes into its existing index and search the committed snapshots offline. The
+[disposable host checks](../../livecontrol/docs/verification.md#20-december-2026-browser-host-and-runtime-discovery)
+record the tested layout, Set switch and source-change behavior. The [acceptance gates](liveops-proposal.md#environment-discovery-and-resource-resolution-roadmap) are the shared design contract.
 
 | Phase | Owner | Milestone |
 | --- | --- | --- |
-| 1. Host feasibility | LiveControl | Qualify read-only Browser API access, category coverage, identity lifetime and performance on the supported host. |
-| 2. Runtime discovery | LiveControl | Bounded, paginated observations and exact, session-scoped resource resolution. |
-| 3. Catalogue integration | LiveOps | Extend the existing SQLite index with source-specific snapshots, evidence, freshness and offline search. |
-| 4. Guarded loading | Both | Qualify native insertion and Browser-based loads separately; validate targets and verify once after dispatch. |
+| 1. Host feasibility | LiveControl | Read-only behavior measured on Windows Live 12.4.17. Non-local Packs remain unqualified. |
+| 2. Runtime discovery | LiveControl | Bounded, paginated Instruments and Plug-ins observations and exact session-scoped resolution. |
+| 3. Catalogue integration | LiveOps | Config-owned SQLite Browser snapshots, freshness and offline search. A layout without explicit plug-in formats preserves the preceding snapshot as stale. |
+| 4. Guarded loading | Both | Explicit-track Analog insertion and lost-reply read-back verified. Preset, rack, plug-in and Max for Live routes require separate host checks. |
 | 5. Local agent integration | LiveOps | Extend existing CLI/MCP workflows with compact results, stale-plan protection and a disposable host acceptance run. |
 | 6. Musical knowledge (later) | LiveOps / musical knowledge | Curated suitability, favourites and audition evidence with provenance. |
 

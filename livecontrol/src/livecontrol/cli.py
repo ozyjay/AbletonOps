@@ -11,6 +11,7 @@ from .backends.abletonosc_extensions import stage_extension
 from .backends.remote_script_browser import DEPTH as BROWSER_DEPTH
 from .backends.remote_script_browser import LIMIT as BROWSER_LIMIT
 from .backends.remote_script_browser import SCOPES as BROWSER_SCOPES
+from .backends.remote_script_discovery import PAGE_LIMIT, SCOPES as DISCOVERY_SCOPES
 from .capabilities import report
 from .delivery import export_midi, inspect_stems
 from .errors import LiveControlError
@@ -194,12 +195,24 @@ def parser():
         "--json", action="store_true")
     add_hook_commands(commands)
     browser = commands.add_parser("browser", help="probe Live's Browser without loading items")
-    probe = browser.add_subparsers(dest="action", required=True).add_parser("probe")
+    browser_actions = browser.add_subparsers(dest="action", required=True)
+    probe = browser_actions.add_parser("probe")
     probe.add_argument("--scope", required=True, choices=BROWSER_SCOPES)
     probe.add_argument("--limit", type=int, default=8, help=f"maximum sample size (1–{BROWSER_LIMIT})")
     probe.add_argument("--children-of", type=int, action="append", default=[],
                        help=f"one-based parent position, repeat up to {BROWSER_DEPTH} levels")
     probe.add_argument("--json", action="store_true")
+    page = browser_actions.add_parser("list", help="list items in a bounded Browser observation")
+    query = page.add_mutually_exclusive_group(required=True)
+    query.add_argument("--scope", choices=DISCOVERY_SCOPES)
+    query.add_argument("--parent", help="exact reference from a previous listing")
+    query.add_argument("--cursor", help="continue a previous listing")
+    query.add_argument("--generation", help="recheck a previous listing and return its first page")
+    page.add_argument("--limit", type=int, help=f"page size (1–{PAGE_LIMIT}, default 8)")
+    page.add_argument("--json", action="store_true")
+    resolve = browser_actions.add_parser("resolve", help="confirm an exact Browser item reference")
+    resolve.add_argument("--item", required=True)
+    resolve.add_argument("--json", action="store_true")
     _add_offline_commands(commands)
     add_set_commands(commands)
     _add_clip_commands(commands)
@@ -346,12 +359,8 @@ def _clip_command(session: Session, args: argparse.Namespace, clip) -> dict:
     return handlers[action](**_arguments(args))
 
 
-def run(args: argparse.Namespace, backend_factory: BackendFactory = open_backend) -> dict:
-    if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
-        raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
-    if args.command in {"capabilities", "bridge", "transform", "delivery", "timing"}:
-        return _offline(args)
-    if args.command == "browser":
+def _browser_command(args, backend_factory):
+    if args.action == "probe":
         positions = tuple(args.children_of)
         if (not 1 <= args.limit <= BROWSER_LIMIT or len(positions) > BROWSER_DEPTH
                 or any(not 1 <= position <= BROWSER_LIMIT for position in positions)):
@@ -359,6 +368,24 @@ def run(args: argparse.Namespace, backend_factory: BackendFactory = open_backend
                                    f"{BROWSER_DEPTH} parent positions in the same range.")
         with backend_factory(args.timeout) as backend:
             return backend.browser_probe(args.scope, args.limit, positions)
+    if args.action == "resolve":
+        with backend_factory(args.timeout) as backend:
+            return backend.browser_resolve(args.item)
+    continued = args.cursor is not None or args.generation is not None
+    if args.limit is not None and (continued or not 1 <= args.limit <= PAGE_LIMIT):
+        raise LiveControlError("usage", f"Use a page size from 1 to {PAGE_LIMIT} on the first page only.")
+    limit = None if continued else args.limit or 8
+    with backend_factory(args.timeout) as backend:
+        return backend.browser_page(args.scope, limit, args.parent, args.cursor, args.generation)
+
+
+def run(args: argparse.Namespace, backend_factory: BackendFactory = open_backend) -> dict:
+    if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
+        raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
+    if args.command in {"capabilities", "bridge", "transform", "delivery", "timing"}:
+        return _offline(args)
+    if args.command == "browser":
+        return _browser_command(args, backend_factory)
     clip = load_clip(args.notes) if args.command == "clip" and args.action == "create" else None
     with backend_factory(args.timeout) as backend:
         if args.command == "doctor":

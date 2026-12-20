@@ -89,6 +89,24 @@ The last command samples the children of position 2 in the current plug-in root.
 
 The sample defaults to eight items and caps each result at 32. `complete` means the private iterator ended at the sampled level. `partial` marks a sample stopped by the item or time budget. `unsupported` and `unavailable` identify scopes without readable evidence. The host checks a 40 ms budget between private API calls. A synchronous call can exceed it. Use `browser probe --help` for the scope list. [Scope and verification limits](docs/capabilities.md#browser-discovery-and-device-resolution)
 
+### Read Browser pages
+
+The same staged hook provides read-only Instruments and Plug-ins discovery. Start with a scope, then pass the
+returned cursor to read the next page. A `complete` final page covers the direct children of the requested branch.
+Use an item with `has_exact_reference: true` to confirm its identity or read its children. A changed branch, expired
+reference or Set switch requires a fresh listing.
+
+```powershell
+livecontrol browser list --scope instruments --limit 8 --json
+livecontrol browser list --cursor '<cursor>' --json
+livecontrol browser resolve --item '<item id>' --json
+livecontrol browser list --parent '<item id>' --json
+```
+
+`browser list --generation '<generation>'` rechecks the branch and returns the first page. The `source_key` records
+URI-derived identity evidence for catalogue comparisons. It cannot be used as an item reference. The report describes
+visibility and leaves installation and destination loadability unknown.
+
 ## Inspect, read and create
 
 Track names are exact and must be unique in the Set. Scene numbers start at 1. `inspect` lists the tempo, scenes and each track’s slot occupancy. These commands use a scratch Set with a MIDI track named `Drums`, a source clip in scene 1 and an empty slot in scene 2.

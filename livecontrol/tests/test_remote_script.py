@@ -128,7 +128,7 @@ class ExtensionDouble(AbletonOSCDouble):
         self.native_song = SimpleNamespace(
             tracks=[self.native, NativeTrack("Audio", [None, None, None])],
             scenes=[SimpleNamespace(name=name, _live_ptr=index) for index, name in enumerate(self.scenes)],
-            file_path="Fixture.als", is_playing=False, record_mode=False, session_record=False,
+            file_path="Fixture.als", _live_ptr=123, is_playing=False, record_mode=False, session_record=False,
             begin_undo_step=lambda: None, end_undo_step=lambda: None,
             return_tracks=[SimpleNamespace(name="A-Reverb")], master_track=SimpleNamespace(name="Main"),
         )
@@ -142,6 +142,43 @@ class ExtensionDouble(AbletonOSCDouble):
 
 
 class RemoteScript(CLIHarness):
+    def test_browser_discovery_rechecks_pages_and_resolves_exact_items(self):
+        def item(uri, children=()):
+            return SimpleNamespace(name="Same", uri=uri, is_folder=False, children=children)
+
+        items = [item("private:one", [item("private:child")]), item("private:two"), item("private:two")]
+        live = ModuleType("Live")
+        browser = SimpleNamespace(instruments=SimpleNamespace(children=items))
+        live.Application = SimpleNamespace(get_application=lambda: SimpleNamespace(browser=browser))
+        listing = ("browser", "list")
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener) as server:
+            first = self.call(*listing, "--scope", "instruments", "--limit", "2")
+            self.assertEqual((first["coverage"], first["reason"], first["offset"]), ("partial", "more_pages", 0))
+            cursor = first["cursor"]
+            page = self.call(*listing, "--cursor", cursor)
+            self.assertEqual((page["generation"], page["coverage"], page["offset"]),
+                             (first["generation"], "complete", 2))
+            self.assertEqual(self.call(*listing, "--cursor", cursor), page)
+            self.assertEqual(self.call(*listing, "--generation", first["generation"]), first)
+            exact, ambiguous = first["items"]
+            self.assertEqual(self.call("browser", "resolve", "--item", exact["id"])["item"], exact)
+            self.call("browser", "resolve", "--item", ambiguous["id"], code="extension_rejected")
+            self.assertNotIn("private:", json.dumps(first))
+            child = self.call(*listing, "--parent", exact["id"])["items"][0]
+            self.assertEqual(self.call("browser", "resolve", "--item", child["id"])["item"], child)
+            items.append(item("private:new"))
+            self.call(*listing, "--cursor", cursor, code="extension_rejected")
+            self.call(*listing, "--generation", first["generation"], code="extension_rejected")
+            self.call("browser", "resolve", "--item", child["id"], code="extension_rejected")
+            items.pop()
+            self.call(*listing, "--cursor", cursor, code="extension_rejected")
+            self.call(*listing, "--generation", first["generation"], code="extension_rejected")
+            before_switch = self.call(*listing, "--scope", "instruments", "--limit", "2")
+            server.native_song.file_path = "Other.als"
+            self.call(*listing, "--cursor", before_switch["cursor"], code="extension_rejected")
+            self.call(*listing, "--cursor", cursor, "--limit", "4", code="usage")
+            self.assertEqual(self.call(*listing, "--scope", "plugins")["coverage"], "unsupported")
+
     def test_browser_probe_samples_duplicate_names_and_one_parent(self):
         preset = SimpleNamespace(name="Preset", is_folder=False, is_loadable=True)
         child = SimpleNamespace(name="Instrument Rack", is_folder=False, is_loadable=True, children=[preset])

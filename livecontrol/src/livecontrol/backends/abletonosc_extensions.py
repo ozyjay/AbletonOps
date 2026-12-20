@@ -10,6 +10,7 @@ from ..errors import LiveControlError
 from ..notes import Note
 from .remote_script_browser import PROTOCOL
 from .remote_script_common import PREFIX, REGION_FIELDS
+from .remote_script_discovery import PAGE_LIMIT, PROTOCOL as DISCOVERY_PROTOCOL, SCOPES as DISCOVERY_SCOPES
 
 
 def request_extension(connection, operation, *arguments):
@@ -81,6 +82,57 @@ def browser_observation(connection, scope, limit, positions):
     return report
 
 
+def _opaque(value, length):
+    return isinstance(value, str) and len(value) == length and all(char in "0123456789abcdef" for char in value)
+
+
+def _discovery_item(item):
+    return (isinstance(item, dict) and _opaque(item.get("id"), 64)
+            and isinstance(item.get("name"), str) and type(item.get("has_exact_reference")) is bool
+            and "folder" in item and type(item["folder"]) in (bool, type(None))
+            and "source_key" in item and (item["source_key"] is None or _opaque(item["source_key"], 64))
+            and item.get("installation") == item.get("loadability") == "unknown")
+
+
+def _discovery_page(report, scope, limit, cursor):
+    items, continuation = report.get("items"), report.get("cursor")
+    coverage, reason, offset = report.get("coverage"), report.get("reason"), report.get("offset")
+    if (not isinstance(items, list) or len(items) > (limit or PAGE_LIMIT) or not all(map(_discovery_item, items))
+            or len({item["id"] for item in items}) != len(items)
+            or type(offset) is not int or (offset <= 0 if cursor else offset != 0)
+            or (scope is not None and report["scope"] != scope) or "cursor" not in report):
+        return False
+    if continuation is not None:
+        return _opaque(continuation, 64) and continuation != cursor and coverage == "partial" and reason == "more_pages"
+    if coverage == "complete":
+        return reason is None
+    return coverage in ("partial", "unsupported", "unavailable") and isinstance(reason, str) and reason != "more_pages"
+
+
+def browser_discovery(connection, operation, *arguments):
+    try:
+        report = request_extension(connection, f"browser/v2/{operation}", *arguments)
+    except LiveControlError as error:
+        if error.code == "abletonosc_error" and "Unknown OSC address:" in str(error):
+            raise LiveControlError("extension_unavailable", "Stage the Browser discovery hook and reload Live.") from error
+        raise
+    if not (isinstance(report, dict) and type(report.get("protocol")) is int
+            and report["protocol"] == DISCOVERY_PROTOCOL and _opaque(report.get("generation"), 32)
+            and _opaque(report.get("observation"), 64)
+            and report.get("scope") in DISCOVERY_SCOPES):
+        raise LiveControlError("unexpected_reply", "The hook returned an invalid Browser discovery identity.")
+    if operation == "page":
+        scope, limit, _, cursor, generation = arguments
+        valid = (_discovery_page(report, scope, limit, cursor)
+                 and (generation is None or report["generation"] == generation))
+    else:
+        item = report.get("item")
+        valid = _discovery_item(item) and item["id"] == arguments[0] and item["has_exact_reference"]
+    if not valid:
+        raise LiveControlError("unexpected_reply", "The hook returned an invalid Browser discovery response.")
+    return report
+
+
 def _extended_note(row):
     note_id, pitch, start, duration, velocity, mute, probability, deviation, release = row
     if (type(note_id) is not int or type(pitch) is not int or not 0 <= pitch <= 127
@@ -128,7 +180,8 @@ def _staged_sources(source):
     files = {song: song_text, manager: manager_text.replace(default_server, local_server)}
     scripts = {hook: "remote_script.py"}
     scripts.update({song.parent / name: name for name in
-                    ("remote_script_common.py", "remote_script_arrangement.py", "remote_script_browser.py", "remote_script_envelope.py",
+                    ("remote_script_common.py", "remote_script_arrangement.py", "remote_script_browser.py", "remote_script_discovery.py", "remote_script_envelope.py",
+                     "remote_script_native_load.py",
                      "remote_script_structure.py", "remote_script_warp.py")})
     for relative, name in scripts.items():
         if (source / relative).exists() or (source / relative).is_symlink():

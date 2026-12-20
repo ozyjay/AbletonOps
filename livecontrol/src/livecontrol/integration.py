@@ -25,6 +25,25 @@ class Bridge:
     def inspect(self) -> dict:
         return self._session.inspect()
 
+    def browser_page(self, *, scope=None, limit=None, parent=None, cursor=None, generation=None) -> dict:
+        return self._backend.browser_page(scope, limit, parent, cursor, generation)
+
+    def browser_resolve(self, item: str) -> dict:
+        return self._backend.browser_resolve(item)
+
+    def native_load_preview(self, item: str, track: str) -> dict:
+        return self._backend.native_load_preview(item, track)
+
+    def native_load_submit(self, plan_id: str, preview: dict) -> dict:
+        try:
+            return self._backend.native_load_submit(plan_id, preview)
+        except LiveControlError as error:
+            status = "rejected" if error.code == "extension_rejected" else "dispatch_unknown"
+            return {"status": status, "reason": str(error)}
+
+    def native_load_observe(self, plan_id: str, preview: dict) -> dict:
+        return self._backend.native_load_observe(plan_id, preview)
+
     def audio(self, track: int, scene: int) -> dict:
         return self._session.clip_properties(track, scene, "audio", None, None, False)
 

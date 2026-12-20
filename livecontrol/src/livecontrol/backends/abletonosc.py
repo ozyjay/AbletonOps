@@ -8,7 +8,7 @@ from ..backend import ArrangementClip, ClipRegion, Locator, Selection, is_flag, 
 from ..errors import LiveControlError
 from ..notes import Clip, Note, float32
 from ..osc import Connection, encode
-from .abletonosc_extensions import browser_observation, extended_midi, request_extension
+from .abletonosc_extensions import browser_discovery, browser_observation, extended_midi, request_extension
 
 
 def _unexpected(address):
@@ -49,6 +49,21 @@ class AbletonOSC:
 
     def browser_probe(self, scope, limit, positions):
         return browser_observation(self._connection, scope, limit, positions)
+
+    def browser_page(self, scope=None, limit=None, parent=None, cursor=None, generation=None):
+        return browser_discovery(self._connection, "page", scope, limit, parent, cursor, generation)
+
+    def browser_resolve(self, item):
+        return browser_discovery(self._connection, "resolve", item)
+
+    def native_load_preview(self, item, track):
+        return request_extension(self._connection, "native-load/v1/preview", item, track)
+
+    def native_load_submit(self, plan_id, preview):
+        return request_extension(self._connection, "native-load/v1/submit", plan_id, preview)
+
+    def native_load_observe(self, plan_id, preview):
+        return request_extension(self._connection, "native-load/v1/observe", plan_id, preview)
 
     def _property(self, address, indices=(), valid=is_number):
         values = self._connection.request(address, *indices, echo=indices)

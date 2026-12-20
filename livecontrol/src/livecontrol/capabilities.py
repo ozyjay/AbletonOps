@@ -36,7 +36,7 @@ def report():
         ("automation", "envelope read", "envelope set-point"),
         ("structure", "song structure"),
         ("devices", "device tree"),
-        ("browser", "browser probe"),
+        ("browser", "browser probe", "browser list", "browser resolve"),
         ("audio", "warp read", "warp add", "warp move"),
     )
     operations.extend({"area": area, "command": command, "status": "implemented",
@@ -55,7 +55,7 @@ def report():
         "audio": "fades, warp marker deletion, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
         "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
-        "browser": "consistent paginated discovery, exact item resolution and load verification",
+        "browser": "host qualification for paginated discovery and exact resolution, guarded loads and verification",
         "automation": "Arrangement envelope editing and Session curves beyond individual points",
         "arrangement": "locator creation and deletion, unwarped audio placement and timeline edits",
         "delivery": "freeze/flatten and automated per-track stem export",

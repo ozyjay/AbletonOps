@@ -366,3 +366,41 @@ The final root calls took about 193–239 ms end to end including CLI startup an
 The saved Set, Session inventory, selection, rack and extended source matched before the run, after probing and after restoring the original script. The Instruments view kept its existing Lead filter and the Set file retained its SHA-256. Tests ran with the transport stopped. Playback continuity, library-change detection, non-local availability and lifetime across Set switches still need checks. The private results establish visibility within a sampled branch. Exact live resolution, installed status and destination loadability require separate evidence.
 
 The wheel passed 116 installed tests. The checkout passed the 16 Remote Script tests and 58 SDK tests. The complexity scan matched the reviewed baseline. Evidence, staging outputs and the wheel are under `.local-checks/browser-feasibility-c37e18b8/`. [Browser UI reference](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)
+
+## 20 December 2026 Browser host and runtime discovery
+
+Windows, Live 12.4.17 Suite and Python 3.15.2. The candidate loopback hook ran on two copied Sets. Live's log
+verified both opens. The saved checksums matched their baselines. An Instruments cursor and item reference from
+`Browser Playback.als` were rejected after the switch to `Browser Switch.als`. The first four labels and their source
+keys matched across the two observations. The bridge issued a new session. `Current Project` returned zero private
+entries in both copies.
+
+With `Browser Switch.als` open and the transport stopped, the Plug-ins observation detected the temporary removal of
+the VST2 custom folder source. Both the earlier cursor and its first item reference were rejected. The same-Set
+observation then showed VST3 vendor folders directly at the root. This layout lacks the explicit format branch needed
+by the catalogue. The VST2 setting was restored. Live's Packs UI displayed `Granulator II` under `1 Update`, while
+the bounded private Packs sample ended at the item cap. That sample could not establish visibility or availability of the
+remote update. Packs and non-local availability remain outside protocol 2's supported scopes.
+
+On the Steinberg UR22C 44.1 kHz stereo Line capture, the detector saw the deliberate transport stops in both recordings.
+It found no gaps of 20 ms or longer below −70 dBFS during the 12.35-second baseline or the 13.13-second Browser block.
+The latter included 11 repeated Instruments listings and exact resolutions with Packs probes. Session inventory,
+extended source notes, selection and the saved file hash matched before and after. This check measures quiet gaps on the
+recorded output path. Evidence is in `.local-checks/browser-roadmap-20261220/`, including the two WAVs, the recorded
+request results and the before/after source-change observations.
+
+## 20 December 2026 guarded native insertion
+
+On the same Windows Live 12.4.17 Suite host, the Python Remote Script Track exposed `insert_device(name, index)`.
+A disposable Set had an added, empty top-level MIDI track named `Browser Fixture MIDI`. A preview on an audio
+track and submission with a different plan ID were rejected. The reviewed live Browser Analog entry resolved to one
+`UltraAnalog` device appended at position 1 on track 5. An independent device tree and Session inventory confirmed
+the append and unchanged clip occupancy. Live selected the inserted device and armed the target on the first test.
+
+A second copy started with Bass selected and the destination disarmed. The updated hook restored the target arm
+state in the insertion callback. A rehearsal dropped the successful host reply after one actual native call. LiveOps
+reported `dispatch_unknown`, rejected a repeated apply and verified the appended Analog from a fresh process. Live
+selected track 5 and its Analog device. An independent track read confirmed arm was false. The read-back also
+matched all other observed device chains and Session inventory. The native load plan binds the observed Set exchange,
+exact Browser item, target and pre-insertion state. Browser preset, rack, plug-in and Max for Live load routes require
+separate host evidence. [Evidence directory](../../.local-checks/browser-roadmap-20261220/)

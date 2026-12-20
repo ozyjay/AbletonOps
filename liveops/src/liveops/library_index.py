@@ -114,6 +114,13 @@ def _check_owner(db: sqlite3.Connection, owner: str) -> None:
         raise LibraryIndexError("This index belongs to another config filename. Choose a unique config basename.")
 
 
+def verify_index_owner(db: sqlite3.Connection, owner: str) -> int:
+    version = _schema_version(db)
+    if version == SCHEMA_VERSION:
+        _check_owner(db, owner)
+    return version
+
+
 def _root_state(db: sqlite3.Connection | None, root: LibraryRoot) -> sqlite3.Row | None:
     if db is None:
         return None
@@ -220,9 +227,7 @@ def search_index(path: Path, roots: list[LibraryRoot], query: str, asset_type: s
                 if db is not None:
                     with db:
                         db.execute("BEGIN")
-                        version = _schema_version(db)
-                        if version == SCHEMA_VERSION:
-                            _check_owner(db, owner)
+                        version = verify_index_owner(db, owner)
                         if version:
                             return _read_search(db, roots, query, asset_type, limit, offset, exact=exact)
                 return _read_search(None, roots, query, asset_type, limit, offset)

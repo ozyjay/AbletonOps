@@ -1,4 +1,4 @@
-from contextlib import closing, redirect_stderr, redirect_stdout
+from contextlib import closing, contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import os
@@ -11,6 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from liveops.cli import main
+from liveops.browser_index import finish_refresh, open_browser_index, start_refresh
+from liveops.browser_library import RefreshOutcome, refresh_browser
 from liveops.library import load_config
 from liveops.library_index import finish_scan, open_index, stage_assets, start_scan
 from liveops.library_scan import ScanReport, scan_assets
@@ -39,11 +41,76 @@ class LibraryTests(unittest.TestCase):
 
     def cli(self, action, *args, config=None):
         stdout, stderr = StringIO(), StringIO()
-        offline_actions = {"refresh", "search", "plan-load"}
+        offline_actions = {"refresh", "search", "plan-load", "browser-search"}
         config_args = ["--config", str(config or self.config)] if action in offline_actions else []
         with redirect_stdout(stdout), redirect_stderr(stderr):
             status = main(["library", action, *config_args, "--json", *args])
         return status, json.loads(stdout.getvalue())
+
+    def test_browser_catalogue_migrates_existing_index_and_retains_last_complete_refresh(self):
+        self.file("Analog.adv")
+        self.assertEqual(self.cli("refresh")[0], 0)
+        disk = self.cli("search", "analog")[1]
+        config = load_config(self.config)
+
+        class Bridge:
+            status = "complete"
+            second = True
+            altered = False
+
+            def browser_page(self, *, scope=None, limit=None, cursor=None, generation=None):
+                page = {"protocol": 2, "scope": "instruments", "observation": "host", "generation": "one",
+                        "coverage": "partial", "reason": "more_pages", "cursor": "next", "offset": 0}
+                item = {"id": "a", "name": "Analog", "folder": False, "source_key": "a",
+                        "has_exact_reference": True, "installation": "unknown", "loadability": "unknown"}
+                if cursor and self.status == "interrupted":
+                    raise KeyboardInterrupt
+                if cursor:
+                    return page | {"coverage": self.status, "reason": None, "cursor": None, "offset": 1,
+                                   "items": [item | {"id": "b", "source_key": "b"}]}
+                if generation and self.altered:
+                    return page | {"observation": "other", "items": [item]}
+                if not self.second:
+                    return page | {"coverage": "complete", "reason": None, "cursor": None, "items": [item]}
+                return page | {"items": [item]}
+
+        bridge = Bridge()
+
+        @contextmanager
+        def connect(_):
+            yield bridge
+
+        refresh = lambda: refresh_browser(config, "local", "instruments", connect=connect)
+        self.assertEqual(refresh()[0]["status"], "complete")
+        self.assertEqual(self.cli("search", "analog")[1], disk)
+        indexed = self.cli("browser-search", "analog")[1]["matches"]
+        self.assertEqual([match["name"] for match in indexed], ["Analog", "Analog"])
+        self.assertNotEqual(indexed[0]["id"], indexed[1]["id"])
+        combined = self.cli("search", "analog", "--include-browser", "--limit", "1")[1]
+        self.assertEqual(combined["matches"], disk["matches"])
+        self.assertEqual(combined["browser"]["next_offset"], 1)
+        for status, exit_code in (("partial", 1), ("interrupted", 130)):
+            bridge.status = status
+            self.assertEqual(refresh()[1], exit_code)
+            retained = self.cli("browser-search", "--id", indexed[0]["id"])[1]["matches"]
+            self.assertEqual([match["freshness"] for match in retained], ["stale"])
+        bridge.status = "complete"
+        bridge.altered = True
+        self.assertEqual(refresh()[0]["status"], "partial")
+        bridge.altered = False
+        bridge.second = False
+        self.assertEqual(refresh()[0]["status"], "complete")
+        used = self.cli("browser-search", "analog")[1]["matches"]
+        self.assertEqual(len(used), 1)
+        self.assertIn(used[0]["id"], {match["id"] for match in indexed})
+
+        with open_browser_index(config, writable=True) as earlier, open_browser_index(config, writable=True) as later:
+            start_refresh(earlier, "local", "instruments", "earlier", "1")
+            start_refresh(later, "local", "instruments", "later", "2")
+            self.assertTrue(finish_refresh(later, "local", "instruments", "later", RefreshOutcome("unavailable"), "3"))
+            self.assertFalse(finish_refresh(earlier, "local", "instruments", "earlier", RefreshOutcome("complete"), "4"))
+        retained = self.cli("browser-search", "analog")[1]["matches"]
+        self.assertEqual([match["id"] for match in retained], [used[0]["id"]])
 
     def test_cli_index_search_types_pagination_and_unchanged_source(self):
         files = [self.file("A/Kické_100%.WAV"), self.file("B/Kické_100%.WAV"),

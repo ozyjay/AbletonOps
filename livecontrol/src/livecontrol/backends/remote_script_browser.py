@@ -28,18 +28,21 @@ def _hint(item, property_name):
     return value if type(value) is bool else None
 
 
-def _entry(item, instance, scope):
+def _entry(item, instance, scope, include_source):
     name = getattr(item, "name", None)
     if not isinstance(name, str) or len(name.encode()) > NAME_BYTES:
         raise Rejected("Live did not supply a name within the observation budget.")
     uri = getattr(item, "uri", None)
     uri = uri if isinstance(uri, str) and 0 < len(uri) <= 4096 else None
-    return {
+    entry = {
         "name": name,
         "folder": _hint(item, "is_folder"),
         "loadable_hint": _hint(item, "is_loadable"),
         "uri_fingerprint": digest([instance, scope, uri]) if uri is not None else None,
     }
+    if include_source:
+        entry["source_key"] = digest([scope, uri]) if uri is not None else None
+    return entry
 
 
 def _parent_at(items, position, deadline):
@@ -53,11 +56,11 @@ def _parent_at(items, position, deadline):
     return item
 
 
-def _observe(root, positions, instance, scope, limit, deadline, result):
+def _observe(root, positions, instance, scope, limit, deadline, result, include_source):
     items = iter(root.children)
     for position in positions:
         parent = _parent_at(items, position, deadline)
-        result["parents"].append(_entry(parent, instance, scope))
+        result["parents"].append(_entry(parent, instance, scope, include_source))
         if monotonic() >= deadline:
             raise TimeoutError
         items = iter(parent.children)
@@ -74,7 +77,7 @@ def _observe(root, positions, instance, scope, limit, deadline, result):
             raise TimeoutError
         if len(result["items"]) == limit:
             return "partial", "item_limit"
-        entry = _entry(item, instance, scope)
+        entry = _entry(item, instance, scope, include_source)
         if monotonic() >= deadline:
             raise TimeoutError
         result["items"].append(entry)
@@ -89,8 +92,12 @@ def probe_browser(instance, scope, limit, positions):
             or any(type(position) is not int or not 1 <= position <= LIMIT for position in positions)):
         raise Rejected(f"Choose up to {DEPTH} Browser parent positions from 1 to {LIMIT}.")
 
+    return observe_browser(instance, scope, limit, positions)
+
+
+def observe_browser(instance, scope, limit, positions, deadline=None, *, include_source=False):
     start = monotonic()
-    deadline = start + WORK_SECONDS
+    deadline = start + WORK_SECONDS if deadline is None else deadline
     result = {"protocol": PROTOCOL, "session": instance, "scope": scope, "positions": positions,
               "parents": [], "items": []}
     try:
@@ -103,7 +110,7 @@ def probe_browser(instance, scope, limit, positions):
         elif monotonic() >= deadline:
             raise TimeoutError
         else:
-            coverage, reason = _observe(root, positions, instance, scope, limit, deadline, result)
+            coverage, reason = _observe(root, positions, instance, scope, limit, deadline, result, include_source)
     except TimeoutError:
         coverage, reason = "partial", "time_budget"
     except (ImportError, AttributeError, TypeError, RuntimeError):

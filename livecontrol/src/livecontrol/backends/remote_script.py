@@ -10,7 +10,9 @@ from functools import partial
 from .remote_script_arrangement import placement_plan, place_scenes
 from .remote_script_browser import probe_browser
 from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finite, note_record, object_id, session_clip
+from .remote_script_discovery import BrowserDiscovery
 from .remote_script_envelope import envelope_point, read_envelope
+from .remote_script_native_load import NativeBrowserLoads
 from .remote_script_structure import read_device_tree, read_structure, read_take_lanes
 from .remote_script_warp import edit_warp_marker, read_warp_markers
 
@@ -72,6 +74,8 @@ def register(handler):
     if handler.osc_server._local_addr[0] != "127.0.0.1":
         raise RuntimeError("LiveControl writes require loopback-only AbletonOSC.")
     edits = LiveEdits(handler.song)
+    browser = BrowserDiscovery(handler.song, edits.instance)
+    native_loads = NativeBrowserLoads(handler.song, browser)
 
     def callback(operation):
         def invoke(params):
@@ -99,6 +103,11 @@ def register(handler):
     handler.osc_server.add_handler(f"{PREFIX}/song/structure", callback(partial(read_structure, handler.song)))
     handler.osc_server.add_handler(f"{PREFIX}/device/tree", callback(partial(read_device_tree, handler.song)))
     handler.osc_server.add_handler(f"{PREFIX}/browser/v1/probe", callback(partial(probe_browser, edits.instance)))
+    handler.osc_server.add_handler(f"{PREFIX}/browser/v2/page", callback(browser.page))
+    handler.osc_server.add_handler(f"{PREFIX}/browser/v2/resolve", callback(browser.resolve))
+    handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/preview", callback(native_loads.preview))
+    handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/submit", callback(native_loads.submit))
+    handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/observe", callback(native_loads.observe))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/take-lanes", callback(partial(read_take_lanes, handler.song)))
     handler.osc_server.add_handler(f"{PREFIX}/warp/read", callback(partial(read_warp_markers, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/warp/edit", callback(partial(edit_warp_marker, handler.song, edits._target)))

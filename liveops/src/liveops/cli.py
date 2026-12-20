@@ -8,6 +8,8 @@ import sqlite3
 import sys
 
 from . import __version__
+from .browser_index import SCOPES as BROWSER_SCOPES, search_browser
+from .browser_library import refresh_browser
 from .capabilities import report
 from .inventory import scan
 from .library import DEFAULT_MAX_ENTRIES, ConfigError, load_config, refresh_library
@@ -17,6 +19,7 @@ from .load_plan import (
     NATIVE_DEVICE_CATEGORIES, LoadPlanError, inspect_destination, plan_load, plan_native_device,
     verify_device_load, verify_sample_load,
 )
+from .native_load import apply_native_insert, plan_native_insert, verify_native_insert
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import render_command
@@ -62,6 +65,9 @@ def _library_parser(commands) -> None:
     search.add_argument("--type", dest="asset_type", choices=TYPE_CHOICES, help="Filter by asset type.")
     search.add_argument("--limit", type=_integer("Page size", 1, 1000), default=100, help="Page size.")
     search.add_argument("--offset", type=_integer("Offset", 0), default=0, help="Skip this many matches.")
+    search.add_argument("--include-browser", action="store_true", help="Also search saved Browser observations.")
+    search.add_argument("--browser-profile", default="local", help="Browser host profile to search.")
+    search.add_argument("--browser-offset", type=_integer("Browser offset", 0), default=0)
     plan.add_argument("relative_path", help="Exact relative path from library search.")
     plan.add_argument("--set-title", required=True, help="Intended active Set title as shown in Live.")
     plan.add_argument("--track", required=True, help="Exact destination track name.")
@@ -70,10 +76,26 @@ def _library_parser(commands) -> None:
     plan.add_argument("--observed-set-title", help="Set title observed in Live when taking the inspection.")
     plan.add_argument("--expect-parameter", type=_preset_parameter, action="append", default=[],
                       help="Expected preset parameter as NAME=VALUE. Repeat for each value to check.")
+    _browser_parser(actions)
     _load_parser(actions)
 
 
+def _browser_parser(actions):
+    refresh = actions.add_parser("browser-refresh", help="Record a complete Browser snapshot from Live.")
+    search = actions.add_parser("browser-search", help="Search recorded Browser observations offline.")
+    for command in (refresh, search):
+        command.add_argument("--config", type=Path, help="Library TOML config path.")
+        command.add_argument("--profile", default="local", help="Local name for the Browser host profile.")
+        command.add_argument("--scope", choices=BROWSER_SCOPES, required=command is refresh)
+        command.add_argument("--json", action="store_true")
+    search.add_argument("query", nargs="?", default="")
+    search.add_argument("--id", help="Exact catalogue item ID.")
+    search.add_argument("--limit", type=_integer("Page size", 1, 1000), default=100)
+    search.add_argument("--offset", type=_integer("Offset", 0), default=0)
+
+
 def _load_parser(actions) -> None:
+    _native_insert_parser(actions)
     sample = actions.add_parser("plan-sample-load", help="Preview automated audio import through the sample bridge.")
     sample.add_argument("--config", type=Path)
     sample.add_argument("--root", required=True)
@@ -307,6 +329,39 @@ def _guided_plan(args: argparse.Namespace, config, root) -> dict:
     return result
 
 
+def _native_insert_parser(actions):
+    plan = actions.add_parser("plan-native-insert", help="Preview a qualified native instrument append.")
+    plan.add_argument("--profile", default="local")
+    plan.add_argument("--item", required=True, help="Catalogue item ID from browser-search.")
+    plan.add_argument("--track", required=True, help="Exact name of the destination MIDI track.")
+    plan.add_argument("--set-open-plan", type=Path, required=True)
+    apply = actions.add_parser("apply-native-insert", help="Submit the exact approved native instrument append once.")
+    verify = actions.add_parser("verify-native-insert", help="Read back the native instrument append.")
+    for command in (plan, apply, verify):
+        command.add_argument("--config", type=Path)
+        command.add_argument("--json", action="store_true")
+    for command in (apply, verify):
+        command.add_argument("--plan", type=Path, required=True)
+        command.add_argument("--expected-plan-id", required=True)
+
+
+def _native_insert_command(args):
+    config = load_config(args.config)
+    if args.action == "plan-native-insert":
+        return plan_native_insert(config, args.profile, args.item, args.track, args.set_open_plan), 0
+    apply = args.action == "apply-native-insert"
+    command = apply_native_insert if apply else verify_native_insert
+    result = command(config, args.plan, args.expected_plan_id)
+    return result, int(result["status"] != ("submitted" if apply else "verified"))
+
+
+def _browser_index_command(args):
+    config = load_config(args.config)
+    if args.action == "browser-refresh":
+        return refresh_browser(config, args.profile, args.scope)
+    return search_browser(config, args.profile, args.query, args.scope, args.id, args.limit, args.offset), 0
+
+
 def _indexed_command(args: argparse.Namespace) -> Outcome:
     config = load_config(args.config)
     roots = config.select(args.root)
@@ -318,14 +373,22 @@ def _indexed_command(args: argparse.Namespace) -> Outcome:
     if args.action == "plan-sample-load":
         return plan_sample_load(config, roots[0], args.relative_path, args.track, args.scene, args.set_open_plan), 0
     if args.action == "search":
-        return search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
-                            owner=config.filename), 0
+        result = search_index(config.index, roots, args.query, args.asset_type, args.limit, args.offset,
+                              owner=config.filename)
+        if args.include_browser:
+            result["browser"] = search_browser(config, args.browser_profile, args.query,
+                                               limit=args.limit, offset=args.browser_offset)
+        return result, 0
     raise UsageError("Unknown library action.")
 
 
 def _library_command(args: argparse.Namespace) -> Outcome:
     if args.action in {"refresh", "plan-load", "plan-sample-load", "search"}:
         return _indexed_command(args)
+    if args.action in {"browser-refresh", "browser-search"}:
+        return _browser_index_command(args)
+    if args.action in {"plan-native-insert", "apply-native-insert", "verify-native-insert"}:
+        return _native_insert_command(args)
     if args.action == "verify-load":
         result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
     elif args.action == "stage-sample-bridge":
@@ -371,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"liveops: {error}", file=sys.stderr)
         return 2
     except LoadPlanError as error:
-        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-sample-load",
+        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-native-insert", "plan-sample-load",
                                                           "stage-sample-bridge"} else "load_unverified")
         _print_json({"error": {"code": code, "message": str(error)}}, args.json)
         return 1

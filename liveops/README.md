@@ -76,6 +76,48 @@ Refresh publishes one complete snapshot per root. A successful refresh incorpora
 
 Refresh skips symlinks and junctions and reports them. Descendant skips allow the rest of the root to publish. Roots reached through a link are unavailable to the scan. `--max-entries` defaults to 1,000,000 filesystem entries per root. Refresh reports all issue counts and up to 100 issue details per root. It exits `0` when all selected roots complete, `1` on incomplete scans or index errors, `2` on invalid usage or configuration, and `130` on Ctrl+C. Both commands print indented JSON by default and compact JSON with `--json`.
 
+### Discover and search Live's Browser
+
+With the LiveControl Browser discovery hook staged and Live running, refresh a complete scope into the same
+config-owned SQLite index used for filesystem searches. Instruments covers the direct root entries. Plug-ins covers
+observed VST and VST3 device leaves under explicitly identified format branches.
+
+```powershell
+liveops library browser-refresh --config library.toml --scope instruments --json
+liveops library browser-refresh --config library.toml --scope plugins --json
+liveops library browser-search 'Ozone Imager' --config library.toml --scope plugins --json
+liveops library search 'Analog' --config library.toml --include-browser --json
+```
+
+Both search routes work with Live closed. `browser-search --id '<catalogue ID>'` selects one recorded item.
+Use `--profile` to name another host profile and `search --browser-profile` to select it in combined results.
+In combined results, Browser pagination uses `--browser-offset`. A partial or unavailable refresh keeps the last
+complete observations and marks them stale. Observed visibility, local installation and destination loadability are
+reported separately. The Browser tables have their own schema version and are an additive extension of the existing
+index. Older LiveOps builds that support index version 2 can still search and refresh filesystem snapshots in the
+same file.
+
+### Append the qualified native instrument
+
+The Windows Live 12.4.17 host check covers Analog on a stopped, disarmed Set and an ungrouped MIDI track with
+no instrument. Start from an observed [saved Set open](#open-a-saved-set) and the exact Analog catalogue ID. Live
+can select the destination track and appended device. The bridge restores the target's disarmed state if Live arms
+it during insertion.
+
+```powershell
+liveops library plan-native-insert --config library.toml --item '<catalogue ID>' `
+    --track 'Instrument MIDI' --set-open-plan .\open.json --json > .\analog-preview.json
+liveops library apply-native-insert --config library.toml --plan .\analog-preview.json `
+    --expected-plan-id '<reviewed ID>' --json
+liveops library verify-native-insert --config library.toml --plan .\analog-preview.json `
+    --expected-plan-id '<reviewed ID>' --json
+```
+
+Review the exact preview before submission. After `dispatch_unknown`, use `verify-native-insert` to inspect the
+effect. Submissions are recorded in the config-owned index and a pending attempt blocks another append on that Set
+within the same index. A bridge restart or Set switch requires independent reconciliation. Guided loads remain
+available for presets, racks, plug-ins and Max for Live. [Host verification](../livecontrol/docs/verification.md#20-december-2026-guarded-native-insertion)
+
 ## Preview a guided library load
 
 Use `library search` to get the root name and exact `relative_path`, then preview the intended Set and destination. Give samples an empty Session scene and use a compatible device chain for presets and racks.

@@ -1,0 +1,123 @@
+"""The Browser extension of LiveOps' config-owned SQLite index."""
+
+from contextlib import contextmanager
+import json
+import sqlite3
+
+from .library_index import LibraryIndexError, open_index, verify_index_owner
+
+
+VERSION = 1
+SCOPES = ("instruments", "plugins")
+SCHEMA = (
+    "CREATE TABLE browser_schema (version INTEGER NOT NULL)",
+    """CREATE TABLE browser_scopes (
+        profile TEXT NOT NULL, scope TEXT NOT NULL, attempt TEXT NOT NULL,
+        status TEXT NOT NULL, reason TEXT, attempted_at TEXT NOT NULL, completed_at TEXT,
+        protocol INTEGER, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (profile, scope)
+    )""",
+    """CREATE TABLE browser_items (
+        profile TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL,
+        name TEXT NOT NULL, path TEXT NOT NULL, label TEXT NOT NULL, folded TEXT NOT NULL,
+        kind TEXT NOT NULL, format TEXT, source_key TEXT, PRIMARY KEY (profile, scope, id)
+    )""",
+    "CREATE INDEX browser_item_order ON browser_items (profile, scope, folded, id)",
+)
+
+
+def _schema(db):
+    if db is None or not db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'browser_schema'").fetchone():
+        return False
+    versions = db.execute("SELECT version FROM browser_schema").fetchall()
+    if len(versions) != 1 or versions[0][0] != VERSION:
+        raise LibraryIndexError("Unsupported LiveOps Browser index schema.")
+    return True
+
+
+@contextmanager
+def open_browser_index(config, *, writable=False, recover=False):
+    with open_index(config.index, writable=writable, recover=recover, owner=config.filename, roots=config.roots) as db:
+        if db is not None and writable:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if not _schema(db):
+                    for statement in SCHEMA:
+                        db.execute(statement)
+                    db.execute("INSERT INTO browser_schema VALUES (?)", (VERSION,))
+        if db is not None and not writable:
+            with db:
+                db.execute("BEGIN")
+                verify_index_owner(db, config.filename)
+                yield db if _schema(db) else None
+        else:
+            yield db
+
+
+def start_refresh(db, profile, scope, attempt, timestamp):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("""INSERT INTO browser_scopes (profile, scope, attempt, status, attempted_at)
+                      VALUES (?, ?, ?, 'scanning', ?) ON CONFLICT(profile, scope) DO UPDATE SET
+                      attempt = excluded.attempt, status = 'scanning', reason = NULL, attempted_at = excluded.attempted_at""",
+                   (profile, scope, attempt, timestamp))
+
+
+def finish_refresh(db, profile, scope, attempt, outcome, timestamp):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        written = db.execute("""UPDATE browser_scopes SET status = ?, reason = ?
+                                WHERE profile = ? AND scope = ? AND attempt = ? AND status = 'scanning'""",
+                             (outcome.status, outcome.reason, profile, scope, attempt)).rowcount
+        if written and outcome.status == "complete":
+            db.execute("DELETE FROM browser_items WHERE profile = ? AND scope = ?", (profile, scope))
+            db.executemany("INSERT INTO browser_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                           ((profile, scope, item.id, item.name, json.dumps(item.path), item.label,
+                             item.label.casefold(), item.kind, item.format, item.source_key) for item in outcome.items))
+            db.execute("""UPDATE browser_scopes SET completed_at = ?, protocol = ?, count = ?
+                          WHERE profile = ? AND scope = ?""",
+                       (timestamp, outcome.protocol, len(outcome.items), profile, scope))
+    return bool(written)
+
+
+def _coverage(db, profile):
+    states = ({row["scope"]: dict(row) for row in db.execute(
+        """SELECT scope, status AS last_attempt_status, attempted_at AS last_attempt_at, reason,
+                  completed_at AS last_complete_at, count AS indexed_items, protocol
+           FROM browser_scopes WHERE profile = ?""", (profile,))} if db is not None else {})
+    results = []
+    for scope in SCOPES:
+        state = states.get(scope, {"scope": scope, "last_attempt_status": None, "last_attempt_at": None,
+                                   "reason": None, "last_complete_at": None, "indexed_items": 0, "protocol": None})
+        freshness = "unindexed"
+        if state["last_complete_at"] is not None:
+            freshness = "fresh" if state["last_attempt_status"] == "complete" else "stale"
+        results.append(state | {"profile": profile, "freshness": freshness, "source": "live_browser"})
+    return results
+
+
+def _search(db, profile, query, scope, item_id, limit, offset):
+    scopes = _coverage(db, profile)
+    matches = []
+    if db is not None:
+        rows = db.execute("""SELECT scope, id, name, path, kind, format, source_key
+                             FROM browser_items WHERE profile = ? AND (? IS NULL OR scope = ?)
+                             AND ((? IS NOT NULL AND id = ?) OR (? IS NULL AND instr(folded, ?) > 0))
+                             ORDER BY scope, folded, id LIMIT ? OFFSET ?""",
+                          (profile, scope, scope, item_id, item_id, item_id, query.casefold(), limit + 1, offset))
+        indexed = {state["scope"]: state for state in scopes}
+        for row in rows:
+            state = indexed[row["scope"]]
+            matches.append(dict(row) | {"path": json.loads(row["path"]), "profile": profile, "source": "live_browser",
+                                        "freshness": state["freshness"], "observed_at": state["last_complete_at"],
+                                        "visibility": "observed", "installation": "unknown", "loadability": "unknown"})
+    return {"scopes": scopes, "matches": matches[:limit], "next_offset": offset + limit if len(matches) > limit else None}
+
+
+def search_browser(config, profile, query="", scope=None, item_id=None, limit=100, offset=0):
+    for recover in (False, True):
+        try:
+            with open_browser_index(config, recover=recover) as db:
+                return _search(db, profile, query, scope, item_id, limit, offset)
+        except sqlite3.OperationalError as error:
+            if recover or error.sqlite_errorcode != sqlite3.SQLITE_READONLY_ROLLBACK:
+                raise
