@@ -3,6 +3,12 @@ name: livecontrol-session
 description: Use the livecontrol CLI to inspect an open Ableton Set, read Session MIDI, or create and verify a requested clip variation.
 ---
 
+## Choose the operation
+
+- **Edit a device already on a track.** Use `device list` or `device tree` to identify it, then use `device parameters` and `device set` for its parameters. For a new device or rack, check LiveOps' installed capabilities and the [device loading routes](../../../../liveops/README.md#append-a-qualified-browser-resource). Automated loads require a qualified exact item and destination. Use a guided Live drop when those checks leave no automated route.
+- **Load a library Live Clip (`.alc`).** Use `liveops library search --type clip --json` with the name to resolve the source. Check the installed capabilities for a Live Clip import. If unavailable, confirm the exact track and scene and guide the operator to drag the clip from Live's Browser directly onto that Session slot. Check that the target track has no clips or devices when the musician wants the bundled device chain. After the drop, use `clip read` and `device list` or `device tree` to verify the clip and rack. `clip duplicate` operates on a source already in the Set and copies the clip itself.
+- **Create new MIDI from notes.** Use `clip create` with a validated notes JSON file and an existing empty destination slot. This command needs no source clip when the musician supplies new notes. Check the instrument mapping when the notes are intended to play a particular device. Use the variation steps below for changes derived from an existing clip.
+
 ## Observe before proposing a variation
 
 1. Identify the open Set. Run doctor, then inspect, one call at a time. Check the results. Report observed tracks and occupied slots. Resolve the exact MIDI track, occupied source and requested empty destination. Stop on ambiguity, occupancy or an absent scene. Keep all other slots and tracks unchanged.
