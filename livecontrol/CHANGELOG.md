@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.6.0...livecontrol-v0.6.1) (2026-12-20)
+
+* Verify guarded Browser and explicit device appends, including changed selection, uncertain dispatch, independent read-back and replay rejection.
+
 ## [0.6.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.5.0...livecontrol-v0.6.0) (2026-12-20)
 
 
