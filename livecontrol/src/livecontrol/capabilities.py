@@ -58,7 +58,7 @@ def report():
         "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
         "browser": "wider Browser coverage and qualification of additional device and preset identities",
         "automation": "Arrangement envelope editing and Session curves beyond individual points",
-        "arrangement": "unwarped audio placement, clip moves and trims, section duplication",
+        "arrangement": "unwarped placement for trimmed clips and mismatched spans, clip moves and trims, section duplication",
         "delivery": "freeze/flatten and delivery through additional formats and hardware outputs",
     }
     return {

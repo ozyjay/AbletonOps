@@ -104,6 +104,8 @@ def _content(clip):
     if clip.is_midi_clip:
         return digest(sorted(note_record(note)[1:] for note in clip.get_all_notes_extended())), region, ()
     properties = [clip.file_path, clip.warping, clip.gain, clip.pitch_coarse, clip.pitch_fine]
+    if not clip.warping:
+        return digest([*properties, clip.sample_rate, clip.sample_length]), region, ()
     # Live appends a computed endpoint after the editable markers.
     return digest(properties), region, tuple(marker_pairs(clip)[:-1])
 
@@ -120,9 +122,22 @@ def _matches_content(clip, expected):
                     for actual, wanted in zip(pair, original)))
 
 
+def _unwarped_tempo(song, clip, span):
+    tempo = song.tempo
+    parameter = song.master_track.mixer_device.song_tempo
+    if (not finite(tempo) or tempo <= 0 or int(parameter.automation_state) != 0
+            or song.tempo_follower_enabled or song.is_ableton_link_enabled):
+        raise Rejected("Unwarped placement requires a fixed, unautomated Set tempo with Link and Tempo Follower off.")
+    if (clip.looping or clip.start_marker != 0 or clip.loop_start != 0
+            or not finite(clip.sample_rate) or clip.sample_rate <= 0 or not finite(clip.loop_end)
+            or not isclose(clip.loop_end, clip.sample_length / clip.sample_rate, rel_tol=0, abs_tol=1e-6)):
+        raise Rejected("Choose an unwarped Session clip that plays the whole sample from its start.")
+    if not isclose(span, clip.loop_end * tempo / 60, rel_tol=0, abs_tol=1e-6):
+        raise Rejected("The unwarped source playback duration does not fit Live's native copy span at this tempo.")
+    return tempo
+
+
 def _span(clip):
-    if clip.is_audio_clip and not clip.warping:
-        raise Rejected("Scene placement requires warped audio or MIDI clips so the planned span is in song beats.")
     if clip.looping and clip.start_marker != clip.loop_start:
         raise Rejected("A looped source must start at its loop start to preview one loop at the destination.")
     if not finite(clip.length) or clip.length <= 0:
@@ -135,14 +150,17 @@ def _check_overlap(track_name, ranges, start, end):
         raise Rejected(f"The planned span {start:g} to {end:g} overlaps a clip on {track_name!r}.")
 
 
-def _operation(track, index, scene, scene_index, start, clip):
+def _operation(song, track, index, scene, scene_index, start, clip):
     if track.is_frozen or not callable(getattr(track, "duplicate_clip_to_arrangement", None)):
         raise Rejected(f"Track {track.name!r} cannot receive a native Arrangement copy.")
-    end = start + _span(clip)
+    span = _span(clip)
+    end = start + span
     if not finite(end) or end <= start:
         raise Rejected("The clip span cannot be represented at the destination beat.")
     output = {"track": track.name, "track_index": index + 1, "scene": scene_index + 1,
               "scene_name": scene.name, "name": clip.name, "start_beat": start, "end_beat": end}
+    if clip.is_audio_clip and not clip.warping:
+        output.update(tempo_bpm=_unwarped_tempo(song, clip, span), sample_duration_seconds=clip.loop_end)
     return Placement(track, clip, _content(clip), output)
 
 
@@ -164,7 +182,7 @@ def placement_plan(song, identity, sections):
             if not slot.has_clip:
                 skipped.append({"track_index": index + 1, "scene": scene_index + 1, "beat": start})
                 continue
-            operation = _operation(track, index, scene, scene_index, start, slot.clip)
+            operation = _operation(song, track, index, scene, scene_index, start, slot.clip)
             end = operation.output["end_beat"]
             if index not in timelines:
                 timelines[index] = _timeline(track)
@@ -203,6 +221,9 @@ def place_scenes(song, identity, sections, revision):
             before = _timeline(operation.track)
             start, end = operation.output["start_beat"], operation.output["end_beat"]
             _check_overlap(operation.output["track"], (row[1:] for row in before.values()), start, end)
+            if ("tempo_bpm" in operation.output
+                    and _unwarped_tempo(song, operation.source, end - start) != operation.output["tempo_bpm"]):
+                raise RuntimeError("The fixed Set tempo changed before copying an unwarped clip.")
             result = operation.track.duplicate_clip_to_arrangement(operation.source, start)
             _verify_copy(operation, before, result)
         except Exception as error:

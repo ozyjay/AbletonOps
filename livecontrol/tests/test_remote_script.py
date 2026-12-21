@@ -477,6 +477,10 @@ class RemoteScript(CLIHarness):
             track = server.native_song.tracks[1]
             track.clip_slots[0] = SimpleNamespace(has_clip=True, clip=audio)
             audio.warping = False
+            server.native_song.tempo = 124.0
+            server.native_song.tempo_follower_enabled = server.native_song.is_ableton_link_enabled = False
+            server.native_song.master_track.mixer_device = SimpleNamespace(
+                song_tempo=SimpleNamespace(automation_state=0))
             self.call(*args, code="extension_rejected")
             audio.warping = True
             track.is_frozen = True
@@ -498,6 +502,44 @@ class RemoteScript(CLIHarness):
             self.assertEqual(self.call(*args, code="placement_unverified")["error"]["cause"], "extension_timeout")
             self.assertEqual(self.call(*args)["status"], "verified")
             self.assertEqual(track.arrangement_clips[0].file_path, audio.file_path)
+
+    def test_unwarped_placement_verifies_the_full_sample_at_fixed_tempo(self):
+        args = ("arrangement", "place-scenes", "--section", "1", "8")
+        address = f"{PREFIX}/arrangement/place"
+        with ExtensionDouble(self.listener) as server:
+            song = server.native_song
+            song.tempo = 124.0
+            song.tempo_follower_enabled = song.is_ableton_link_enabled = False
+            parameter = SimpleNamespace(automation_state=0)
+            song.master_track.mixer_device = SimpleNamespace(song_tempo=parameter)
+            track = song.tracks[1]
+            audio = NativeAudio("Test Signal")
+            audio.warping = audio.looping = False
+            audio.loop_end = 2
+            del audio.warp_markers
+            track.clip_slots[0] = SimpleNamespace(has_clip=True, clip=audio)
+            self.assertIn("native copy span", self.call(*args, code="extension_rejected")["error"]["message"])
+            song.tempo = 120.0
+            parameter.automation_state = 2
+            self.assertIn("fixed", self.call(*args, code="extension_rejected")["error"]["message"])
+            parameter.automation_state = 0
+            audio.loop_end = 1.5
+            self.assertIn("whole sample", self.call(*args, code="extension_rejected")["error"]["message"])
+            audio.loop_end = 2
+            plan = self.call(*args, "--dry-run")["placements"][1]
+            self.assertEqual((plan["end_beat"], plan["tempo_bpm"], plan["sample_duration_seconds"]), (12, 120, 2))
+
+            def change_tempo(peer, params):
+                song.tempo = 124.0
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, change_tempo)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(track.arrangement_clips, [])
+            self.assertEqual(server.native.arrangement_clips, [])
+            song.tempo = 120.0
+            self.assertEqual(self.call(*args)["placements"][1], plan)
+            self.assertEqual(track.arrangement_clips[0].loop_end, 2)
 
     def test_warped_placement_checks_preview_and_copied_markers(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8")

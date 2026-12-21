@@ -515,3 +515,22 @@ was unchanged. The isolated wheel repeated the host check through its installed
 `livecontrol.exe`. [Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_cue_trial_h.json) ·
 [Installed transcript](../../.local-checks/arrangement-20261221/arrangement_cue_installed.json) ·
 [Ableton locator reference](https://www.ableton.com/en/manual/arrangement-view/#launching-the-arrangement-with-locators)
+
+## 21 December 2026 unwarped Session placement
+
+On Windows Live 12.4.17 Suite, a disposable Session clip referenced a 96,000-frame
+48 kHz WAV with Warp off, starting at sample time zero. Live's native copy
+used the Session clip's four-beat length. At the fixture's original 124 BPM,
+that would cover about 1.93548 seconds of a 2-second sample. The guarded command
+rejected the section before any of its clips were written. At a fixed 120 BPM,
+the preview and apply reported four beats and two seconds for the audio clip.
+Independent native read-back found the copy at beats 40–44 with Warp off and
+the full two-second playback region. The two MIDI clips in the scene occupied
+the same planned song range.
+
+The isolated wheel reproduced the result through its installed executable.
+The temporary clips were removed and the original tempo, playhead and installed
+hook were restored. The disposable saved Set hash matched the baseline.
+[Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_unwarped_cli_a.json) ·
+[Installed transcript](../../.local-checks/arrangement-20261221/arrangement_unwarped_installed.json) ·
+[Live clip placement API](https://docs.cycling74.com/apiref/lom/track/#duplicate_clip_to_arrangement)

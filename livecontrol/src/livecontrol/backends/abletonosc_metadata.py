@@ -9,7 +9,7 @@ TARGET: BackendTarget = {
 LIMITATIONS = {"clip shift": "Without --in-place, rebuilds selected notes using five MIDI fields.",
                "clip duplicate": "Verifies MIDI notes or audio path and playback bounds.",
                "clip read --extended": "Reads note IDs, probability, velocity deviation and release velocity. MPE curves are verified from saved Sets.",
-               "arrangement place-scenes": "Copies MIDI or warped audio onto the source track in a stopped Set. Looped sources must start at the loop start.",
+               "arrangement place-scenes": "Copies clips onto the source track in a stopped Set. Looped sources must start at the loop start. Unwarped clips require whole samples and a compatible fixed tempo.",
                "arrangement add-locator": "Uses a bar start in stopped Arrangement View with Global Launch Quantization set to None or 1 Bar.",
                "arrangement delete-locator": "Checks the exact name and beat against the stopped Arrangement insertion position.",
                "envelope set-point": "Edits one continuous Session parameter at a time and compares events across the clip's playback markers and loop."}
