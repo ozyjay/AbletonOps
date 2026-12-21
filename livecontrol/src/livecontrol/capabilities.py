@@ -42,7 +42,7 @@ def report():
         ("structure", "song structure"),
         ("devices", "device tree"),
         ("browser", "browser probe", "browser list", "browser resolve"),
-        ("audio", "warp read", "warp add", "warp move"),
+        ("audio", "warp read", "warp add", "warp move", "warp delete"),
     )
     operations.extend({"area": area, "command": command, "status": "implemented",
                        "requires": "LiveControl Remote Script hook"}
@@ -57,7 +57,7 @@ def report():
         "structure": "track and scene reorder, group edits, return and master writes",
         "midi": "merging per-note expression and clip envelopes, splitting sustained notes, and clearing groove assignments",
         "capture": "Arrangement and overdub capture read-back, comp selection edits",
-        "audio": "fades, warp marker deletion, sample replacement and relinking",
+        "audio": "fades, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
         "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
         "browser": "wider Browser coverage and qualification of additional device and preset identities",

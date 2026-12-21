@@ -648,3 +648,15 @@ their baselines, and the temporary merged copy was removed. The notes-only
 workflow creates fresh notes from readable MIDI data.
 [Checkout transcript](../../.local-checks/midi-transform-20261221/native_merge_cli_a.json) ·
 [Installed transcript](../../.local-checks/midi-transform-20261221/native_merge_installed.json)
+
+## 21 December 2026 interior warp marker deletion
+
+On Windows Live 12.4.17 Suite, the checkout and isolated wheel each rejected
+deletion of the first and last visible markers on the disposable Session WAV.
+They previewed and removed the interior anchor at clip beat 2 and sample time
+1 second. The independent inventory showed four surviving visible anchors
+at the original beats and sample times, the same source path and the same
+start, end and loop markers. The temporary clip was removed.
+[Checkout transcript](../../.local-checks/midi-transform-20261221/native_warp_delete_cli_a.json) ·
+[Installed transcript](../../.local-checks/midi-transform-20261221/native_warp_delete_installed.json) ·
+[Live warp marker API](https://docs.cycling74.com/apiref/lom/clip/#remove_warp_marker)

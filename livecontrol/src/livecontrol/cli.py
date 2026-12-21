@@ -182,15 +182,16 @@ def add_hook_commands(commands):
 
     warp = commands.add_parser("warp", help="inspect and edit Session audio warp markers")
     edits = warp.add_subparsers(dest="action", required=True)
-    for name in ("read", "add", "move"):
+    for name in ("read", "add", "move", "delete"):
         edit = edits.add_parser(name)
         add_track_selector(edit)
         edit.add_argument("--scene", required=True, type=int)
         edit.add_argument("--json", action="store_true")
         if name != "read":
-            edit.add_argument("--beat", type=float, required=name == "move")
-            edit.add_argument("--sample-seconds" if name == "add" else "--to-beat", dest="destination",
-                              type=float, required=True)
+            edit.add_argument("--beat", type=float, required=name != "add")
+            if name != "delete":
+                edit.add_argument("--sample-seconds" if name == "add" else "--to-beat", dest="destination",
+                                  type=float, required=True)
             edit.add_argument("--dry-run", action="store_true")
 
 

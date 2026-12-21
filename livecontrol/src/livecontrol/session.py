@@ -617,7 +617,7 @@ class Session:
             return {**location, "file_path": data["file_path"], "playback_region": data["playback_region"],
                     "markers": [{"beat": marker[0], "sample_seconds": marker[1], "hidden": index == len(markers) - 1}
                                 for index, marker in enumerate(markers)]}
-        if not is_number(destination) or (beat is not None and not is_number(beat)):
+        if not is_number(beat if action == "delete" else destination) or (beat is not None and not is_number(beat)):
             raise LiveControlError("usage", "Warp marker beats and sample seconds must be finite.")
         args = (slot, action, beat, destination)
         preview = self.backend.edit_warp_marker(*args, None)
@@ -634,7 +634,9 @@ class Session:
                 raise
             raise LiveControlError("warp_unverified", "Read the warp markers before retrying.",
                                    **result, cause=error.code, detail=str(error)) from error
-        if applied.get("status") != "verified" or not isinstance(applied.get("marker"), dict):
+        valid_marker = ("marker" in applied and applied["marker"] is None
+                        if action == "delete" else isinstance(applied.get("marker"), dict))
+        if applied.get("status") != "verified" or not valid_marker:
             raise LiveControlError("warp_unverified", "Live reported a different marker list or playback region.",
                                    **result, observed=applied.get("markers"))
         return {"status": "verified", **result, "marker": applied["marker"]}

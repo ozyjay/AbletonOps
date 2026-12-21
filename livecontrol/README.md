@@ -126,7 +126,7 @@ livecontrol warp add --track 'Audio' --scene 1 --sample-seconds 1 --dry-run --js
 livecontrol warp move --track 'Audio' --scene 1 --beat 2 --to-beat 2.25 --dry-run --json
 ```
 
-`song structure` reports track order, parent groups, returns and Main. `arrangement take-lanes` lists the source takes and the main lane, with Arrangement spans and audio paths for comparison before and after a comp edit in Live. `warp add` uses the clip’s current mapping when `--beat` is omitted. `warp move` addresses an interior marker by its existing beat and keeps its sample position fixed. `warp read` identifies Live’s hidden endpoint separately from the visible markers.
+`song structure` reports track order, parent groups, returns and Main. `arrangement take-lanes` lists the source takes and the main lane, with Arrangement spans and audio paths for comparison before and after a comp edit in Live. `warp add` uses the clip’s current mapping when `--beat` is omitted. `warp move` addresses an interior marker by its existing beat and keeps its sample position fixed. `warp delete --track-index 3 --scene 1 --beat 2 --dry-run --json` previews deletion of the exact interior marker while protecting the first and last visible anchors. `warp read` identifies Live’s hidden endpoint separately from the visible markers.
 
 ### Browser feasibility probe
 

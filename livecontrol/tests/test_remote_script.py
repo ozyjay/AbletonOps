@@ -99,6 +99,10 @@ class NativeAudio(NativeClip):
         marker = next(marker for marker in self.warp_markers if marker.beat_time == beat)
         marker.beat_time += delta
 
+    def remove_warp_marker(self, beat):
+        marker = next(marker for marker in self.warp_markers if marker.beat_time == beat)
+        self.warp_markers.remove(marker)
+
 
 class NativeTrack:
     is_frozen = False
@@ -1210,6 +1214,36 @@ class RemoteScript(CLIHarness):
             read = f"{PREFIX}/warp/read"
             server.next(read, lambda peer, params: peer.reply(read, (params[0], "ok", '{"markers":[[]]}')))
             self.call("warp", "read", *args, code="unexpected_reply")
+
+    def test_warp_delete_preserves_outer_anchors_and_rechecks_marker_identity(self):
+        slot_options = ("--track", "Audio", "--scene", 1)
+        args = ("warp", "delete", *slot_options, "--beat", 1)
+        address = f"{PREFIX}/warp/edit"
+        with ExtensionDouble(self.listener) as server:
+            clip = NativeAudio("Warped Test")
+            server.native_song.tracks[1].clip_slots[0] = SimpleNamespace(has_clip=True, clip=clip)
+            before = self.call("warp", "read", *slot_options)
+            self.call(*args[:-1], 0, code="extension_rejected")
+            self.call(*args[:-1], 3, code="extension_rejected")
+            self.call(*args[:-1], 4, code="extension_rejected")
+            preview = self.call(*args, "--dry-run")
+            self.assertEqual(preview["before"], {"beat": 1, "sample_seconds": 0.5})
+            self.assertIsNone(preview["after"])
+            self.assertEqual(self.call("warp", "read", *slot_options), before)
+
+            def stale(peer, params):
+                clip.warp_markers[1].sample_time = 0.7
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, stale, offset=2)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(len(clip.warp_markers), 4)
+            clip.warp_markers[1].sample_time = 0.5
+            self.assertEqual(self.call(*args)["status"], "verified")
+            after = self.call("warp", "read", *slot_options)
+            self.assertEqual(after["markers"], before["markers"][:1] + before["markers"][2:])
+            self.assertEqual(after["playback_region"], before["playback_region"])
+            self.assertEqual(after["file_path"], before["file_path"])
 
     def test_read_take_lanes_and_group_structure(self):
         with ExtensionDouble(self.listener) as server:
