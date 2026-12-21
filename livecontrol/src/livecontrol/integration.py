@@ -37,6 +37,11 @@ class Bridge:
     def browser_load_preview(self, item: str, track: str) -> dict:
         return self._backend.browser_load_preview(item, track)
 
+    def observe_live_clip(self, path: Path, track_index: int, scene: int, *, read_back: bool = False) -> dict:
+        if track_index < 1 or scene < 1:
+            raise LiveControlError("usage", "Track and scene positions start at one.")
+        return self._backend.observe_live_clip(path, track_index, scene, read_back)
+
     def native_load_submit(self, plan_id: str, preview: dict) -> dict:
         try:
             return self._backend.native_load_submit(plan_id, preview)

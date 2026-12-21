@@ -13,6 +13,7 @@ from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finit
 from .remote_script_discovery import BrowserDiscovery
 from .remote_script_envelope import envelope_point, read_envelope
 from .remote_script_device_load import DeviceLoads
+from .remote_script_live_clip import observe_live_clip
 from .remote_script_structure import read_device_tree, read_structure, read_take_lanes
 from .remote_script_warp import edit_warp_marker, read_warp_markers
 
@@ -109,6 +110,8 @@ def register(handler):
     handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/submit", callback(device_loads.submit))
     handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/observe", callback(device_loads.observe))
     handler.osc_server.add_handler(f"{PREFIX}/browser-load/v1/preview", callback(device_loads.browser_preview))
+    handler.osc_server.add_handler(f"{PREFIX}/live-clip/v1/observe",
+                                   callback(partial(observe_live_clip, handler.song, edits.instance)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/take-lanes", callback(partial(read_take_lanes, handler.song)))
     handler.osc_server.add_handler(f"{PREFIX}/warp/read", callback(partial(read_warp_markers, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/warp/edit", callback(partial(edit_warp_marker, handler.song, edits._target)))

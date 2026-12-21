@@ -79,9 +79,14 @@ def _opened_file(lines):
         if not marker:
             continue
         match = LOADING.fullmatch(event)
-        if match or event.startswith(DOCUMENT_TRANSITIONS):
-            candidate = Path(match[1]) if match else None
+        if event.startswith(DOCUMENT_TRANSITIONS):
+            candidate = None
             completed = None
+            loaded = exchanging = False
+        elif match:
+            # Live also loads documents for resources such as the default MIDI
+            # track. A bare load does not exchange the active Set.
+            candidate = Path(match[1])
             loaded = exchanging = False
         elif event.startswith("Loaded document was created by Ableton Live "):
             loaded = candidate is not None

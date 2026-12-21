@@ -18,6 +18,7 @@ from .library import DEFAULT_MAX_ENTRIES, ConfigError, load_config, refresh_libr
 from .library_index import LibraryIndexError, search_index
 from .library_scan import TYPE_CHOICES
 from .library_setup import SETUP_ROOTS, setup_library
+from .live_clip_load import apply_live_clip_load, plan_live_clip_load, verify_live_clip_load
 from .load_plan import (
     NATIVE_DEVICE_CATEGORIES, LoadPlanError, inspect_destination, plan_load, plan_native_device,
     verify_device_load, verify_sample_load,
@@ -129,6 +130,7 @@ def _browser_parser(actions):
 def _load_parser(actions) -> None:
     _device_load_parser(actions, "native-insert", "qualified native instrument")
     _device_load_parser(actions, "browser-load", "qualified Browser resource")
+    _live_clip_parser(actions)
     sample = actions.add_parser("plan-sample-load", help="Preview automated audio import through the sample bridge.")
     sample.add_argument("--config", type=Path)
     sample.add_argument("--root", required=True)
@@ -378,6 +380,23 @@ def _device_load_parser(actions, route, description):
         command.add_argument("--expected-plan-id", required=True)
 
 
+def _live_clip_parser(actions):
+    plan = actions.add_parser("plan-live-clip-load", help="Preview a MIDI Live Clip drop into a blank Session track.")
+    plan.add_argument("relative_path", help="Exact indexed .alc filename in the prepared Browser Place.")
+    plan.add_argument("--root", required=True)
+    plan.add_argument("--set-open-plan", type=Path, required=True)
+    plan.add_argument("--track", required=True)
+    plan.add_argument("--scene", type=_integer("Scene", 1), required=True)
+    apply = actions.add_parser("apply-live-clip-load", help="Drop the exact approved .alc once and read it back.")
+    verify = actions.add_parser("verify-live-clip-load", help="Read back an attempted .alc drop without dispatch.")
+    for command in (plan, apply, verify):
+        command.add_argument("--config", type=Path)
+        command.add_argument("--json", action="store_true")
+    for command in (apply, verify):
+        command.add_argument("--plan", type=Path, required=True)
+        command.add_argument("--expected-plan-id", required=True)
+
+
 DEVICE_LOAD_COMMANDS = {f"{action}-{route}": (action, adapter) for action in ("plan", "apply", "verify")
                         for route, adapter in (("native-insert", NATIVE_ADAPTER), ("browser-load", BROWSER_ADAPTER))}
 
@@ -391,6 +410,20 @@ def _device_load_command(args):
     command = apply_native_insert if apply else verify_native_insert
     result = command(config, args.plan, args.expected_plan_id, adapter=adapter)
     return result, int(result["status"] != ("submitted" if apply else "verified"))
+
+
+def _live_clip_command(args):
+    config = load_config(args.config)
+    if args.action == "plan-live-clip-load":
+        return plan_live_clip_load(config, config.select(args.root)[0], args.relative_path,
+                                   args.track, args.scene, args.set_open_plan), 0
+    operation = apply_live_clip_load if args.action == "apply-live-clip-load" else verify_live_clip_load
+    result = operation(config, args.plan, args.expected_plan_id)
+    return result, int(result["status"] != "verified")
+
+
+LIBRARY_HOST_LOADS = dict.fromkeys(DEVICE_LOAD_COMMANDS, _device_load_command) | dict.fromkeys(
+    ("plan-live-clip-load", "apply-live-clip-load", "verify-live-clip-load"), _live_clip_command)
 
 
 def _browser_index_command(args):
@@ -433,12 +466,8 @@ def _library_command(args: argparse.Namespace) -> Outcome:
         requested = {option: value for option in SETUP_ROOTS if (value := getattr(args, option)) is not None}
         return setup_library(args.config, requested, dry_run=args.dry_run, config_only=args.config_only,
                              max_entries=args.max_entries)
-    if args.action in {"refresh", "plan-load", "plan-sample-load", "search"}:
-        return _indexed_command(args)
-    if args.action in {"browser-refresh", "browser-search", "browser-resolve", "browser-annotate", "browser-link-file"}:
-        return _browser_index_command(args)
-    if args.action in DEVICE_LOAD_COMMANDS:
-        return _device_load_command(args)
+    if handler := LIBRARY_COMMANDS.get(args.action):
+        return handler(args)
     if args.action == "verify-load":
         result = verify_sample_load(args.plan, args.before, args.after, args.clip, args.observed_set_title)
     elif args.action == "stage-sample-bridge":
@@ -457,6 +486,12 @@ def _library_command(args: argparse.Namespace) -> Outcome:
     else:
         raise UsageError("Unknown library action.")
     return result, 0
+
+
+LIBRARY_COMMANDS = (LIBRARY_HOST_LOADS
+                    | dict.fromkeys(("refresh", "plan-load", "plan-sample-load", "search"), _indexed_command)
+                    | dict.fromkeys(("browser-refresh", "browser-search", "browser-resolve", "browser-annotate",
+                                     "browser-link-file"), _browser_index_command))
 
 
 def dispatch(args: argparse.Namespace) -> Outcome:
@@ -484,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"liveops: {error}", file=sys.stderr)
         return 2
     except LoadPlanError as error:
-        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-native-insert", "plan-browser-load", "plan-sample-load",
+        code = ("load_plan_unavailable" if args.action in {"plan-load", "plan-native-device", "plan-native-insert", "plan-browser-load", "plan-sample-load", "plan-live-clip-load",
                                                           "stage-sample-bridge"} else "load_unverified")
         _print_json({"error": {"code": code, "message": str(error)}}, args.json)
         return 1

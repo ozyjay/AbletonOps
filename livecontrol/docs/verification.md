@@ -437,3 +437,36 @@ add the explicit host-build guard and saved-file catalogue linkage. The host acc
 Effect preview using the handoff hook on Live 12.4.17. The handoff wheels passed 117 installed LiveControl and 72
 installed LiveOps tests. The original installed Song handler matched its pre-trial SHA-256 after restoration.
 [Route traces and read-back](../../.local-checks/browser-roadmap-20261220/) · [Handoff wheel checksums](../../.local-checks/browser-roadmap-20261220/handoff-wheel-checksums.json)
+
+## 21 December 2026 guarded MIDI Live Clip import
+
+On Windows build 26300, Live 12.4.17 Suite and Python 3.15.2, a private Browser loader probe
+highlighted Scene 4 on a blank MIDI track in the disposable `ALC Probe.als`. A single
+`Browser.load_item` created a separate track with the Live Clip in Scene 1. The guarded
+adapter instead requires the file to be visible in its exact Browser Place and uses
+Live's direct drop onto the reviewed Session slot.
+
+The source was the Core Library `House Uplifting 127 bpm.alc`, copied into the disposable
+test Place and indexed by its path and SHA-256. A checkout drop targeted track 5, Scene 4.
+The installed-wheel drop targeted track 7, Scene 5. Both matched all 36 MIDI notes, including
+the exposed note fields, the 0–4 beat playback and loop markers, and one `Vibrance Kit`
+`DrumGroupDevice`. Live renamed and armed each receiving track. The other observed slots,
+chains and arm states matched their baselines. A separate installed verification, extended
+MIDI read and rack tree read agreed. Repeating the installed apply was rejected, and a
+preview for the now-occupied destination failed before dispatch. Simulated stale state,
+wrong rack and lost-reply cases exercised the rejection and read-only recovery paths.
+
+The host log also recorded a nested `Default MIDI Track.als` load when preparing a blank
+track. The Set verifier now retains the completed observation across such an asset load
+and retires it at an actual document transition. The disposable Set file's SHA-256
+remained `463254d7197f7775f8ba769760a7ee7f9e6ef96fc90eaa961e4356bf2802833a`.
+The temporary trial hook was removed and the original AbletonOSC Song handler matched
+its backup. The actual AbletonOSC installation revision was unconfirmed.
+
+Checkout and installed suites each passed 126 LiveControl tests and 79 LiveOps tests.
+The MCP suite passed 18 tests. The tested LiveControl 0.6.1 wheel SHA-256 was
+`99e3884dc04c42b45f3345094e468e77abfe8d13068d9256efbf736b3fbd83dc`.
+The tested LiveOps 0.5.0 wheel SHA-256 was
+`0ba663a23399e292fe3f2a51f072bfe3880f546fa5afbc496dec023c31931b61`.
+[Local evidence and wheels](../../.local-checks/guarded-alc-20261221/) ·
+[Import workflow](../../liveops/README.md#import-a-midi-live-clip)

@@ -229,8 +229,7 @@ def _check_asset_file(path: Path, asset: dict) -> None:
         raise LoadPlanError("The asset changed since indexing. Refresh the library root.")
 
 
-def plan_load(config: LibraryConfig, root: LibraryRoot, relative_path: str, set_title: str,
-              track: str, scene: int | None) -> dict:
+def indexed_load_asset(config: LibraryConfig, root: LibraryRoot, relative_path: str) -> dict:
     relative = Path(relative_path)
     if relative.anchor or not relative.parts or ".." in relative.parts:
         raise LoadPlanError("Supply the indexed path relative to the selected library root.")
@@ -242,17 +241,22 @@ def plan_load(config: LibraryConfig, root: LibraryRoot, relative_path: str, set_
     if len(matches) != 1:
         raise LoadPlanError("The relative path must select exactly one indexed asset.")
     asset = matches[0]
+    path = Path(asset["path"])
+    if path != root.path / Path(asset["relative_path"]):
+        raise LoadPlanError("The indexed path does not match the configured library root.")
+    _check_asset_file(path, asset)
+    return asset
+
+
+def plan_load(config: LibraryConfig, root: LibraryRoot, relative_path: str, set_title: str,
+              track: str, scene: int | None) -> dict:
+    asset = indexed_load_asset(config, root, relative_path)
     if asset["type"] not in {"sample", "preset", "rack"}:
         raise LoadPlanError("Guided plans support samples, presets, and racks.")
     if (asset["type"] == "sample") != (scene is not None):
         raise LoadPlanError("Specify a scene for a sample. Presets and racks use the device chain.")
     if not set_title.strip() or not track.strip():
         raise LoadPlanError("Supply the intended Set title and track name.")
-
-    path = Path(asset["path"])
-    if path != root.path / Path(asset["relative_path"]):
-        raise LoadPlanError("The indexed path does not match the configured library root.")
-    _check_asset_file(path, asset)
 
     destination = {"set_title": set_title, "track": track}
     if scene is not None:

@@ -22,7 +22,7 @@ class WindowsLiveDialog:
         compiler = framework / "csc.exe"
         if not compiler.is_file():
             raise DialogError("The Windows .NET Framework 4.x C# compiler is unavailable.")
-        mutating = stage is not None or action == "save-apply"
+        mutating = stage is not None or action in {"save-apply", "live-clip-apply"}
         with TemporaryDirectory(prefix="liveops-render-") as directory:
             helper = Path(directory) / "render-dialog.exe"
             try:
@@ -30,8 +30,8 @@ class WindowsLiveDialog:
                     [str(compiler), "/nologo", f"/out:{helper}",
                      *(f"/r:{framework / library}" for library in (
                          "WPF/UIAutomationClient.dll", "WPF/UIAutomationTypes.dll", "System.Web.Extensions.dll",
-                         "System.Windows.Forms.dll")),
-                     str(Path(__file__).with_name("render_dialog.cs"))],
+                         "System.Windows.Forms.dll", "WPF/WindowsBase.dll")),
+                     *(str(Path(__file__).with_name(name)) for name in ("render_dialog.cs", "live_clip_dialog.cs"))],
                     check=False, capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
                 )
             except subprocess.TimeoutExpired as error:
@@ -89,6 +89,12 @@ class WindowsLiveDialog:
 
     def dispatch_save(self, title, evidence):
         self._run("save-apply", title, evidence=evidence)
+
+    def observe_live_clip_drop(self, title, target):
+        return self._run("live-clip-observe", title, evidence={"target": target})
+
+    def dispatch_live_clip_drop(self, title, target, evidence):
+        self._run("live-clip-apply", title, evidence={"target": target, "window": evidence})
 
 
 WindowsRenderDialog = WindowsLiveDialog

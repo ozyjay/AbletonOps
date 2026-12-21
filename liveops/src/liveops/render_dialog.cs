@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
-internal static class RenderDialog
+internal static partial class RenderDialog
 {
     private const string ExportName = "Export Audio/Video";
     private const string SaveName = "Save Audio File As:";
@@ -375,6 +375,11 @@ internal static class RenderDialog
 
     private static void Run(string[] args)
     {
+        if (args[0] == "live-clip-observe" || args[0] == "live-clip-apply")
+        {
+            RunLiveClip(args[1], args[0] == "live-clip-apply");
+            return;
+        }
         bool openingSet = args[0] == "open-observe" || args[0] == "open-apply" || args[0] == "open-prepare";
         var window = MainWindow(args[1], openingSet);
         if (openingSet)

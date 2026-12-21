@@ -62,6 +62,9 @@ class AbletonOSC:
     def browser_load_preview(self, item, track):
         return request_extension(self._connection, "browser-load/v1/preview", item, track)
 
+    def observe_live_clip(self, path, track_index, scene, read_back):
+        return request_extension(self._connection, "live-clip/v1/observe", str(path), track_index - 1, scene - 1, read_back)
+
     def native_load_submit(self, plan_id, preview):
         return request_extension(self._connection, "native-load/v1/submit", plan_id, preview)
 

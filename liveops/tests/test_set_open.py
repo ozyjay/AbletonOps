@@ -84,6 +84,15 @@ class SetOpenTests(unittest.TestCase):
         self.append("Default App: Begin OnNew")
         self.assertEqual(self.call("verify-open", "--plan", self.plan, expected=1)["status"], "open_unverified")
 
+    def test_loading_track_defaults_preserves_the_completed_set_exchange(self):
+        self.preview()
+        self.complete_open(self.target)
+        opened = self.call("verify-open", "--plan", self.plan)
+        self.append(f'Loading document "{self.root / "Default MIDI Track.als"}"')
+        self.assertEqual(self.call("verify-open", "--plan", self.plan), opened)
+        self.append(f'Default App: Open document: "{self.other}"')
+        self.assertEqual(self.call("verify-open", "--plan", self.plan, expected=1)["status"], "open_unverified")
+
     def test_verify_rejects_log_truncation_or_changed_target(self):
         self.complete_open(self.target)
         self.preview()

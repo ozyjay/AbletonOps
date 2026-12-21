@@ -46,6 +46,11 @@ record the tested layout, Set switch and source-change behavior. The [acceptance
 | 5. Local agent integration | LiveOps | OpenCode completed native Analog and Browser Deep Bass previews, separate approved applies, and independent read-back. [Host runs](../../sdk/experiments/README.md#browser-agent-handoff) |
 | 6. Musical knowledge | LiveOps / musical knowledge | Curated suitability, favourites and audition provenance are linked to durable IDs. The Drift recommendation resolved in Live and the saved A/B audio was rechecked. [Drift audition](../music/recipes/house-arrangement.md#release-comparison) |
 
+The guarded MIDI Live Clip route uses a prepared Windows Browser-to-Session drop. The private
+Browser loader created a separate track when a clip was submitted with Scene 4 highlighted.
+The drop route verifies the supported clip and rack against the indexed file and the open Set.
+[Live Clip workflow](../../liveops/README.md#import-a-midi-live-clip)
+
 Start with native instruments/effects, recognised VST3/VST2 plug-ins, presets and racks. Packs and Max for Live follow where qualified; vendor-specific libraries are deferred. Browser visibility, local installation, current resolvability and verified loads are distinct observations. The existing [LiveControl capability inventory](../../livecontrol/docs/capabilities.md#browser-discovery-and-device-resolution) owns runtime details; LiveOps owns the durable catalogue and orchestration.
 
 ## Development routes
