@@ -439,6 +439,19 @@ liveops @edit --apply $preview.id
 
 Use the exact song beats of the three existing points in the Arrangement Track Volume lane. The middle point is replaced, and the immediate neighbors constrain the edit. Gain is a linear amplitude multiplier with 1 for unity and 0 for silence. Open the saved copy to audition the edited lane. [Verification](../livecontrol/docs/verification.md#21-december-2026-guarded-arrangement-volume-point)
 
+### Reorder saved tracks
+
+```powershell
+$edit = @('set', 'track-order', '--root', 'E:\Projects', '--source', 'E:\Projects\Song.als',
+  '--destination', 'E:\Projects\Song Ordered.als', '--track-name', 'Guitar',
+  '--to-position', '4', '--json')
+$preview = liveops @edit | ConvertFrom-Json
+$preview
+liveops @edit --apply $preview.id
+```
+
+Choose the track’s exact saved name and the final one-based position among the ordinary tracks. This workflow supports ungrouped, unlinked audio and MIDI tracks with standard external, Main or disabled routing. It copies all track material and leaves returns after the ordinary tracks. Live recomputes the numeric prefixes of automatic track names on reopen. Check the preview’s resulting names before applying. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-track-reorder)
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.

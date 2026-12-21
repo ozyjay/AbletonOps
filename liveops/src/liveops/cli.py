@@ -32,6 +32,7 @@ from .saved_automation import volume_point_command
 from .saved_comp import comp_command
 from .saved_fades import fade_command
 from .saved_media import sample_edit_command
+from .saved_track_order import track_order_command
 from .stem_render import apply_stems, plan_stems, recover_stems, verify_stems
 from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_open
 from .set_save import save_as_command
@@ -44,6 +45,7 @@ SAVED_SET_EDITS = {
     "sample-reference": sample_edit_command,
     "comp": comp_command,
     "volume-point": volume_point_command,
+    "track-order": track_order_command,
 }
 
 
@@ -328,14 +330,21 @@ def _saved_edit_parser(actions):
     _set_copy_range_options(point)
     point.add_argument("--beat", type=float, required=True)
     point.add_argument("--linear-gain", type=float, required=True)
+    reorder = actions.add_parser("track-order", help="Reorder ungrouped tracks in a saved Set copy.")
+    _set_copy_track_options(reorder)
+    reorder.add_argument("--to-position", type=int, required=True)
 
 
 def _set_copy_range_options(action):
+    _set_copy_track_options(action)
+    action.add_argument("--start-beat", type=float, required=True)
+    action.add_argument("--end-beat", type=float, required=True)
+
+
+def _set_copy_track_options(action):
     for name in ("root", "source", "destination"):
         action.add_argument(f"--{name}", type=Path, required=True)
     action.add_argument("--track-name", required=True)
-    action.add_argument("--start-beat", type=float, required=True)
-    action.add_argument("--end-beat", type=float, required=True)
     action.add_argument("--apply", metavar="PREVIEW_ID")
     action.add_argument("--json", action="store_true")
 
