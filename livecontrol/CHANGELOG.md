@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.7.0...livecontrol-v0.7.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **livecontrol:** cover guarded Live Clip observations in release checks ([e878a7c](https://github.com/ozyjay/AbletonOps/commit/e878a7c94a3c24e2a63f07818eb67044fa28fac6))
+
 ## [0.7.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.6.1...livecontrol-v0.7.0) (2026-12-21)
 
 
