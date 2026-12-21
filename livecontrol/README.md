@@ -71,6 +71,12 @@ livecontrol arrangement duplicate-section --range 0 12 --to 40 --dry-run --json
 
 `duplicate-section` copies whole Arrangement clips to their original tracks and preserves their relative offsets and gaps. The destination must be empty across the full range and disjoint from the source. Clip envelopes and clips that cross either source boundary are rejected. Locators and track automation require separate edits. Remove `--dry-run` to apply, then inspect the target tracks with `arrangement list`. If Live reports an unverified copy, inspect the destination before retrying.
 
+```powershell
+livecontrol arrangement move-clip --track-index 1 --range 40 44 --to 60 --dry-run --json
+```
+
+`move-clip` uses the exact source bounds from `arrangement list` and moves one whole clip on its original track. Use an empty destination that is disjoint from the source and a clip without clip envelopes. The hook checks the destination copy before removing the source. For an unverified result, inspect both ranges. The error’s `phase` field identifies the copy or source-removal step when Live could report it.
+
 `envelope set-point` takes clip-relative beats and values in the addressed continuous parameter’s native range. Use `--device` and `--parameter` with one-based positions to address a device parameter. Envelope reads report stored breakpoint values and, when requested, native parameter samples. The write checks the surrounding events and reports any unresolved step for inspection before retrying.
 
 ```powershell

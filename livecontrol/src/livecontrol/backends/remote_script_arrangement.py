@@ -267,18 +267,64 @@ def duplicate_section(song, identity, start, end, destination, revision):
     return _copy_placements(song, operations)
 
 
+def _move_plan(song, identity, track_index, track_name, start, end, destination):
+    if not all(map(finite, (start, end, destination))) or not 0 <= start < end or destination < 0:
+        raise Rejected("Choose finite nonnegative song beats and a source end after the start.")
+    if song.is_playing or song.record_mode or song.session_record:
+        raise Rejected("Stop playback and recording before moving an Arrangement clip.")
+    track = at(song.tracks, track_index, "track")
+    if track.name != track_name or not callable(getattr(track, "delete_clip", None)):
+        raise Rejected("The selected track changed or cannot remove an Arrangement source clip.")
+    clips = [clip for clip in track.arrangement_clips if (clip.start_time, clip.end_time) == (start, end)]
+    if len(clips) != 1:
+        raise Rejected("The source range must identify one whole Arrangement clip on the selected track.")
+    operation = _section_clip(song, track, track_index, clips[0], start, end, destination)
+    timeline = _timeline(track)
+    _check_overlap(track.name, (row[1:] for row in timeline.values()), destination, operation.output["end_beat"])
+    revision = digest([identity(track), timeline, operation.output, object_id(operation.source), operation.content])
+    return {"revision": revision, "placements": [operation.output]}, operation, timeline
+
+
+def preview_move(song, identity, target):
+    return _move_plan(song, identity, *target)[0]
+
+
+def move_clip(song, identity, target, revision):
+    preview, operation, before = _move_plan(song, identity, *target)
+    if preview["revision"] != revision:
+        raise Rejected("The track, Arrangement or clip changed. Preview the move again.")
+    output = operation.output
+    phase = "copy"
+    try:
+        result = _submit_copy(song, operation, before)
+        phase = "remove-source"
+        copied = _timeline(operation.track)
+        del copied[object_id(operation.source)]
+        operation.track.delete_clip(operation.source)
+        if _timeline(operation.track) != copied or not _matches_content(result, operation.content):
+            raise RuntimeError("Live did not verify removal of the exact source and retention of the destination.")
+    except Exception as error:
+        return {"status": "placement_unverified", "completed": [], "phase": phase,
+                "unresolved": output, "message": str(error)}
+    return {"status": "verified", "completed": [output]}
+
+
+def _submit_copy(song, operation, before):
+    start, end = operation.output["start_beat"], operation.output["end_beat"]
+    _check_overlap(operation.output["track"], (row[1:] for row in before.values()), start, end)
+    if ("tempo_bpm" in operation.output
+            and _unwarped_tempo(song, operation.source, end - start) != operation.output["tempo_bpm"]):
+        raise RuntimeError("The fixed Set tempo changed before copying an unwarped clip.")
+    result = operation.track.duplicate_clip_to_arrangement(operation.source, start)
+    _verify_copy(operation, before, result)
+    return result
+
+
 def _copy_placements(song, operations):
     completed = []
     for operation in operations:
         try:
-            before = _timeline(operation.track)
-            start, end = operation.output["start_beat"], operation.output["end_beat"]
-            _check_overlap(operation.output["track"], (row[1:] for row in before.values()), start, end)
-            if ("tempo_bpm" in operation.output
-                    and _unwarped_tempo(song, operation.source, end - start) != operation.output["tempo_bpm"]):
-                raise RuntimeError("The fixed Set tempo changed before copying an unwarped clip.")
-            result = operation.track.duplicate_clip_to_arrangement(operation.source, start)
-            _verify_copy(operation, before, result)
+            _submit_copy(song, operation, _timeline(operation.track))
         except Exception as error:
             return {"status": "placement_unverified", "completed": completed,
                     "unresolved": operation.output, "message": str(error)}

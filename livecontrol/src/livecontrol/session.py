@@ -439,6 +439,8 @@ class Session:
             return self._duplicate_section(*section, destination, dry_run)
         names = self.backend.track_names()
         index = self._track_index(track, names)
+        if action == "move-clip":
+            return self._move_arrangement_clip(index, names, section, destination, dry_run)
         if action == "take-lanes":
             lanes = self.backend.take_lanes(index)
             self._guard_tracks(names)
@@ -485,6 +487,25 @@ class Session:
         return self._apply_arrangement_copy(
             lambda: self.backend.duplicate_section(start, end, destination, revision), result)
 
+    def _move_arrangement_clip(self, index, names, section, destination, dry_run):
+        start, end = section
+        if not all(map(is_number, (start, end, destination))) or not 0 <= start < end or destination < 0:
+            raise LiveControlError("usage", "Choose finite, nonnegative song beats and a source end after the start.")
+        target = (index, names[index], start, end, destination)
+        preview = self.backend.preview_move(target)
+        revision = preview.get("revision")
+        placements = preview.get("placements")
+        expected = {"track_index": index + 1, "track": names[index], "source_start_beat": start,
+                    "source_end_beat": end, "start_beat": destination, "end_beat": destination + (end - start)}
+        if (not isinstance(revision, str) or not isinstance(placements, list) or len(placements) != 1
+                or not isinstance(placements[0], dict) or any(placements[0].get(key) != value for key, value in expected.items())):
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested clip move plan.")
+        self._guard_tracks(names)
+        result = {"time_basis": "song_beats", "placements": placements}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        return self._apply_arrangement_copy(lambda: self.backend.move_arrangement_clip(target, revision), result)
+
     def _apply_arrangement_copy(self, submit, result):
         try:
             applied = submit()
@@ -494,9 +515,10 @@ class Session:
             raise LiveControlError("placement_unverified", "Read the Arrangement before retrying.",
                                    **result, cause=error.code) from error
         if applied.get("status") != "verified" or applied.get("completed") != result["placements"]:
+            partial = {key: applied[key] for key in ("phase",) if key in applied}
             raise LiveControlError("placement_unverified", "Read the Arrangement before retrying.", **result,
                                    completed=applied.get("completed"), unresolved=applied.get("unresolved"),
-                                   detail=applied.get("message"))
+                                   detail=applied.get("message"), **partial)
         return {"status": "verified", **result}
 
     def envelope_command(self, action, track, scene, volume=False, device=None, parameter=None,

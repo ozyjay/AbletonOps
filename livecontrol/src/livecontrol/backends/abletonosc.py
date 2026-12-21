@@ -212,6 +212,12 @@ class AbletonOSC:
     def duplicate_section(self, start, end, destination, revision):
         return self._extension("arrangement/section-duplicate", start, end, destination, revision)
 
+    def preview_move(self, target):
+        return self._extension("arrangement/move-preview", target)
+
+    def move_arrangement_clip(self, target, revision):
+        return self._extension("arrangement/move-clip", target, revision)
+
     def locators(self):
         address = "/live/song/get/cue_points"
         values = self._connection.request(address)

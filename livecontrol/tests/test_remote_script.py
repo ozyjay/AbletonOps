@@ -119,6 +119,9 @@ class NativeTrack:
         self.arrangement_clips.append(copy)
         return copy
 
+    def delete_clip(self, clip):
+        self.arrangement_clips.remove(clip)
+
 
 class ExtensionDouble(AbletonOSCDouble):
     def __init__(self, sock):
@@ -481,6 +484,46 @@ class RemoteScript(CLIHarness):
                              [[0, 24], [8, 32]])
             self.assertEqual(tracks[0].arrangement_clips[1].notes, first.notes)
             self.assertEqual(tracks[1].arrangement_clips[1].warp_markers, later.warp_markers)
+
+    def test_arrangement_move_verifies_destination_before_removing_exact_source(self):
+        args = ("arrangement", "move-clip", "--track-index", 1, "--range", 0, 4, "--to", 12)
+        with ExtensionDouble(self.listener) as server:
+            track = server.native
+            duplicate, delete = track.duplicate_clip_to_arrangement, track.delete_clip
+            source = duplicate(server.traced, 0)
+            neighbor = duplicate(server.traced, 16)
+            self.call(*args[:-1], 2, code="extension_rejected")
+            self.call(*args[:-1], 16, code="extension_rejected")
+            plan = self.call(*args, "--dry-run")
+            self.assertEqual(plan["placements"][0]["start_beat"], 12)
+            self.assertEqual(track.arrangement_clips, [source, neighbor])
+
+            def damaged_copy(clip, beat):
+                result = duplicate(clip, beat)
+                result.notes[0].probability = 0.1
+                return result
+
+            track.duplicate_clip_to_arrangement = damaged_copy
+            error = self.call(*args, code="placement_unverified")["error"]
+            self.assertEqual(error["phase"], "copy")
+            self.assertEqual(track.arrangement_clips[:2], [source, neighbor])
+            delete(track.arrangement_clips[-1])
+            track.duplicate_clip_to_arrangement = duplicate
+
+            def failed_removal(clip):
+                self.assertIs(clip, source)
+                raise RuntimeError("Live did not acknowledge source removal")
+
+            track.delete_clip = failed_removal
+            error = self.call(*args, code="placement_unverified")["error"]
+            self.assertEqual(error["phase"], "remove-source")
+            self.assertEqual(track.arrangement_clips[:2], [source, neighbor])
+            self.assertEqual(track.arrangement_clips[-1].notes, source.notes)
+            delete(track.arrangement_clips[-1])
+            track.delete_clip = delete
+            self.assertEqual(self.call(*args)["placements"], plan["placements"])
+            self.assertEqual([clip.start_time for clip in track.arrangement_clips], [16, 12])
+            self.assertEqual(track.arrangement_clips[-1].notes, source.notes)
 
     def test_scene_placement_observes_partial_copy_without_replaying(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")

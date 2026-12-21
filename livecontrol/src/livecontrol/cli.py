@@ -49,7 +49,7 @@ def add_set_commands(commands):
         "scene": ("read", "set", "create", "duplicate", "delete"),
         "device": ("list", "tree", "parameters", "set"),
         "arrangement": ("list", "locators", "rename-locator", "add-locator", "delete-locator", "place-scenes",
-                        "duplicate-section", "take-lanes"),
+                        "duplicate-section", "move-clip", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
     }
     for group, names in groups.items():
@@ -57,7 +57,8 @@ def add_set_commands(commands):
         for name in names:
             action = actions.add_parser(name)
             action.add_argument("--json", action="store_true")
-            if (group in ("track", "device") and name != "create") or (group == "arrangement" and name in ("list", "take-lanes")):
+            if ((group in ("track", "device") and name != "create")
+                    or (group == "arrangement" and name in ("list", "take-lanes", "move-clip"))):
                 add_track_selector(action)
             _add_position_arguments(action, group, name)
             _add_edit_arguments(action, group, name)
@@ -75,7 +76,7 @@ def _add_position_arguments(action, group, name):
         action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
                             nargs=2, action="append", required=True)
         action.add_argument("--dry-run", action="store_true")
-    if name == "duplicate-section":
+    if group == "arrangement" and name in ("duplicate-section", "move-clip"):
         action.add_argument("--range", dest="section", metavar=("START", "END"), type=float, nargs=2, required=True)
         action.add_argument("--to", dest="destination", type=float, required=True, help="destination song beat")
         action.add_argument("--dry-run", action="store_true")

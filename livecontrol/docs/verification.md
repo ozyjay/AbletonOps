@@ -548,3 +548,15 @@ result. The temporary copies were removed, the playhead and original hook
 were restored, and the saved Set hash matched.
 [Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_section_cli_a.json) ·
 [Installed transcript](../../.local-checks/arrangement-20261221/arrangement_section_installed.json)
+
+## 21 December 2026 bounded Arrangement clip move
+
+On Windows Live 12.4.17 Suite, the checkout and isolated wheel each rejected a
+move that overlapped the source, then previewed and moved a temporary MIDI clip
+from beats 40–44 to 60–64 on its original track. Independent native observation
+found exactly one destination clip with a new native ID and the same ten
+extended-note records. The temporary source was removed, and the prior clip
+at beats 0–4 retained its native ID and notes. The disposable fixture and
+installed hook were restored, and the saved Set hash matched.
+[Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_move_cli_a.json) ·
+[Installed transcript](../../.local-checks/arrangement-20261221/arrangement_move_installed.json)
