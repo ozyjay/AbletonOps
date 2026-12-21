@@ -174,6 +174,9 @@ class AbletonOSC:
             raise LiveControlError("set_changed", "Device parameters changed during inspection.")
         return tuple(dict(zip(fields, values)) for values in zip(*columns))
 
+    def move_audio_effect(self, track, name, device, target, revision):
+        return self._extension("device/move-audio-effect", track, name, device, target, revision)
+
     def parameter_names(self, track, device):
         return self._vector("/live/device/get/parameters/name", (track, device))
 

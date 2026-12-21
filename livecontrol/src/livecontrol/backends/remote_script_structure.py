@@ -1,6 +1,52 @@
 """Inspect Live resources that aren't addressed by the stock OSC track list."""
 
-from .remote_script_common import at, object_id
+from .remote_script_common import Rejected, at, digest, object_id
+
+
+_AUDIO_EFFECT = 2
+
+
+def _device_order(devices):
+    return [(object_id(device), device.name, device.class_name) for device in devices]
+
+
+def move_audio_effect(song, identity, track_index, name, device_index, target_index, revision=None):
+    track = at(song.tracks, track_index, "track")
+    if (track.name != name or track.is_foldable or track.is_frozen or song.is_playing
+            or song.record_mode or song.session_record):
+        raise Rejected("Choose the same unfrozen audio or MIDI track with Live stopped and recording off.")
+    devices = tuple(track.devices)
+    if len(devices) > 64 or not callable(getattr(song, "move_device", None)):
+        raise Rejected("The device chain is too large, or Live does not expose device moves.")
+    source = at(devices, device_index, "device")
+    at(devices, target_index, "destination device")
+    if device_index == target_index:
+        raise Rejected("Choose a different final device position.")
+    low, high = sorted((device_index, target_index))
+    if any(int(device.type) != _AUDIO_EFFECT for device in devices[low:high + 1]):
+        raise Rejected("Move a top-level audio effect within an uninterrupted run of audio effects.")
+    desired = list(devices)
+    desired.insert(target_index, desired.pop(device_index))
+    before, after = _device_order(devices), _device_order(desired)
+    token = digest([identity(track), before, device_index, target_index])
+    result = {"track": name, "track_index": track_index + 1, "from_position": device_index + 1,
+              "to_position": target_index + 1, "before": [item[1:] for item in before],
+              "after": [item[1:] for item in after]}
+    if revision is None:
+        return {"status": "preview", "revision": token, **result}
+    if revision != token:
+        raise Rejected("The device chain or Set changed. Preview the move again.")
+    # Live's insertion coordinate counts the original source when moving forward.
+    insertion = target_index + (device_index < target_index)
+    song.begin_undo_step()
+    try:
+        song.move_device(source, track, insertion)
+    finally:
+        song.end_undo_step()
+    observed = _device_order(track.devices)
+    if observed != after:
+        return {"status": "device_move_unverified", **result, "observed": [item[1:] for item in observed]}
+    return {"status": "verified", **result}
 
 
 def read_structure(song):

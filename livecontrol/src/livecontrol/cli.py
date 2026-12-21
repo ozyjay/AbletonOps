@@ -47,7 +47,7 @@ def add_set_commands(commands):
         "transport": ("status", "play", "stop", "seek", "loop", "launch-scene"),
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
-        "device": ("list", "tree", "parameters", "set"),
+        "device": ("list", "tree", "parameters", "set", "move"),
         "arrangement": ("list", "locators", "rename-locator", "add-locator", "delete-locator", "place-scenes",
                         "duplicate-section", "move-clip", "trim-clip", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
@@ -123,10 +123,19 @@ def _add_edit_arguments(action, group, name):
                             choices=("input-type", "input-channel", "output-type", "output-channel"))
         action.add_argument("--value", required=True)
     if group == "device" and name != "list":
-        action.add_argument("--device", required=name != "tree", type=int, help="one-based top-level device position")
-        if name == "set":
-            action.add_argument("--parameter", required=True, type=int)
-            action.add_argument("--value", required=True, type=float)
+        _add_device_arguments(action, name)
+
+
+def _add_device_arguments(action, name):
+    action.add_argument("--device", required=name != "tree", type=int, help="one-based top-level device position")
+    if name == "set":
+        action.add_argument("--parameter", required=True, type=int)
+        action.add_argument("--value", required=True, type=float)
+    if name == "move":
+        action.add_argument("--to-position", required=True, type=int, help="final one-based device position")
+        mode = action.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--dry-run", action="store_true")
+        mode.add_argument("--revision", help="revision returned by the move preview")
 
 
 def _arguments(args: argparse.Namespace) -> dict:

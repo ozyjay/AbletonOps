@@ -40,7 +40,7 @@ def report():
          "arrangement duplicate-section", "arrangement move-clip", "arrangement trim-clip", "arrangement take-lanes"),
         ("automation", "envelope read", "envelope set-point"),
         ("structure", "song structure"),
-        ("devices", "device tree"),
+        ("devices", "device tree", "device move"),
         ("browser", "browser probe", "browser list", "browser resolve"),
         ("audio", "warp read", "warp add", "warp move", "warp delete"),
     )

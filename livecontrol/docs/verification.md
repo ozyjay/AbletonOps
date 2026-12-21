@@ -703,3 +703,7 @@ Both imports returned the collected WAV path, 96,000 frames at 48 kHz, unwarped 
 `liveops set volume-point` changed the existing Track Volume point at song beat 8 from a linear gain of 0.75 to 0.25. It preserved the point ID, the anchors at beats 4 and 12, and the outside points at beats 0 and 16. The installed wheel produced a byte-identical Set copy.
 
 Live 12.4.17 reopened the checkout copy. The fader reported about 0.6995 on both outside ranges and 0.5491 near beat 8. A separate temporary override held at 0.35, and seven samples matched the edited lane again after restoring automation. The verification returned transport to its original stopped position and checked the saved hash. The receipts are under `.local-checks/automation-range`.
+
+## 21 December 2026 guarded audio-effect reorder
+
+On Live 12.4.17 Suite, the checkout and installed CLI both moved Utility from position 1 to position 3 on `3-LC Test Signal`, after Auto Filter and Saturator. The hook verified the same device identities in the new order. Independent reads confirmed the new order and the same 12 Utility parameter records. Reapplying the first revision was rejected. A fresh reverse move restored the original order in both runs. The test Set’s saved hash matched and the installed hook was restored. The receipts are `device_move_candidate_a.json` and `device_move_candidate_wheel.json` under `.local-checks/automation-range/LC Automation Fixture`.

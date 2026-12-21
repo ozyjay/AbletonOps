@@ -20,7 +20,7 @@ from .remote_script_device_load import DeviceLoads
 from .remote_script_groove import assign_groove, groove_pool, preview_groove
 from .remote_script_live_clip import observe_live_clip
 from .remote_script_phrase import merge_clips, preview_merge, preview_split, split_clip
-from .remote_script_structure import read_device_tree, read_structure, read_take_lanes
+from .remote_script_structure import move_audio_effect, read_device_tree, read_structure, read_take_lanes
 from .remote_script_warp import edit_warp_marker, read_warp_markers
 
 
@@ -154,6 +154,7 @@ def register(handler):
         "envelope/point": partial(envelope_point, *guarded),
         "song/structure": partial(read_structure, song),
         "device/tree": partial(read_device_tree, song),
+        "device/move-audio-effect": partial(move_audio_effect, *guarded),
         "browser/v1/probe": partial(probe_browser, edits.instance),
         "browser/v2/page": browser.page,
         "browser/v2/resolve": browser.resolve,

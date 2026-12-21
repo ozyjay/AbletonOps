@@ -87,6 +87,15 @@ livecontrol device tree --track Drums --device 1 --json
 `device tree` reads nested devices, rack chains and return chains from the running Set. Device and chain numbers are one-based within their parent. `drum_pads` lists populated pads that Live exposes, using MIDI note numbers 0–127. Drum chains report `receive_note` and `play_note` when Live exposes them. A receive value of `-1` means All Notes. Live can expose drum chains even when it provides no pad list for an inner Drum Rack. An optional `--device` limits the tree to one top-level device if the track exceeds the hook's OSC reply limit. Re-stage the hook for this command. `device list` still provides the top-level inventory through stock AbletonOSC. [Rack Device](https://docs.cycling74.com/apiref/lom/rackdevice/) · [Drum Chain](https://docs.cycling74.com/apiref/lom/drumchain/)
 
 ```powershell
+$move = @('device', 'move', '--track', 'Drums', '--device', '2', '--to-position', '4', '--json')
+$plan = livecontrol @move --dry-run | ConvertFrom-Json
+$plan
+livecontrol @move --revision $plan.revision
+```
+
+Use `device move` while Live is stopped to reorder top-level audio effects on one unfrozen track. Read the one-based positions with `device list`. The destination is the final position in a continuous run of audio effects. The hook rechecks the Set and chain before applying the reviewed move in one Undo step and verifies the resulting device identities. [Verification](docs/verification.md#21-december-2026-guarded-audio-effect-reorder)
+
+```powershell
 livecontrol arrangement place-scenes --section 1 0 --section 2 8 --dry-run --json
 livecontrol arrangement list --track Drums --json
 livecontrol envelope read --track Drums --scene 1 --volume --sample-beat 1.5 --json

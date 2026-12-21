@@ -438,11 +438,14 @@ class Session:
             completed.append(change)
         return {"status": "verified", "changes": completed}
 
-    def device_command(self, action, track, device=None, parameter=None, value=None, dry_run=False):
+    def device_command(self, action, track, device=None, parameter=None, value=None, dry_run=False,
+                       to_position=None, revision=None):
         names = self.backend.track_names()
         index = self._track_index(track, names)
         if action == "tree":
             return self._device_tree(index, names[index], device)
+        if action == "move":
+            return self._move_audio_effect(index, names[index], device, to_position, revision, dry_run)
         devices = self.backend.device_names(index)
         result = {"track": names[index], "track_index": index + 1}
         if action == "list":
@@ -473,6 +476,19 @@ class Session:
                                    lambda updated: self.backend.set_parameter_value(
                                        index, device_index, parameter - 1, updated), guard)
         return {**result, "parameter": parameter, "parameter_name": selected["name"], **edit}
+
+    def _move_audio_effect(self, index, name, source, target, revision, dry_run):
+        if min(source, target) < 1 or bool(revision) == dry_run:
+            raise LiveControlError("usage", "Use one-based device positions with --dry-run or the reviewed --revision.")
+        try:
+            observed = self.backend.move_audio_effect(index, name, source - 1, target - 1, revision)
+        except LiveControlError as error:
+            if dry_run or error.code == "extension_rejected":
+                raise
+            raise LiveControlError("write_unverified", "Inspect the device order before retrying.", cause=error.code) from error
+        if observed.get("status") != ("preview" if dry_run else "verified"):
+            raise LiveControlError("write_unverified", "Inspect the device order before retrying.", observed=observed)
+        return observed
 
     def _device_tree(self, index, name, device):
         if device is not None and device < 1:

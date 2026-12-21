@@ -442,6 +442,38 @@ class RemoteScript(CLIHarness):
             browser.instruments = object()
             self.assertEqual(self.call("browser", "probe", "--scope", "instruments")["coverage"], "unavailable")
 
+    def test_guarded_device_move_checks_identified_chain(self):
+        with ExtensionDouble(self.listener) as server:
+            track, song = server.native, server.native_song
+            track.is_foldable = False
+            effects = [SimpleNamespace(_live_ptr=index, name=name, class_name=name, type=2)
+                       for index, name in enumerate(("Utility", "Filter", "Saturator"), 100)]
+            track.devices = effects[:]
+            calls = []
+
+            def move(device, target, insertion):
+                calls.append((device, target, insertion))
+                source = target.devices.index(device)
+                target.devices.pop(source)
+                target.devices.insert(insertion - (source < insertion), device)
+
+            song.move_device = move
+            args = ("device", "move", "--track", "Drums", "--device", 1, "--to-position", 3)
+            preview = self.call(*args, "--dry-run")
+            self.assertEqual(preview["after"], [["Filter", "Filter"], ["Saturator", "Saturator"], ["Utility", "Utility"]])
+            track.devices[2].name = "Changed"
+            self.call(*args, "--revision", preview["revision"], code="extension_rejected")
+            track.devices[2].name = "Saturator"
+            effects[1].type = 1
+            self.call(*args, "--dry-run", code="extension_rejected")
+            effects[1].type = 2
+            result = self.call(*args, "--revision", preview["revision"])
+            self.assertEqual(result["status"], "verified")
+            self.assertEqual(calls, [(effects[0], track, 3)])
+            self.assertIs(track.devices[2], effects[0])
+            self.call(*args, "--revision", preview["revision"], code="extension_rejected")
+            self.assertEqual(len(calls), 1)
+
     def test_read_nested_device_tree(self):
         hat_sample = SimpleNamespace(name="909 Hat", class_name="OriginalSimpler", can_have_chains=False)
         hat_chain = SimpleNamespace(name="Closed Hi Hat", in_note=42, out_note=60, devices=[hat_sample])
