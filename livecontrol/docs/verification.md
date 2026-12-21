@@ -605,12 +605,19 @@ was zero, so this check verifies the assignment and stored MIDI.
 [Installed transcript](../../.local-checks/midi-transform-20261221/native_groove_installed.json) ·
 [Live Groove Pool API](https://docs.cycling74.com/apiref/lom/groovepool/)
 
-## 21 December 2026 guarded Session capture preview
+## 21 December 2026 guarded Session MIDI capture
 
-On Windows Live 12.4.17 Suite, the candidate hook verified the stopped Session
-with only Drums armed and scene 3 highlighted in the disposable expressive Set.
-The checkout and installed wheel rejected the preview while Live reported an empty Capture MIDI buffer.
-The loopback tests cover single dispatch, exact destination and independent
-MIDI read-back, including a capture returned in the wrong slot. Positive host
-capture requires a performance in Live's input buffer.
+On Windows Live 12.4.17 Suite, the checkout and installed wheel rejected the
+preview while Live reported an empty Capture MIDI buffer. After the musician
+played a phrase on an Axiom Pro 49, the installed wheel verified the stopped
+Session with only Drums armed and the empty scene 3 slot highlighted. Apply
+created one clip in that slot and Live began playback. The independent read
+matched the 22 notes and the 20-beat clip length reported by the capture.
+
+The phrase was saved in a separate disposable Set, and its 22 saved note IDs
+matched the independent read. Playback was stopped, Drums was disarmed, and
+the original installed hook was restored.
+[Apply result](../../.local-checks/midi-transform-20261221/capture-hardware-apply.json) ·
+[Independent read](../../.local-checks/midi-transform-20261221/capture-hardware-read.json) ·
+[Saved capture](../../.local-checks/midi-transform-20261221/Axiom%20Capture.als) ·
 [Ableton Capture MIDI workflow](https://www.ableton.com/en/manual/recording-new-clips/#capturing-midi)
