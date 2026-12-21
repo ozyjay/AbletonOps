@@ -424,7 +424,7 @@ class Session:
         return observed
 
     def arrangement_command(self, action, track=None, *, beat=None, from_name=None, name=None, dry_run=False,
-                            sections=None):
+                            sections=None, section=None, destination=None):
         if action == "locators":
             return {"time_basis": "song_beats", "locators": [
                 locator._asdict() for locator in self.backend.locators()
@@ -435,6 +435,8 @@ class Session:
             return self._edit_locator(action.split("-")[0], beat, name, dry_run)
         if action == "place-scenes":
             return self._place_scenes(sections, dry_run)
+        if action == "duplicate-section":
+            return self._duplicate_section(*section, destination, dry_run)
         names = self.backend.track_names()
         index = self._track_index(track, names)
         if action == "take-lanes":
@@ -465,8 +467,27 @@ class Session:
             return {"status": "dry_run", **result}
         if self.backend.scene_names() != scenes:
             raise LiveControlError("set_changed", "Scene names or positions changed. Preview again.")
+        return self._apply_arrangement_copy(lambda: self.backend.place_scenes(sections, revision), result)
+
+    def _duplicate_section(self, start, end, destination, dry_run):
+        if not all(map(is_number, (start, end, destination))) or not 0 <= start < end or destination < 0:
+            raise LiveControlError("usage", "Choose finite, nonnegative song beats and a source end after the start.")
+        preview = self.backend.preview_section(start, end, destination)
+        revision = preview.get("revision")
+        placements = preview.get("placements")
+        if (not isinstance(revision, str) or not isinstance(placements, list) or not placements
+                or preview.get("source") != [start, end] or preview.get("destination") != [destination, destination + (end - start)]):
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested section duplication plan.")
+        result = {"time_basis": "song_beats", "source": preview["source"], "destination": preview["destination"],
+                  "placements": placements}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        return self._apply_arrangement_copy(
+            lambda: self.backend.duplicate_section(start, end, destination, revision), result)
+
+    def _apply_arrangement_copy(self, submit, result):
         try:
-            applied = self.backend.place_scenes(sections, revision)
+            applied = submit()
         except LiveControlError as error:
             if error.code in ("extension_rejected", "packet_too_large"):
                 raise

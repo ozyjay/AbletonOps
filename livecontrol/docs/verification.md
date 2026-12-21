@@ -534,3 +534,17 @@ hook were restored. The disposable saved Set hash matched the baseline.
 [Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_unwarped_cli_a.json) ·
 [Installed transcript](../../.local-checks/arrangement-20261221/arrangement_unwarped_installed.json) ·
 [Live clip placement API](https://docs.cycling74.com/apiref/lom/track/#duplicate_clip_to_arrangement)
+
+## 21 December 2026 Arrangement section duplication
+
+On Windows Live 12.4.17 Suite, a disposable Arrangement contained clips on
+three tracks over song beats 0–8. The command rejected an intersecting
+destination at beat 4, then previewed and copied the section 0–12 to 40–52.
+Independent native read-back found two clips at 40–44 and one at 44–48 on
+the original tracks. The remaining four beats stayed empty, and the source
+clips were unchanged. The hook verified the copy bounds and the exposed
+extended-note fields against the source. The isolated wheel reproduced the
+result. The temporary copies were removed, the playhead and original hook
+were restored, and the saved Set hash matched.
+[Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_section_cli_a.json) ·
+[Installed transcript](../../.local-checks/arrangement-20261221/arrangement_section_installed.json)

@@ -10,6 +10,7 @@ LIMITATIONS = {"clip shift": "Without --in-place, rebuilds selected notes using 
                "clip duplicate": "Verifies MIDI notes or audio path and playback bounds.",
                "clip read --extended": "Reads note IDs, probability, velocity deviation and release velocity. MPE curves are verified from saved Sets.",
                "arrangement place-scenes": "Copies clips onto the source track in a stopped Set. Looped sources must start at the loop start. Unwarped clips require whole samples and a compatible fixed tempo.",
+               "arrangement duplicate-section": "Copies fully contained clips without clip envelopes into an empty, disjoint Arrangement range. Preserves track assignments and clip offsets.",
                "arrangement add-locator": "Uses a bar start in stopped Arrangement View with Global Launch Quantization set to None or 1 Bar.",
                "arrangement delete-locator": "Checks the exact name and beat against the stopped Arrangement insertion position.",
                "envelope set-point": "Edits one continuous Session parameter at a time and compares events across the clip's playback markers and loop."}
@@ -51,6 +52,8 @@ HOST_EVIDENCE: dict[str, HostEvidence] = {
                                            version="12.4.17"),
     "arrangement delete-locator": _host_check("2026-12-21", "21-december-2026-arrangement-locator-add-and-delete",
                                               version="12.4.17"),
+    "arrangement duplicate-section": _host_check("2026-12-21", "21-december-2026-arrangement-section-duplication",
+                                                 version="12.4.17"),
     "arrangement list": _host_check("2026-12-06", "6-december-2026-internal-audio-take",
                                     "Read populated source and recorded clips on the Arrangement timeline."),
     "clip audio": _host_check("2026-12-06", _AUDIO, "Read all audio clip fields after reopening a saved copy."),

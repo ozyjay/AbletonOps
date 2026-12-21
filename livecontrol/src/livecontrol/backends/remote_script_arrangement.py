@@ -150,15 +150,14 @@ def _check_overlap(track_name, ranges, start, end):
         raise Rejected(f"The planned span {start:g} to {end:g} overlaps a clip on {track_name!r}.")
 
 
-def _operation(song, track, index, scene, scene_index, start, clip):
+def _copy_placement(song, track, index, start, clip, span, context):
     if track.is_frozen or not callable(getattr(track, "duplicate_clip_to_arrangement", None)):
         raise Rejected(f"Track {track.name!r} cannot receive a native Arrangement copy.")
-    span = _span(clip)
     end = start + span
     if not finite(end) or end <= start:
         raise Rejected("The clip span cannot be represented at the destination beat.")
-    output = {"track": track.name, "track_index": index + 1, "scene": scene_index + 1,
-              "scene_name": scene.name, "name": clip.name, "start_beat": start, "end_beat": end}
+    output = {"track": track.name, "track_index": index + 1, **context, "name": clip.name,
+              "start_beat": start, "end_beat": end}
     if clip.is_audio_clip and not clip.warping:
         output.update(tempo_bpm=_unwarped_tempo(song, clip, span), sample_duration_seconds=clip.loop_end)
     return Placement(track, clip, _content(clip), output)
@@ -182,7 +181,8 @@ def placement_plan(song, identity, sections):
             if not slot.has_clip:
                 skipped.append({"track_index": index + 1, "scene": scene_index + 1, "beat": start})
                 continue
-            operation = _operation(song, track, index, scene, scene_index, start, slot.clip)
+            operation = _copy_placement(song, track, index, start, slot.clip, _span(slot.clip),
+                                        {"scene": scene_index + 1, "scene_name": scene.name})
             end = operation.output["end_beat"]
             if index not in timelines:
                 timelines[index] = _timeline(track)
@@ -205,8 +205,8 @@ def _verify_copy(operation, before, result):
     new = after.pop(key, None)
     expected = operation.output
     if (new is None or key in before or before != after or new[0] != expected["name"]
-            or not isclose(new[1], expected["start_beat"], abs_tol=1e-6)
-            or not isclose(new[2], expected["end_beat"], abs_tol=1e-6)
+            or not isclose(new[1], expected["start_beat"], rel_tol=0, abs_tol=1e-6)
+            or not isclose(new[2], expected["end_beat"], rel_tol=0, abs_tol=1e-6)
             or not _matches_content(result, operation.content) or _content(operation.source) != operation.content):
         raise RuntimeError("Arrangement read-back differs from the verified source, span, or existing clips.")
 
@@ -215,6 +215,59 @@ def place_scenes(song, identity, sections, revision):
     preview, operations = placement_plan(song, identity, sections)
     if preview["revision"] != revision:
         raise Rejected("The Session or Arrangement changed. Preview the placement again.")
+    return _copy_placements(song, operations)
+
+
+def section_plan(song, identity, start, end, destination):
+    if (not all(map(finite, (start, end, destination))) or not 0 <= start < end or destination < 0):
+        raise Rejected("Choose finite nonnegative song beats and a source end after the start.")
+    if song.is_playing or song.record_mode or song.session_record:
+        raise Rejected("Stop playback and recording before duplicating an Arrangement section.")
+    destination_end = destination + (end - start)
+    if not finite(destination_end) or destination_end <= destination:
+        raise Rejected("The section span cannot be represented at the destination beat.")
+    if start < destination_end and destination < end:
+        raise Rejected("Choose a destination section disjoint from the source section.")
+    tracks = tuple(song.tracks)
+    timelines, operations = {}, []
+    for index, track in enumerate(tracks):
+        timeline = _timeline(track)
+        timelines[index] = timeline
+        _check_overlap(track.name, (row[1:] for row in timeline.values()), destination, destination_end)
+        for clip in track.arrangement_clips:
+            if start < clip.end_time and clip.start_time < end:
+                operations.append(_section_clip(song, track, index, clip, start, end, destination))
+    if not operations:
+        raise Rejected("The selected section contains no Arrangement clips.")
+    entries = [operation.output for operation in operations]
+    revision = digest([identity(*tracks), timelines, start, end, destination, entries,
+                       [(object_id(item.source), item.content) for item in operations]])
+    return {"revision": revision, "placements": entries, "source": [start, end],
+            "destination": [destination, destination_end]}, operations
+
+
+def _section_clip(song, track, index, clip, start, end, destination):
+    left, right = clip.start_time, clip.end_time
+    if left < start or right > end:
+        raise Rejected(f"Source section cuts through clip {clip.name!r} on {track.name!r}.")
+    if clip.has_envelopes or not isclose(_span(clip), right - left, rel_tol=0, abs_tol=1e-6):
+        raise Rejected(f"Choose fully bounded source clips without clip envelopes. Check {clip.name!r}.")
+    return _copy_placement(song, track, index, destination + (left - start), clip, right - left,
+                           {"source_start_beat": left, "source_end_beat": right})
+
+
+def preview_section(song, identity, start, end, destination):
+    return section_plan(song, identity, start, end, destination)[0]
+
+
+def duplicate_section(song, identity, start, end, destination, revision):
+    preview, operations = section_plan(song, identity, start, end, destination)
+    if preview["revision"] != revision:
+        raise Rejected("The Arrangement or section changed. Preview the duplication again.")
+    return _copy_placements(song, operations)
+
+
+def _copy_placements(song, operations):
     completed = []
     for operation in operations:
         try:

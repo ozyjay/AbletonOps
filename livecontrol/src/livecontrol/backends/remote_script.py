@@ -7,7 +7,7 @@ import json
 import secrets
 from functools import partial
 
-from .remote_script_arrangement import edit_locator, placement_plan, place_scenes, preview_locator
+from .remote_script_arrangement import duplicate_section, edit_locator, place_scenes, placement_plan, preview_locator, preview_section
 from .remote_script_browser import probe_browser
 from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finite, note_record, object_id, session_clip
 from .remote_script_discovery import BrowserDiscovery
@@ -99,6 +99,10 @@ def register(handler):
 
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/preview", callback(read_plan))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/place", callback(partial(place_scenes, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/section-preview",
+                                   callback(partial(preview_section, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/section-duplicate",
+                                   callback(partial(duplicate_section, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/locator-preview",
                                    callback(partial(preview_locator, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/locator-edit",

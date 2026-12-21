@@ -65,6 +65,12 @@ Re-stage the hook for this build before using `place-scenes`. The CLI requires a
 
 `place-scenes` copies occupied Session slots to their own Arrangement tracks. It supports MIDI, warped audio and unwarped clips that play a whole sample from its start. For unwarped audio, use a fixed, unautomated Set tempo with Link and Tempo Follower off. Live’s native copy span must fit the sample’s duration at that tempo. The preview reports empty slots, checks the duration and rejects intersections with existing or planned clips. Stop transport before placing clips.
 
+```powershell
+livecontrol arrangement duplicate-section --range 0 12 --to 40 --dry-run --json
+```
+
+`duplicate-section` copies whole Arrangement clips to their original tracks and preserves their relative offsets and gaps. The destination must be empty across the full range and disjoint from the source. Clip envelopes and clips that cross either source boundary are rejected. Locators and track automation require separate edits. Remove `--dry-run` to apply, then inspect the target tracks with `arrangement list`. If Live reports an unverified copy, inspect the destination before retrying.
+
 `envelope set-point` takes clip-relative beats and values in the addressed continuous parameter’s native range. Use `--device` and `--parameter` with one-based positions to address a device parameter. Envelope reads report stored breakpoint values and, when requested, native parameter samples. The write checks the surrounding events and reports any unresolved step for inspection before retrying.
 
 ```powershell

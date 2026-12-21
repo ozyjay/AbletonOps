@@ -44,6 +44,7 @@ class NativeClip:
     is_midi_clip = True
     is_audio_clip = is_recording = is_overdubbing = False
     looping = True
+    has_envelopes = False
     length = end_marker = loop_end = 4.0
     start_marker = loop_start = 0.0
 
@@ -447,6 +448,39 @@ class RemoteScript(CLIHarness):
                              [(8, 12), (12, 16)])
             self.call(*args, code="extension_rejected")
             self.assertEqual(len(server.native.arrangement_clips), 2)
+
+    def test_arrangement_section_preserves_source_tracks_offsets_and_gaps(self):
+        args = ("arrangement", "duplicate-section", "--range", 0, 12, "--to", 24)
+        address = f"{PREFIX}/arrangement/section-duplicate"
+        with ExtensionDouble(self.listener) as server:
+            tracks = server.native_song.tracks
+            first = tracks[0].duplicate_clip_to_arrangement(NativeClip("Intro"), 0)
+            later = tracks[1].duplicate_clip_to_arrangement(NativeAudio("Fill"), 8)
+            self.call(*args[:-1], 4, code="extension_rejected")
+            self.call(*args[:3], 1, 12, "--to", 24, code="extension_rejected")
+            occupied = tracks[1].duplicate_clip_to_arrangement(NativeAudio("Existing"), 28)
+            self.call(*args, code="extension_rejected")
+            tracks[1].arrangement_clips.remove(occupied)
+            first.has_envelopes = True
+            self.call(*args, code="extension_rejected")
+            first.has_envelopes = False
+            plan = self.call(*args, "--dry-run")
+            self.assertEqual(plan["destination"], [24, 36])
+            self.assertEqual([(row["track"], row["source_start_beat"], row["start_beat"]) for row in plan["placements"]],
+                             [("Drums", 0, 24), ("Audio", 8, 32)])
+
+            def changed(peer, params):
+                first.notes[0].velocity = 70
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, changed)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual([track.arrangement_clips for track in tracks], [[first], [later]])
+            self.assertEqual(self.call(*args)["placements"], plan["placements"])
+            self.assertEqual([[clip.start_time for clip in track.arrangement_clips] for track in tracks],
+                             [[0, 24], [8, 32]])
+            self.assertEqual(tracks[0].arrangement_clips[1].notes, first.notes)
+            self.assertEqual(tracks[1].arrangement_clips[1].warp_markers, later.warp_markers)
 
     def test_scene_placement_observes_partial_copy_without_replaying(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")

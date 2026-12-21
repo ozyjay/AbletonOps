@@ -48,7 +48,8 @@ def add_set_commands(commands):
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
         "device": ("list", "tree", "parameters", "set"),
-        "arrangement": ("list", "locators", "rename-locator", "add-locator", "delete-locator", "place-scenes", "take-lanes"),
+        "arrangement": ("list", "locators", "rename-locator", "add-locator", "delete-locator", "place-scenes",
+                        "duplicate-section", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
     }
     for group, names in groups.items():
@@ -73,6 +74,10 @@ def _add_position_arguments(action, group, name):
     if name == "place-scenes":
         action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
                             nargs=2, action="append", required=True)
+        action.add_argument("--dry-run", action="store_true")
+    if name == "duplicate-section":
+        action.add_argument("--range", dest="section", metavar=("START", "END"), type=float, nargs=2, required=True)
+        action.add_argument("--to", dest="destination", type=float, required=True, help="destination song beat")
         action.add_argument("--dry-run", action="store_true")
     if group == "mix" and name != "snapshot":
         action.add_argument("--snapshot", required=True)

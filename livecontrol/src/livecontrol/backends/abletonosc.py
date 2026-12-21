@@ -206,6 +206,12 @@ class AbletonOSC:
     def place_scenes(self, sections, revision):
         return self._extension("arrangement/place", sections, revision)
 
+    def preview_section(self, start, end, destination):
+        return self._extension("arrangement/section-preview", start, end, destination)
+
+    def duplicate_section(self, start, end, destination, revision):
+        return self._extension("arrangement/section-duplicate", start, end, destination, revision)
+
     def locators(self):
         address = "/live/song/get/cue_points"
         values = self._connection.request(address)
