@@ -28,6 +28,7 @@ from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import RenderError, render_command
 from .render_windows import DialogError, WindowsRenderDialog
+from .saved_automation import volume_point_command
 from .saved_comp import comp_command
 from .saved_fades import fade_command
 from .saved_media import sample_edit_command
@@ -36,6 +37,14 @@ from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_op
 from .set_save import save_as_command
 from .set_save_current import save_command
 from .sample_load import apply_sample_load, plan_sample_load, stage_sample_bridge, verify_automated_sample_load
+
+
+SAVED_SET_EDITS = {
+    "fade": fade_command,
+    "sample-reference": sample_edit_command,
+    "comp": comp_command,
+    "volume-point": volume_point_command,
+}
 
 
 class UsageError(Exception):
@@ -299,21 +308,29 @@ def _set_parser(commands):
         action.add_argument("--expected-plan-id", help="Require the exact previously reviewed plan ID.")
         if name == "apply-open":
             action.add_argument("--live-executable", type=Path, help="Installed Live executable for a cold open.")
+    _saved_edit_parser(actions)
+
+
+def _saved_edit_parser(actions):
     fade = actions.add_parser("fade", help="Preview or publish fades on a new copy of a saved Set.")
-    _set_copy_clip_options(fade)
+    _set_copy_range_options(fade)
     fade.add_argument("--fade-in-seconds", type=float)
     fade.add_argument("--fade-out-seconds", type=float)
     media = actions.add_parser("sample-reference", help="Relink or replace an Arrangement sample in a saved Set copy.")
-    _set_copy_clip_options(media)
+    _set_copy_range_options(media)
     media.add_argument("--reference-track", required=True)
     media.add_argument("--reference-scene", type=int, required=True)
     media.add_argument("--mode", choices=("relink", "replace"), required=True)
     comp = actions.add_parser("comp", help="Promote one whole audio take in a copy of a saved Set.")
-    _set_copy_clip_options(comp)
+    _set_copy_range_options(comp)
     comp.add_argument("--take-lane", type=int, required=True)
+    point = actions.add_parser("volume-point", help="Replace one Arrangement volume point in a saved Set copy.")
+    _set_copy_range_options(point)
+    point.add_argument("--beat", type=float, required=True)
+    point.add_argument("--linear-gain", type=float, required=True)
 
 
-def _set_copy_clip_options(action):
+def _set_copy_range_options(action):
     for name in ("root", "source", "destination"):
         action.add_argument(f"--{name}", type=Path, required=True)
     action.add_argument("--track-name", required=True)
@@ -375,12 +392,8 @@ def _inventory(args: argparse.Namespace) -> Outcome:
 
 
 def _set_command(args: argparse.Namespace) -> Outcome:
-    if args.action == "fade":
-        return fade_command(args)
-    if args.action == "sample-reference":
-        return sample_edit_command(args)
-    if args.action == "comp":
-        return comp_command(args)
+    if args.action in SAVED_SET_EDITS:
+        return SAVED_SET_EDITS[args.action](args)
     if args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
         return save_as_command(args)
     if args.action in {"plan-save", "apply-save", "verify-save"}:

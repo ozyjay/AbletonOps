@@ -426,6 +426,19 @@ liveops @edit --apply $preview.id
 
 Get the lane position and exact song-beat span from `livecontrol arrangement take-lanes`. The saved Set must contain a whole, unlooped and unwarped audio clip on each lane at those same bounds. The clips must have compatible saved IDs and no clip envelopes or crossfade. Keep the selected take’s WAV in the Project’s `Samples` directory. The copy retains the take lanes and puts the chosen take’s audio, markers and fades in the main lane. Open the copy in Live to audition the resulting comp. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-arrangement-take-promotion)
 
+### Replace an Arrangement volume point
+
+```powershell
+$edit = @('set', 'volume-point', '--root', 'E:\Projects', '--source', 'E:\Projects\Song.als',
+  '--destination', 'E:\Projects\Song Volume.als', '--track-name', 'Guitar',
+  '--start-beat', '4', '--beat', '8', '--end-beat', '12', '--linear-gain', '0.25', '--json')
+$preview = liveops @edit | ConvertFrom-Json
+$preview
+liveops @edit --apply $preview.id
+```
+
+Use the exact song beats of the three existing points in the Arrangement Track Volume lane. The middle point is replaced, and the immediate neighbors constrain the edit. Gain is a linear amplitude multiplier with 1 for unity and 0 for silence. Open the saved copy to audition the edited lane. [Verification](../livecontrol/docs/verification.md#21-december-2026-guarded-arrangement-volume-point)
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.

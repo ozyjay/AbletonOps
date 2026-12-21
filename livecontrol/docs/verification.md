@@ -697,3 +697,9 @@ The installed wheel produced a byte-identical copy. The evidence is under `.loca
 Live 12.4.17 Suite exported and collected `Tone Replacement.alc` into a disposable Browser Place whose path contained spaces. The checkout and the installed wheels independently dropped it into `Audio Import Target`, scene 4. The Set had an expanded group before the target, so Live’s top-level Session UI numbered the target differently from the song track list. The guard resolved the exact track by its visible name and confirmed the empty slot before dispatch.
 
 Both imports returned the collected WAV path, 96,000 frames at 48 kHz, unwarped 0–2 second playback bounds and loop markers, unity clip gain, centered pitch and an empty device chain. A separate verify call returned the same values. Both plans rejected replay. The baseline Set hash was retained and the candidate hook was removed. The receipts are in `.local-checks/audio-comp-20261221/missing-relink` under `audio_alc_guard_e.json` and `audio_alc_guard_installed.json`.
+
+## 21 December 2026 guarded Arrangement volume point
+
+`liveops set volume-point` changed the existing Track Volume point at song beat 8 from a linear gain of 0.75 to 0.25. It preserved the point ID, the anchors at beats 4 and 12, and the outside points at beats 0 and 16. The installed wheel produced a byte-identical Set copy.
+
+Live 12.4.17 reopened the checkout copy. The fader reported about 0.6995 on both outside ranges and 0.5491 near beat 8. A separate temporary override held at 0.35, and seven samples matched the edited lane again after restoring automation. The verification returned transport to its original stopped position and checked the saved hash. The receipts are under `.local-checks/automation-range`.
