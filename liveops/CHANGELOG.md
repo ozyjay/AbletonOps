@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.6.0...liveops-v0.7.0) (2026-12-21)
+
+
+### Features
+
+* **liveops:** export and verify named Arrangement stems ([d2cca84](https://github.com/ozyjay/AbletonOps/commit/d2cca8473674262546a0e0a59319548682f0b660))
+* **liveops:** import guarded audio Live Clips with collected WAVs ([abb24f5](https://github.com/ozyjay/AbletonOps/commit/abb24f56c371735c256a0a51bb6927f38a32d466))
+* **liveops:** promote a whole audio take in a saved Set copy ([bc65352](https://github.com/ozyjay/AbletonOps/commit/bc65352575deea78f680d27a1295c602d41b9d58))
+* **liveops:** publish verified Arrangement fades in saved Set copies ([5da9a71](https://github.com/ozyjay/AbletonOps/commit/5da9a71a7574623433d6de94d658cde7ed337cb1))
+* **liveops:** relink and replace saved Arrangement samples ([c66e987](https://github.com/ozyjay/AbletonOps/commit/c66e9874c9343d74aae580a3b2381ae84d1f72fa))
+* **liveops:** reorder ordinary tracks in a saved Set copy ([4268e6e](https://github.com/ozyjay/AbletonOps/commit/4268e6e000b28cf33d456c3368400b720ec41970))
+* **liveops:** replace one guarded Arrangement volume point ([89fffed](https://github.com/ozyjay/AbletonOps/commit/89fffedcc6be334d76db428aace530b281bd3d37))
+* **liveops:** verify a frozen MIDI track and bounced delivery ([287bfbc](https://github.com/ozyjay/AbletonOps/commit/287bfbc31b067f885291cd41550e22e40ec73735))
+
 ## [0.6.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.5.0...liveops-v0.6.0) (2026-12-21)
 
 
