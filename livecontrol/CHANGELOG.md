@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.6.1...livecontrol-v0.7.0) (2026-12-21)
+
+
+### Features
+
+* **livecontrol:** add operation options for device editing, Live Clip loading, and MIDI creation ([0f7f572](https://github.com/ozyjay/AbletonOps/commit/0f7f5729f3ac2dcbe07d0599c4ca46fa8bfc5b95))
+* **livecontrol:** expose guarded Live Clip observations ([1718410](https://github.com/ozyjay/AbletonOps/commit/1718410ef2d58724ebedbc093459c4725f321acc))
+
 ## [0.6.1](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.6.0...livecontrol-v0.6.1) (2026-12-20)
 
 * Verify guarded Browser and explicit device appends, including changed selection, uncertain dispatch, independent read-back and replay rejection.
