@@ -217,6 +217,12 @@ class AbletonOSC:
     def rename_locator(self, index, name):
         self._send("/live/song/cue_point/set/name", index, name)
 
+    def preview_locator(self, action, beat, name):
+        return self._extension("arrangement/locator-preview", action, beat, name)
+
+    def edit_locator(self, action, beat, name, revision):
+        return self._extension("arrangement/locator-edit", action, beat, name, revision)
+
     def restore_automation(self):
         self._send("/live/song/re_enable_automation")
 

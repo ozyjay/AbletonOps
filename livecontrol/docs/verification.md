@@ -494,3 +494,24 @@ wheel independently verified the published wet bundle with LiveControl 0.7.1.
 The isolated suite covers stale selection, incomplete output, replay rejection
 and recovery after a destination collision without a second export.
 [Stem workflow](../../liveops/README.md#export-named-stems)
+
+## 21 December 2026 Arrangement locator add and delete
+
+On Windows Live 12.4.17 Suite, a temporary versioned hook verified
+`arrangement add-locator` at beat 12 with Global Launch Quantization set to 1 Bar
+and at beat 16 with quantization set to None. Both additions used the stopped
+Arrangement insertion position and read back the native cue before naming it.
+Deleting the cue at beat 12 left the cue at beat 16 intact. The checkout showed
+the same names and beats in the independent inventory. The dry runs left the
+inventory unchanged, and requests for an occupied beat, a mismatched name or
+an off-bar addition were rejected.
+
+An early exploratory write at beat 12.5 produced a default cue at beat 12,
+including with launch quantization disabled. The trial removed that cue and the
+shipped guard rejects off-bar additions before dispatch. After the final native
+check, the fixture again had no locators, its transport was at beat 4, the
+original quantization and installed hook were restored, and its saved Set hash
+was unchanged. The isolated wheel repeated the host check through its installed
+`livecontrol.exe`. [Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_cue_trial_h.json) ·
+[Installed transcript](../../.local-checks/arrangement-20261221/arrangement_cue_installed.json) ·
+[Ableton locator reference](https://www.ableton.com/en/manual/arrangement-view/#launching-the-arrangement-with-locators)

@@ -48,7 +48,7 @@ def add_set_commands(commands):
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
         "device": ("list", "tree", "parameters", "set"),
-        "arrangement": ("list", "locators", "rename-locator", "place-scenes", "take-lanes"),
+        "arrangement": ("list", "locators", "rename-locator", "add-locator", "delete-locator", "place-scenes", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
     }
     for group, names in groups.items():
@@ -64,11 +64,12 @@ def add_set_commands(commands):
 
 
 def _add_position_arguments(action, group, name):
-    if name == "rename-locator":
-        action.add_argument("--beat", required=True, type=float, help="exact song beat from arrangement locators")
-        action.add_argument("--from-name", required=True, help="current locator name")
-        action.add_argument("--name", required=True, help="new locator name")
+    if name in ("rename-locator", "add-locator", "delete-locator"):
+        action.add_argument("--beat", required=True, type=float, help="exact song beat")
+        action.add_argument("--name", required=True, help="locator name after an add or rename, or before a deletion")
         action.add_argument("--dry-run", action="store_true")
+    if name == "rename-locator":
+        action.add_argument("--from-name", required=True, help="current locator name")
     if name == "place-scenes":
         action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
                             nargs=2, action="append", required=True)

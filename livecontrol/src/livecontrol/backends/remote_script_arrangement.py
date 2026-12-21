@@ -1,4 +1,4 @@
-"""Plan and verify native Session-to-Arrangement clip copies inside Live."""
+"""Plan and verify native Arrangement edits inside Live."""
 
 from math import isclose
 from typing import NamedTuple
@@ -12,6 +12,87 @@ class Placement(NamedTuple):
     source: object
     content: tuple
     output: dict
+
+
+def _locators(song):
+    return {object_id(cue): (cue.time, cue.name) for cue in song.cue_points}
+
+
+def _check_locator_position(song, action, beat, occupied):
+    from Live import Application
+
+    if song.is_playing or song.record_mode or song.session_record:
+        raise Rejected("Stop playback and recording before editing locators.")
+    if not Application.get_application().view.is_view_visible("Arranger"):
+        raise Rejected("Open Arrangement View before editing locators.")
+    if not callable(getattr(song, "set_or_delete_cue", None)) or not hasattr(song, "is_cue_point_selected"):
+        raise Rejected("Live does not expose the locator toggle and selection check.")
+    if song.current_song_time != beat:
+        raise Rejected("Set the stopped transport to the exact locator beat and preview again.")
+    if song.start_time != beat:
+        raise Rejected(f"Place the Arrangement insertion marker at beat {beat:g}; playback starts at {song.start_time:g}.")
+    if action == "add":
+        time = song.get_current_beats_song_time()
+        if (time.beats, time.sub_division, time.ticks) != (1, 1, 1) or int(song.clip_trigger_quantization) not in (0, 4):
+            raise Rejected("Add locators at a bar start with Global Launch Quantization set to None or 1 Bar.")
+    selected = song.is_cue_point_selected
+    if callable(selected):
+        selected = selected()
+    if selected != occupied:
+        raise Rejected("Live's locator selection differs from the requested beat. Place the Arrangement insertion marker there.")
+
+
+def _locator_plan(song, identity, action, beat, name):
+    if (action not in ("add", "delete") or not finite(beat) or beat < 0
+            or not isinstance(name, str) or not name.strip() or "\x00" in name):
+        raise Rejected("Supply a finite, nonnegative song beat and a nonempty locator name.")
+    before = _locators(song)
+    matches = {key: row for key, row in before.items() if row[0] == beat}
+    if action == "add" and matches:
+        raise Rejected("A locator already exists at that song beat.")
+    if action == "delete" and list(matches.values()) != [(beat, name)]:
+        raise Rejected("The beat and name must identify one locator. Read arrangement locators.")
+    _check_locator_position(song, action, beat, bool(matches))
+    plan = {"beat": beat, "before": name if matches else None, "after": None if matches else name,
+            "revision": digest([identity(), before, action, beat, name])}
+    return plan, before, next(iter(matches), None)
+
+
+def preview_locator(song, identity, action, beat, name):
+    return _locator_plan(song, identity, action, beat, name)[0]
+
+
+def _toggle_locator(song, beat, name, before, target):
+    song.set_or_delete_cue()
+    after = _locators(song)
+    expected = before.copy()
+    if target is None:
+        new = after.keys() - before.keys()
+        if len(new) != 1 or {key: after.get(key) for key in before} != before:
+            raise RuntimeError("Live did not create exactly one new locator.")
+        key, = new
+        cue = next(cue for cue in song.cue_points if object_id(cue) == key)
+        if cue.time != beat:
+            raise RuntimeError(f"Live created a locator at beat {cue.time:g} instead of {beat:g}.")
+        cue.name = name
+        expected[key] = (beat, name)
+    else:
+        del expected[target]
+    if _locators(song) != expected:
+        raise RuntimeError("The locator list differs from the planned result.")
+    if song.current_song_time != beat or song.start_time != beat:
+        raise RuntimeError("Live changed the stopped transport or Arrangement insertion position.")
+
+
+def edit_locator(song, identity, action, beat, name, revision):
+    plan, before, target = _locator_plan(song, identity, action, beat, name)
+    if revision != plan["revision"]:
+        raise Rejected("The Set or locator list changed. Preview the edit again.")
+    try:
+        _toggle_locator(song, beat, name, before, target)
+    except Exception as error:
+        return {"status": "unverified", "message": str(error)}
+    return {"status": "verified", "beat": beat, "before": plan["before"], "after": plan["after"]}
 
 
 def _timeline(track):

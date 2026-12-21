@@ -10,6 +10,8 @@ LIMITATIONS = {"clip shift": "Without --in-place, rebuilds selected notes using 
                "clip duplicate": "Verifies MIDI notes or audio path and playback bounds.",
                "clip read --extended": "Reads note IDs, probability, velocity deviation and release velocity. MPE curves are verified from saved Sets.",
                "arrangement place-scenes": "Copies MIDI or warped audio onto the source track in a stopped Set. Looped sources must start at the loop start.",
+               "arrangement add-locator": "Uses a bar start in stopped Arrangement View with Global Launch Quantization set to None or 1 Bar.",
+               "arrangement delete-locator": "Checks the exact name and beat against the stopped Arrangement insertion position.",
                "envelope set-point": "Edits one continuous Session parameter at a time and compares events across the clip's playback markers and loop."}
 
 _INITIAL_COMMANDS = ("inspect", "clip read", "clip create")
@@ -25,8 +27,8 @@ _SCRATCH_COMMANDS = (
 )
 
 
-def _host_check(date, heading, scope=None) -> HostEvidence:
-    record: HostEvidence = {"live_version": TARGET["live_version"], "date": date,
+def _host_check(date, heading, scope=None, *, version=TARGET["live_version"]) -> HostEvidence:
+    record: HostEvidence = {"live_version": version, "date": date,
                             "record": f"docs/verification.md#{heading}"}
     if scope is not None:
         record["scope"] = scope
@@ -45,6 +47,10 @@ HOST_EVIDENCE: dict[str, HostEvidence] = {
     **{command: {"live_version": TARGET["live_version"], "date": "2026-12-05", "record": "docs/verification.md"}
        for command in _SCRATCH_COMMANDS},
     "arrangement rename-locator": _host_check("2026-12-06", "6-december-2026-arrangement-locator-rename"),
+    "arrangement add-locator": _host_check("2026-12-21", "21-december-2026-arrangement-locator-add-and-delete",
+                                           version="12.4.17"),
+    "arrangement delete-locator": _host_check("2026-12-21", "21-december-2026-arrangement-locator-add-and-delete",
+                                              version="12.4.17"),
     "arrangement list": _host_check("2026-12-06", "6-december-2026-internal-audio-take",
                                     "Read populated source and recorded clips on the Arrangement timeline."),
     "clip audio": _host_check("2026-12-06", _AUDIO, "Read all audio clip fields after reopening a saved copy."),

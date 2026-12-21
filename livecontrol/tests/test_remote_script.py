@@ -142,6 +142,91 @@ class ExtensionDouble(AbletonOSCDouble):
 
 
 class RemoteScript(CLIHarness):
+    def test_locator_edits_recheck_position_and_preserve_other_cues(self):
+        view = SimpleNamespace(is_view_visible=lambda _: False)
+        live = SimpleNamespace(Application=SimpleNamespace(get_application=lambda: SimpleNamespace(
+            view=view)))
+        add = ("arrangement", "add-locator", "--beat", 12, "--name", "Break")
+        delete = ("arrangement", "delete-locator", "--beat", 12, "--name", "Break")
+        address = f"{PREFIX}/arrangement/locator-edit"
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener) as server:
+            song = server.native_song
+            neighbor = SimpleNamespace(_live_ptr=1, time=16.0, name="Outro")
+            song.cue_points = [neighbor]
+            song.current_song_time = song.start_time = 12.0
+            song.clip_trigger_quantization = 4
+            clock = SimpleNamespace(beats=1, sub_division=1, ticks=1)
+            song.get_current_beats_song_time = lambda: clock
+            song.is_cue_point_selected = lambda: any(cue.time == song.current_song_time for cue in song.cue_points)
+            toggles = []
+
+            def toggle():
+                toggles.append(song.current_song_time)
+                if song.is_cue_point_selected():
+                    song.cue_points[:] = [cue for cue in song.cue_points if cue.time != song.current_song_time]
+                else:
+                    song.cue_points.append(SimpleNamespace(_live_ptr=2, time=song.current_song_time, name="1"))
+
+            song.set_or_delete_cue = toggle
+            self.call(*add[:-3], "nan", "--name", "Break", code="usage")
+            self.call(*add, code="extension_rejected")
+            view.is_view_visible = lambda name: name == "Arranger"
+            song.is_playing = True
+            self.call(*add, code="extension_rejected")
+            song.is_playing = False
+            song.set_or_delete_cue = None
+            self.call(*add, code="extension_rejected")
+            song.set_or_delete_cue = toggle
+            song.current_song_time = 8.0
+            self.call(*add, code="extension_rejected")
+            song.current_song_time = 12.0
+            song.start_time = 8.0
+            self.call(*add, code="extension_rejected")
+            song.start_time = 12.0
+            clock.sub_division = 3
+            self.call(*add, code="extension_rejected")
+            clock.sub_division = 1
+            selection = song.is_cue_point_selected
+            song.is_cue_point_selected = True
+            self.call(*add, code="extension_rejected")
+            song.is_cue_point_selected = selection
+            self.assertEqual(self.call(*add, "--dry-run")["status"], "dry_run")
+            self.assertEqual(song.cue_points, [neighbor])
+
+            def changed(peer, params):
+                neighbor.name = "Finale"
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, changed)
+            self.call(*add, code="extension_rejected")
+            self.assertEqual(toggles, [])
+            self.assertEqual(self.call(*add)["after"], "Break")
+            self.call(*add, code="extension_rejected")
+            self.call(*delete[:-1], "Wrong", code="extension_rejected")
+            self.assertEqual(self.call(*delete, "--dry-run")["status"], "dry_run")
+
+            def lost_reply(peer, params):
+                peer.handle(address, params)
+
+            server.next(address, lost_reply)
+            result = self.call(*delete, code="write_unverified")
+            self.assertEqual(result["error"]["cause"], "extension_timeout")
+            self.assertEqual(toggles, [12, 12])
+            self.assertEqual(song.cue_points, [neighbor])
+            self.assertEqual(neighbor.name, "Finale")
+
+            song.set_or_delete_cue = lambda: None
+            result = self.call(*add, code="write_unverified")
+            self.assertIn("exactly one new locator", result["error"]["detail"])
+
+            def wrong_beat():
+                song.cue_points.append(SimpleNamespace(_live_ptr=3, time=11.0, name="1"))
+
+            song.set_or_delete_cue = wrong_beat
+            result = self.call(*add, code="write_unverified")
+            self.assertIn("at beat 11", result["error"]["detail"])
+            self.assertEqual([cue.name for cue in song.cue_points], ["Finale", "1"])
+
     def test_browser_discovery_rechecks_pages_and_resolves_exact_items(self):
         def item(uri, children=()):
             return SimpleNamespace(name="Same", uri=uri, is_folder=False, children=children)

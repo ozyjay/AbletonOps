@@ -431,6 +431,8 @@ class Session:
             ]}
         if action == "rename-locator":
             return self._rename_locator(beat, from_name, name, dry_run)
+        if action in ("add-locator", "delete-locator"):
+            return self._edit_locator(action.split("-")[0], beat, name, dry_run)
         if action == "place-scenes":
             return self._place_scenes(sections, dry_run)
         names = self.backend.track_names()
@@ -576,6 +578,31 @@ class Session:
             if observed != expected:
                 raise LiveControlError("verification_failed", "The locator list differs from the expected rename.",
                                        **result, observed=[locator._asdict() for locator in observed])
+        return {"status": "verified", **result}
+
+    def _edit_locator(self, action, beat, name, dry_run):
+        if not is_number(beat) or beat < 0 or not isinstance(name, str) or not name.strip() or "\x00" in name:
+            raise LiveControlError("usage", "Supply a finite, nonnegative song beat and a nonempty locator name.")
+        expected = {"beat": beat, "before": name if action == "delete" else None,
+                    "after": name if action == "add" else None}
+        preview = self.backend.preview_locator(action, beat, name)
+        revision = preview.get("revision")
+        if not isinstance(revision, str) or any(key not in preview or preview[key] != value
+                                                for key, value in expected.items()):
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested locator plan.")
+        result = {"time_basis": "song_beats", **expected}
+        if dry_run:
+            return {"status": "dry_run", **result}
+        try:
+            applied = self.backend.edit_locator(action, beat, name, revision)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("write_unverified", "Read the locators and transport position before retrying.",
+                                   **result, cause=error.code) from error
+        if applied != {"status": "verified", **expected}:
+            raise LiveControlError("write_unverified", "Read the locators and transport position before retrying.",
+                                   **result, detail=applied.get("message"))
         return {"status": "verified", **result}
 
     def _read_midi(self, slot, location):
