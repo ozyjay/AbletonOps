@@ -459,6 +459,13 @@ class RemoteScript(CLIHarness):
 
             song.move_device = move
             args = ("device", "move", "--track", "Drums", "--device", 1, "--to-position", 3)
+            track.is_frozen = True
+            self.call(*args, "--dry-run", code="extension_rejected")
+            track.is_frozen = False
+            self.call(*args[:-1], 1, "--dry-run", code="extension_rejected")
+            song.move_device = None
+            self.call(*args, "--dry-run", code="extension_rejected")
+            song.move_device = move
             preview = self.call(*args, "--dry-run")
             self.assertEqual(preview["after"], [["Filter", "Filter"], ["Saturator", "Saturator"], ["Utility", "Utility"]])
             track.devices[2].name = "Changed"
@@ -467,6 +474,11 @@ class RemoteScript(CLIHarness):
             effects[1].type = 1
             self.call(*args, "--dry-run", code="extension_rejected")
             effects[1].type = 2
+            song.move_device = lambda *_: None
+            unverified = self.call(*args, "--revision", preview["revision"], code="write_unverified")
+            self.assertEqual(unverified["error"]["observed"]["status"], "device_move_unverified")
+            self.assertEqual([effect.name for effect in track.devices], ["Utility", "Filter", "Saturator"])
+            song.move_device = move
             result = self.call(*args, "--revision", preview["revision"])
             self.assertEqual(result["status"], "verified")
             self.assertEqual(calls, [(effects[0], track, 3)])
@@ -738,6 +750,14 @@ class RemoteScript(CLIHarness):
             source.clip.is_recording = True
             self.call(*args, code="extension_rejected")
             source.clip.is_recording = False
+            source.clip.has_envelopes = True
+            self.call(*args, "--dry-run", code="extension_rejected")
+            source.clip.has_envelopes = False
+            left.has_clip = True
+            self.call(*args, "--dry-run", code="extension_rejected")
+            left.has_clip = False
+            self.call(*args[:-1], 0, "--dry-run", code="extension_rejected")
+            self.call(*args[:-1], 3, "--dry-run", code="extension_rejected")
             preview = self.call(*args, "--dry-run")
             self.assertEqual([part["note_ids"] for part in preview["parts"]], [[1], [2, 3]])
             self.assertFalse(left.has_clip or right.has_clip)
@@ -750,6 +770,26 @@ class RemoteScript(CLIHarness):
             self.call(*args, code="extension_rejected")
             self.assertFalse(left.has_clip or right.has_clip)
             source.clip.notes = deepcopy(original)
+
+            def bad_duplicate(slot):
+                duplicate(slot)
+                slot.clip.notes.clear()
+
+            source.duplicate_clip_to = bad_duplicate
+            bad_copy = self.call(*args, code="split_unverified")["error"]
+            self.assertEqual(bad_copy["completed"], [])
+            self.assertIn("did not match the source", bad_copy["detail"])
+            left.clip, left.has_clip = None, False
+
+            def dropped_note_write(slot):
+                duplicate(slot)
+                slot.clip.remove_notes_by_id = lambda ids: None
+
+            source.duplicate_clip_to = dropped_note_write
+            bad_edit = self.call(*args, code="split_unverified")["error"]
+            self.assertEqual(bad_edit["completed"], [])
+            self.assertIn("planned notes", bad_edit["detail"])
+            left.clip, left.has_clip = None, False
 
             def blocked_right(slot):
                 if slot is right:
@@ -803,6 +843,24 @@ class RemoteScript(CLIHarness):
             self.call(*args, "--notes-only", code="extension_rejected")
             second.clip.start_marker = 0.0
             self.call(*args, code="usage")
+            server.native_song.is_playing = True
+            self.call(*args, "--notes-only", "--dry-run", code="extension_rejected")
+            server.native_song.is_playing = False
+            destination.has_clip = True
+            self.call(*args, "--notes-only", "--dry-run", code="extension_rejected")
+            destination.has_clip = False
+            second.clip.looping = False
+            self.call(*args, "--notes-only", "--dry-run", code="extension_rejected")
+            second.clip.looping = True
+            second.clip.notes[0].duration = 5
+            self.call(*args, "--notes-only", "--dry-run", code="extension_rejected")
+            second.clip.notes = deepcopy(later)
+            earlier = deepcopy(first.clip.notes)
+            first.clip.notes.clear()
+            second.clip.notes.clear()
+            self.call(*args, "--notes-only", "--dry-run", code="extension_rejected")
+            first.clip.notes = earlier
+            second.clip.notes = deepcopy(later)
             plan = self.call(*args, "--notes-only", "--dry-run")
             self.assertEqual((plan["second_start_beat"], plan["note_count"]), (4, 6))
             self.assertFalse(destination.has_clip)
@@ -816,6 +874,24 @@ class RemoteScript(CLIHarness):
             self.assertFalse(destination.has_clip)
             second.clip.notes = later
             first_before = deepcopy(first.clip.notes)
+
+            destination.create_clip = lambda _: None
+            missing = self.call(*args, "--notes-only", code="merge_unverified")["error"]
+            self.assertEqual(missing["stage"], "create_clip")
+            self.assertFalse(destination.has_clip)
+
+            def create_without_note_write(length):
+                create(length)
+                destination.clip.add_new_notes = lambda specs: None
+
+            destination.create_clip = create_without_note_write
+            lost_notes = self.call(*args, "--notes-only", code="merge_unverified")["error"]
+            self.assertEqual(lost_notes["stage"], "add_notes")
+            self.assertTrue(destination.has_clip)
+            self.assertEqual(destination.clip.notes, [])
+            destination.clip, destination.has_clip = None, False
+            destination.create_clip = create
+
             result = self.call(*args, "--notes-only")
             self.assertEqual(result["length_beats"], 8)
             self.assertEqual(sorted(item.start_time for item in created), [0, 2, 2, 4, 6, 6])
