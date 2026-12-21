@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.5.0...liveops-v0.6.0) (2026-12-21)
+
+
+### Features
+
+* **liveops:** import indexed MIDI Live Clips with guarded verification ([9ae7238](https://github.com/ozyjay/AbletonOps/commit/9ae723826121d16f064fbd305a90d1680294de5b))
+
 ## [0.5.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.4.0...liveops-v0.5.0) (2026-12-20)
 
 
