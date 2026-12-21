@@ -38,7 +38,7 @@ These are starting experiments. For modern house, a four-on-the-floor kick, back
 | Task | Route |
 | --- | --- |
 | Inspect and compare Session MIDI | Use `clip read`, `clip select`, `clip create` and `clip diff`. The [Live verification record](../../livecontrol/docs/verification.md#5-december-2026-capability-increment) records earlier MIDI round trips and a same-track audition. The portable payload carries pitch, start, duration, velocity and mute. |
-| Try note-level timing or velocity changes | Use the offline `transform` commands for portable edits, or adjust notes manually. Assign, extract and commit Groove Pool grooves in Live. |
+| Try note-level timing or velocity changes | Use offline `transform` for portable edits, `clip transform` for in-place Session MIDI edits and `clip groove` to assign an item already in Live’s Groove Pool. Use Live to extract or commit a groove. |
 | Work on devices or a mix | Check `device parameters`, `device set` and the mix commands against the target build. The recorded panning snapshot and recall and empty device inventory do not qualify edits on a particular instrument or plug-in. |
 | Develop an arrangement or render audio | Use `arrangement list` and `arrangement locators` for inventory. Work in Live for clip placement, automation editing and rendering. `delivery inspect-stems` checks properties of WAV files after export. |
 

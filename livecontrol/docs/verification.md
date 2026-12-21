@@ -592,3 +592,15 @@ velocity deviation, release velocity, the other nine notes and the other three
 clips on the track matched the original. The saved baseline hash matched.
 [Installed transcript](../../.local-checks/midi-transform-20261221/native_expression_installed.json) ·
 [Saved pressure comparison](../../.local-checks/midi-transform-20261221/saved-expression-compare.json)
+
+## 21 December 2026 Session groove assignment
+
+On Windows Live 12.4.17 Suite, the checkout and isolated wheel read the two Groove Pool entries
+in order, previewed and assigned `Swing 16ths 54` to a disposable Session
+MIDI clip and restored its original `Swing 16ths 66` assignment. Native reads
+verified ten unchanged note records with stable IDs, the same source clip
+and unchanged Groove Pool settings. The fixture's Global Groove Amount
+was zero, so this check verifies the assignment and stored MIDI.
+[Checkout transcript](../../.local-checks/midi-transform-20261221/native_groove_cli_a.json) ·
+[Installed transcript](../../.local-checks/midi-transform-20261221/native_groove_installed.json) ·
+[Live Groove Pool API](https://docs.cycling74.com/apiref/lom/groovepool/)

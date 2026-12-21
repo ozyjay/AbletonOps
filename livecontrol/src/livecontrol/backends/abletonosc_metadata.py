@@ -48,6 +48,8 @@ HOST_EVIDENCE: dict[str, HostEvidence] = {
     **{f"clip transform {operation}": _host_check("2026-12-21", "21-december-2026-in-place-session-midi-transforms",
                                                  version="12.4.17")
        for operation in TRANSFORMS},
+    "song grooves": _host_check("2026-12-21", "21-december-2026-session-groove-assignment", version="12.4.17"),
+    "clip groove": _host_check("2026-12-21", "21-december-2026-session-groove-assignment", version="12.4.17"),
     **{command: {"live_version": TARGET["live_version"], "checkout": "847eaf3",
                  "record": "docs/archive/v0.1.0-plan.md"}
        for command in _INITIAL_COMMANDS},

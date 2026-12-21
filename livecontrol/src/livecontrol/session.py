@@ -170,6 +170,8 @@ class Session:
     def song_command(self, action, mode=None, enabled=None, dry_run=False):
         if action == "structure":
             return self.backend.song_structure()
+        if action == "grooves":
+            return self.backend.groove_pool()
         if action == "read":
             fields = dict.fromkeys(("tempo", "signature_numerator", "signature_denominator",
                                     "root_note", "groove_amount"), is_number)
@@ -181,25 +183,28 @@ class Session:
             self.backend.capture_midi()
             return {"status": "sent", "action": action}
         if action == "selection":
-            selection = {}
-            unavailable = {}
-            for field, keys in (
-                ("track", ("track_index",)), ("scene", ("scene",)),
-                ("clip", ("track_index", "scene")), ("device", ("track_index", "device")),
-            ):
-                selected = self.backend.selection(field)
-                if selected.unavailable is not None:
-                    unavailable[field] = selected.unavailable
-                else:
-                    selection[field] = (dict(zip(keys, (value + 1 for value in selected.positions)))
-                                        if selected.positions is not None else None)
-            return {"selection": selection, "unavailable": unavailable}
+            return self._song_selection()
         modes = ("session_record", "record_mode", "arrangement_overdub")
         if mode is None and enabled is None:
             return self._song_values(dict.fromkeys(modes, is_flag))
         if mode is None or enabled is None:
             raise LiveControlError("usage", "Recording edits require --mode and --enabled or --no-enabled.")
         return self._edit_song_property(mode, enabled, is_flag, dry_run)
+
+    def _song_selection(self):
+        selection = {}
+        unavailable = {}
+        for field, keys in (
+            ("track", ("track_index",)), ("scene", ("scene",)),
+            ("clip", ("track_index", "scene")), ("device", ("track_index", "device")),
+        ):
+            selected = self.backend.selection(field)
+            if selected.unavailable is not None:
+                unavailable[field] = selected.unavailable
+            else:
+                selection[field] = (dict(zip(keys, (value + 1 for value in selected.positions)))
+                                    if selected.positions is not None else None)
+        return {"selection": selection, "unavailable": unavailable}
 
     def transport_command(self, action, scene=None, beat=None, start=None, length=None,
                           enabled=None, dry_run=False):
@@ -1057,6 +1062,42 @@ class Session:
             raise LiveControlError("transform_unverified", "Live returned different note IDs, fields or playback bounds.",
                                    **result)
         return {"status": "verified", **result}
+
+    def clip_groove(self, track, scene, name=None, dry_run=False):
+        if (name is None and dry_run) or (name is not None and (not name.strip() or "\x00" in name)):
+            raise LiveControlError("usage", "Supply the exact name of a Groove Pool item to preview or apply.")
+        names, scenes = self.backend.track_names(), self.backend.scene_names()
+        slot = SlotRef(self._track_index(track, names), self._scene_index(scene, len(scenes)))
+        if not self.backend.slot_occupied(slot):
+            raise LiveControlError("empty_slot", f"Track {track!r}, scene {scene} is empty.")
+        preview = self.backend.preview_groove(slot, name)
+        if (preview.get("track"), preview.get("track_index"), preview.get("scene")) != (
+                names[slot.track], slot.track + 1, scene):
+            raise LiveControlError("set_changed", "The groove response addressed a different clip slot.")
+        if name is None:
+            return preview
+        revision = preview.pop("revision", None)
+        after = preview.get("after")
+        if not isinstance(revision, str) or not isinstance(after, dict) or after.get("name") != name:
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested groove assignment.")
+        if dry_run or after == preview.get("groove"):
+            return {"status": "dry_run" if dry_run else "unchanged", **preview}
+        self._guard_tracks(names)
+        if self.backend.scene_names() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed. Resolve the target again.")
+        return self._apply_clip_groove(slot, name, revision, preview)
+
+    def _apply_clip_groove(self, slot, name, revision, preview):
+        try:
+            applied = self.backend.assign_groove(slot, name, revision)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("groove_unverified", "Read the clip groove before retrying.", **preview,
+                                   cause=error.code) from error
+        if applied != {"status": "verified", "groove": preview["after"]}:
+            raise LiveControlError("groove_unverified", "Read the clip groove and its notes before retrying.", **preview)
+        return {"status": "verified", **preview}
 
     def playback_region(self, track, scene, changes, dry_run):
         if not changes:

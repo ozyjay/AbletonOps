@@ -16,6 +16,7 @@ from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finit
 from .remote_script_discovery import BrowserDiscovery
 from .remote_script_envelope import envelope_point, read_envelope
 from .remote_script_device_load import DeviceLoads
+from .remote_script_groove import assign_groove, groove_pool, preview_groove
 from .remote_script_live_clip import observe_live_clip
 from .remote_script_structure import read_device_tree, read_structure, read_take_lanes
 from .remote_script_warp import edit_warp_marker, read_warp_markers
@@ -120,6 +121,9 @@ def register(handler):
     handler.osc_server.add_handler(f"{PREFIX}/notes/read", callback(edits.read_midi))
     handler.osc_server.add_handler(f"{PREFIX}/notes/shift", callback(edits.shift_notes))
     handler.osc_server.add_handler(f"{PREFIX}/notes/patch", callback(edits.patch_notes))
+    handler.osc_server.add_handler(f"{PREFIX}/groove/pool", callback(partial(groove_pool, handler.song)))
+    handler.osc_server.add_handler(f"{PREFIX}/groove/preview", callback(partial(preview_groove, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/groove/assign", callback(partial(assign_groove, handler.song, edits._target)))
     def read_plan(sections):
         return placement_plan(handler.song, edits._target, sections)[0]
 

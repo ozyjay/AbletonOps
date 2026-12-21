@@ -495,6 +495,76 @@ class RemoteScript(CLIHarness):
             self.assertEqual(result["error"]["cause"], "extension_timeout")
             self.assertEqual([note.velocity for note in server.traced.notes], [95, 95, 95])
             self.assertEqual(server.counts[address], 3)
+            bad_apply = server.traced.apply_note_modifications
+
+            def changed_release(notes):
+                bad_apply(notes)
+                server.traced.notes[0].release_velocity = 0
+
+            server.traced.apply_note_modifications = changed_release
+            result = self.call(*args, code="transform_unverified")
+            self.assertIn("different note IDs, fields or playback bounds", result["error"]["message"])
+            self.call("clip", "transform", "velocity", "--track", "Drums", "--scene", 3,
+                      "--amount", 5, code="empty_slot")
+            self.call("clip", "transform", "transpose", "--track", "Drums", "--scene", 1,
+                      "--amount", 128, code="transform_out_of_range")
+
+            snapshot = json.loads(server.callbacks[f"{PREFIX}/notes/read"]((1, "[0,1]"))[2])
+            probe = server.callbacks[address]
+            for changes in ([[2, {}]], [[2, {"mute": True}]], [[2, {"velocity": 0}]],
+                            [[2, {"pitch": 128}]], [[2, {"duration": -1}]], [[2, {"start": "bad"}]],
+                            [[2, {"start": 4}]], [[2, {"velocity": 70}], [2, {"velocity": 72}]]):
+                with self.subTest(changes=changes):
+                    self.assertEqual(probe((1, json.dumps([0, 1, snapshot["revision"], changes])))[1], "rejected")
+
+    def test_groove_assignment_binds_pool_and_retains_session_note_fields(self):
+        args = ("clip", "groove", "--track", "Drums", "--scene", 1)
+        address = f"{PREFIX}/groove/assign"
+        with ExtensionDouble(self.listener) as server:
+            clip = server.traced
+            original = deepcopy(clip.notes)
+            first, second = [SimpleNamespace(_live_ptr=index, name=name, base=3, timing_amount=100.0,
+                                             random_amount=0.0, velocity_amount=0.0, quantization_amount=0.0)
+                             for index, name in ((10, "Swing 66"), (11, "Swing 54"))]
+            server.native_song.groove_pool = SimpleNamespace(grooves=[first, second])
+            server.native_song.groove_amount = 0
+            clip.has_groove = True
+            clip.groove = first
+            pool = self.call("song", "grooves")
+            self.assertEqual([row["name"] for row in pool["grooves"]], ["Swing 66", "Swing 54"])
+            server.next(f"{PREFIX}/groove/pool", dropped)
+            self.call("song", "grooves", code="extension_timeout")
+            self.assertEqual(self.call(*args)["groove"], pool["grooves"][0])
+            self.call(*args, "--dry-run", code="usage")
+            self.call(*args, "--name", "Missing", code="extension_rejected")
+            server.native_song.groove_pool.grooves.append(SimpleNamespace(**(vars(second) | {"_live_ptr": 12})))
+            self.call(*args, "--name", "Swing 54", code="extension_rejected")
+            server.native_song.groove_pool.grooves.pop()
+            server.native_song.is_playing = True
+            self.call(*args, "--name", "Swing 54", code="extension_rejected")
+            server.native_song.is_playing = False
+            self.assertEqual(self.call(*args, "--name", "Swing 66")["status"], "unchanged")
+            self.assertEqual(self.call(*args, "--name", "Swing 54", "--dry-run")["after"], pool["grooves"][1])
+
+            def stale(peer, params):
+                second.timing_amount = 75.0
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, stale)
+            self.call(*args, "--name", "Swing 54", code="extension_rejected")
+            self.assertIs(clip.groove, first)
+            self.assertEqual(self.call(*args, "--name", "Swing 54")["status"], "verified")
+            self.assertEqual(self.call(*args)["groove"]["timing"], 75.0)
+            self.assertEqual(clip.notes, original)
+
+            def applied_reply_lost(peer, params):
+                peer.handle(address, params)
+
+            server.next(address, applied_reply_lost)
+            self.call(*args, "--name", "Swing 66", code="groove_unverified")
+            self.assertIs(clip.groove, first)
+            self.assertEqual(clip.notes, original)
+            self.assertEqual(server.counts[address], 3)
 
     def test_scene_placement_skips_empty_slots_and_stops_on_overlap(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")

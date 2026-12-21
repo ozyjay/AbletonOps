@@ -43,7 +43,7 @@ def json_scalar(value):
 
 def add_set_commands(commands):
     groups = {
-        "song": ("read", "selection", "structure", "recording", "capture-midi", "restore-automation"),
+        "song": ("read", "selection", "structure", "recording", "capture-midi", "restore-automation", "grooves"),
         "transport": ("status", "play", "stop", "seek", "loop", "launch-scene"),
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
@@ -271,7 +271,7 @@ def _add_clip_commands(commands):
     actions = clip.add_subparsers(dest="action", required=True)
     for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region",
                  "shift", "duplicate", "find-empty", "diagnose", "move", "clear", "settings",
-                 "audio", "audio-set", "select", "transform"):
+                 "audio", "audio-set", "select", "transform", "groove"):
         action = actions.add_parser(name)
         add_track_selector(action)
         if name in ("audition", "diff", "duplicate", "move"):
@@ -311,6 +311,8 @@ def _add_clip_options(action, name):
         action.add_argument("--in-place", action="store_true", help="shift by Live note ID using the optional hook")
     if name == "transform":
         _add_transform_options(action)
+    if name == "groove":
+        action.add_argument("--name", help="exact groove name reported by song grooves")
     if name in ("settings", "audio-set"):
         fields = LAUNCH_FIELDS if name == "settings" else AUDIO_FIELDS
         action.add_argument("--property", choices=fields)
@@ -322,7 +324,7 @@ def _add_clip_options(action, name):
         action.add_argument("--min-duration", type=float)
         action.add_argument("--min-velocity", type=float)
         action.add_argument("--muted", action=argparse.BooleanOptionalAction, default=None)
-    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set", "transform"):
+    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set", "transform", "groove"):
         action.add_argument("--dry-run", action="store_true")
 
 
@@ -367,7 +369,7 @@ def _clip_command(session: Session, args: argparse.Namespace, clip) -> dict:
         "read": session.read, "status": session.clip_status, "audition": session.audition,
         "diff": session.diff, "duplicate": session.duplicate, "move": session.move,
         "clear": session.clear, "find-empty": session.find_empty, "diagnose": session.diagnose,
-        "shift": session.shift, "transform": session.transform_notes,
+        "shift": session.shift, "transform": session.transform_notes, "groove": session.clip_groove,
     }
     if action not in handlers:
         raise LiveControlError("usage", f"Unsupported clip action: {action}.")

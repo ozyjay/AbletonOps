@@ -54,6 +54,14 @@ livecontrol clip transform quantize --track Drums --scene 1 --grid 0.25 --amount
 `clip transform` applies transpose, shift, trim, stretch, quantize, velocity and seeded humanize edits to existing Session MIDI notes by Live note ID. `--pitch`, `--from-beat` and `--before-beat` narrow the selection. `--amount` follows the local transform command's units, and Live note velocity is clamped to 1–127. The preview shows only the fields that will change. Apply verifies note identities, playback bounds and readable extended fields. The saved expressive fixture verifies pressure preservation for velocity and onset edits.
 
 ```powershell
+livecontrol song grooves --json
+livecontrol clip groove --track Drums --scene 1 --json
+livecontrol clip groove --track Drums --scene 1 --name 'Swing 16ths 54' --dry-run --json
+```
+
+Load the groove into Live's Groove Pool first and use its exact, unique name. Stop transport and recording before assigning it. Remove `--dry-run` to apply. The command assigns the groove for playback and verifies the clip's stored notes and marker values. For a listening comparison, check the reported global Groove Amount and audition the assigned clip alongside its baseline.
+
+```powershell
 livecontrol device tree --track Drums --json
 livecontrol device tree --track Drums --device 1 --json
 ```

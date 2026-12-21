@@ -317,6 +317,15 @@ class AbletonOSC:
         if reply != {"status": "submitted"}:
             raise _unexpected("extended note transform")
 
+    def groove_pool(self):
+        return self._extension("groove/pool")
+
+    def preview_groove(self, slot, name):
+        return self._extension("groove/preview", *slot, name)
+
+    def assign_groove(self, slot, name, revision):
+        return self._extension("groove/assign", *slot, name, revision)
+
     def read_envelope(self, slot, device, parameter, samples):
         return self._extension("envelope/read", *slot, device, parameter, samples)
 
