@@ -66,6 +66,9 @@ class NativeClip:
         by_id = {note.note_id: note for note in updated}
         self.notes = [by_id.get(note.note_id, note) for note in self.notes]
 
+    def remove_notes_by_id(self, ids):
+        self.notes = [note for note in self.notes if note.note_id not in ids]
+
     def automation_envelope(self, control):
         return self.envelope
 
@@ -676,6 +679,59 @@ class RemoteScript(CLIHarness):
             self.assertIs(clip.groove, first)
             self.assertEqual(clip.notes, original)
             self.assertEqual(server.counts[address], 3)
+
+    def test_session_split_keeps_stable_ids_and_preserves_source_on_partial_write(self):
+        args = ("clip", "split", "--track", "Drums", "--scene", 1,
+                "--left-scene", 2, "--right-scene", 3, "--at", 1)
+        address = f"{PREFIX}/phrase/split"
+        with ExtensionDouble(self.listener) as server:
+            source, left, right = server.native.clip_slots
+            for destination in (left, right):
+                destination.has_clip = destination.is_group_slot = False
+                destination.clip = None
+            original = deepcopy(source.clip.notes)
+
+            def duplicate(slot):
+                clip = deepcopy(source.clip)
+                clip._live_ptr = id(clip)
+                slot.clip = clip
+                slot.has_clip = True
+
+            source.duplicate_clip_to = duplicate
+            self.call(*args[:-1], 0.125, code="extension_rejected")
+            source.clip.is_recording = True
+            self.call(*args, code="extension_rejected")
+            source.clip.is_recording = False
+            preview = self.call(*args, "--dry-run")
+            self.assertEqual([part["note_ids"] for part in preview["parts"]], [[1], [2, 3]])
+            self.assertFalse(left.has_clip or right.has_clip)
+
+            def stale(peer, params):
+                source.clip.notes[0].probability = 0.33
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, stale)
+            self.call(*args, code="extension_rejected")
+            self.assertFalse(left.has_clip or right.has_clip)
+            source.clip.notes = deepcopy(original)
+
+            def blocked_right(slot):
+                if slot is right:
+                    raise RuntimeError("Second copy pending")
+                duplicate(slot)
+
+            source.duplicate_clip_to = blocked_right
+            output = self.call(*args, code="split_unverified")["error"]
+            self.assertEqual([part["scene"] for part in output["completed"]], [2])
+            self.assertEqual(output["unresolved"]["scene"], 3)
+            self.assertEqual(source.clip.notes, original)
+            left.clip, left.has_clip = None, False
+            source.duplicate_clip_to = duplicate
+            self.assertEqual(self.call(*args)["parts"], preview["parts"])
+            self.assertEqual((left.clip.loop_start, left.clip.loop_end), (0, 1))
+            self.assertEqual((right.clip.start_marker, right.clip.end_marker), (1, 4))
+            self.assertEqual(left.clip.notes + right.clip.notes, original)
+            self.assertEqual(source.clip.notes, original)
 
     def test_scene_placement_skips_empty_slots_and_stops_on_overlap(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")

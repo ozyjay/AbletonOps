@@ -19,6 +19,7 @@ from .remote_script_envelope import envelope_point, read_envelope
 from .remote_script_device_load import DeviceLoads
 from .remote_script_groove import assign_groove, groove_pool, preview_groove
 from .remote_script_live_clip import observe_live_clip
+from .remote_script_phrase import preview_split, split_clip
 from .remote_script_structure import read_device_tree, read_structure, read_take_lanes
 from .remote_script_warp import edit_warp_marker, read_warp_markers
 
@@ -129,6 +130,8 @@ def register(handler):
         "notes/read": edits.read_midi,
         "notes/shift": edits.shift_notes,
         "notes/patch": edits.patch_notes,
+        "phrase/split-preview": partial(preview_split, *guarded),
+        "phrase/split": partial(split_clip, *guarded),
         "capture/preview": capture.preview,
         "capture/submit": capture.submit,
         "capture/observe": capture.observe,

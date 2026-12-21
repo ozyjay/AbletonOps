@@ -621,3 +621,19 @@ the original installed hook was restored.
 [Independent read](../../.local-checks/midi-transform-20261221/capture-hardware-read.json) ·
 [Saved capture](../../.local-checks/midi-transform-20261221/Axiom%20Capture.als) ·
 [Ableton Capture MIDI workflow](https://www.ableton.com/en/manual/recording-new-clips/#capturing-midi)
+
+## 21 December 2026 Session MIDI split
+
+On Windows Live 12.4.17 Suite, the checkout split a disposable ten-note
+Session clip at beat 2 into scenes 3 and 4. The isolated wheel repeated the
+split in scenes 5 and 6. Independent reads found five original note IDs in
+each part with matching extended fields and the expected ranges of beats
+0–2 and 2–4. The source clip matched its baseline. The hook also refused an
+earlier test clip with a clip envelope.
+
+Comparison of the separately saved Set verified that note ID 2 retained all
+four pressure points in both left parts with the same note-relative times
+and values. The right parts contained the remaining note IDs.
+[Checkout transcript](../../.local-checks/midi-transform-20261221/native_split_cli_b.json) ·
+[Installed transcript](../../.local-checks/midi-transform-20261221/native_split_installed.json) ·
+[Saved pressure comparison](../../.local-checks/midi-transform-20261221/split-saved-expression.json)

@@ -68,6 +68,12 @@ livecontrol song capture-session --track Drums --scene 3 --dry-run --json
 For verified Session capture, stop playback and recording, arm only the intended MIDI track, highlight its empty Session slot and play a phrase. Once Live reports buffered MIDI, remove `--dry-run` to dispatch capture and read the resulting clip. Live can start playback when it captures. If the outcome is uncertain, inspect the requested slot and the Session before retrying.
 
 ```powershell
+livecontrol clip split --track Drums --scene 1 --at 2 --left-scene 3 --right-scene 4 --dry-run --json
+```
+
+`clip split` makes two Session clips in empty slots on the source track. Choose a beat between notes inside a looped MIDI clip with matching loop and playback markers and no clip envelopes. Each part keeps its source beat coordinates and note IDs. The source stays available for comparison. If Live reports a partial result, read both destination slots before retrying.
+
+```powershell
 livecontrol device tree --track Drums --json
 livecontrol device tree --track Drums --device 1 --json
 ```

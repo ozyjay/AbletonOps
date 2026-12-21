@@ -1139,6 +1139,41 @@ class Session:
             raise LiveControlError("groove_unverified", "Read the clip groove and its notes before retrying.", **preview)
         return {"status": "verified", **preview}
 
+    def split_midi(self, track, scene, beat, left_scene, right_scene, dry_run):
+        if not is_number(beat) or len({scene, left_scene, right_scene}) != 3:
+            raise LiveControlError("usage", "Choose a finite split beat and three separate scenes.")
+        names, scenes = self.backend.track_names(), self.backend.scene_names()
+        index = self._track_index(track, names)
+        target = (index, *(self._scene_index(item, len(scenes)) for item in (scene, left_scene, right_scene)))
+        preview = self.backend.preview_midi_split(target, beat)
+        revision = preview.pop("revision", None)
+        parts = preview.get("parts")
+        if (not isinstance(revision, str) or not isinstance(parts, list) or len(parts) != 2
+                or (preview.get("track"), preview.get("track_index"), preview.get("scene"), preview.get("split_beat"))
+                != (names[index], index + 1, scene, beat)
+                or [part.get("scene") for part in parts if isinstance(part, dict)] != [left_scene, right_scene]):
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested Session split plan.")
+        self._guard_tracks(names)
+        if self.backend.scene_names() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed. Preview the split again.")
+        if dry_run:
+            return {"status": "dry_run", "time_basis": "clip_beats", **preview}
+        return self._apply_split(target, beat, revision, preview)
+
+    def _apply_split(self, target, beat, revision, preview):
+        try:
+            applied = self.backend.split_session_midi(target, beat, revision)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("split_unverified", "Read the source and destination slots before retrying.",
+                                   **preview, cause=error.code) from error
+        if applied != {"status": "verified", "completed": preview["parts"]}:
+            raise LiveControlError("split_unverified", "Read the source and destination slots before retrying.",
+                                   **preview, completed=applied.get("completed"), unresolved=applied.get("unresolved"),
+                                   detail=applied.get("message"))
+        return {"status": "verified", "time_basis": "clip_beats", **preview}
+
     def playback_region(self, track, scene, changes, dry_run):
         if not changes:
             raise LiveControlError("usage", "Supply at least one playback setting.")

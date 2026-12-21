@@ -335,6 +335,12 @@ class AbletonOSC:
     def assign_groove(self, slot, name, revision):
         return self._extension("groove/assign", *slot, name, revision)
 
+    def preview_midi_split(self, target, beat):
+        return self._extension("phrase/split-preview", target, beat)
+
+    def split_session_midi(self, target, beat, revision):
+        return self._extension("phrase/split", target, beat, revision)
+
     def read_envelope(self, slot, device, parameter, samples):
         return self._extension("envelope/read", *slot, device, parameter, samples)
 

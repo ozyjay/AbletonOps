@@ -32,7 +32,7 @@ def report():
         for area, *commands in groups for command in commands
     ]
     hook_operations = (
-        ("midi", "clip read --extended", "clip shift --in-place", "song grooves", "clip groove",
+        ("midi", "clip read --extended", "clip shift --in-place", "song grooves", "clip groove", "clip split",
          *(f"clip transform {operation}" for operation in TRANSFORMS)),
         ("capture", "song capture-session"),
         ("arrangement", "arrangement add-locator", "arrangement delete-locator", "arrangement place-scenes",
@@ -54,7 +54,7 @@ def report():
     pending = {
         "set": "tuning, active view and scoped snapshot/diff",
         "structure": "track and scene reorder, group edits, return and master writes",
-        "midi": "MIDI merge, split and clearing a clip's groove assignment",
+        "midi": "MIDI merge, splitting sustained notes, and clearing a clip's groove assignment",
         "capture": "Arrangement and overdub capture read-back, comp selection edits",
         "audio": "fades, warp marker deletion, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
