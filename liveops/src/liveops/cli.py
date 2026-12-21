@@ -451,7 +451,7 @@ def _device_load_parser(actions, route, description):
 
 
 def _live_clip_parser(actions):
-    plan = actions.add_parser("plan-live-clip-load", help="Preview a MIDI Live Clip drop into a blank Session track.")
+    plan = actions.add_parser("plan-live-clip-load", help="Preview a Live Clip drop into a blank Session track.")
     plan.add_argument("relative_path", help="Exact indexed .alc filename in the prepared Browser Place.")
     plan.add_argument("--root", required=True)
     plan.add_argument("--set-open-plan", type=Path, required=True)

@@ -153,15 +153,15 @@ effect. Submissions are recorded in the config-owned index and a pending attempt
 within the same index. A bridge restart or Set switch requires independent reconciliation. Guided loads remain
 available for assets outside the qualified routes. [Host verification](../livecontrol/docs/verification.md#20-december-2026-guarded-native-insertion)
 
-### Import a MIDI Live Clip
+### Import a MIDI or audio Live Clip
 
 On Windows Live 12.4.17 Suite, LiveOps can drop an indexed `.alc` from Live's Browser into an exact
 empty Session slot and verify the result. This route requires the [LiveControl hook](../livecontrol/README.md#optional-livecontrol-remote-script-hook)
 and the [sample bridge](#load-a-sample-through-liveops) for saved Set identity. Both hooks must be active.
 
 1. Open a saved Set using a [Set open plan](#open-a-saved-set). Stop playback and recording, disarm the
-   tracks, and show Session View. Choose a uniquely named, ungrouped MIDI track with no Session or
-   Arrangement clips or devices.
+   tracks, and show Session View. Choose a uniquely named, ungrouped track matching the clip type
+   with no Session or Arrangement clips or devices.
 2. Use `liveops library search --type clip --json` to find the exact indexed relative path. Add its
    containing folder to Live's Browser Places with a distinct name, open that Place, and leave the
    file and destination slot visible in the foreground Live window.
@@ -178,12 +178,19 @@ liveops library verify-live-clip-load --plan live-clip-plan.json --expected-plan
 ```
 
 Pass the same `--config` to each command when using a custom index. The preview pins the source
-file bytes, opened Set, track and slot identities, Browser Place and UI drop points. The first
-route supports one MIDI clip with a zero-based loop matching its playback markers, up to 512
+file bytes, opened Set, track and slot identities, Browser Place and UI drop points. The MIDI
+route supports one clip with a zero-based loop matching its playback markers, up to 512
 notes, and either an empty device chain or one named native rack. Live can rename and arm the
 destination track during the drop. Read-back checks the MIDI notes and their exposed extended
 fields, loop bounds, top-level rack identity, and whether any other Session slot or top-level
 chain changed. Rack settings, sample playback, envelopes and expression require separate checks.
+
+The audio route supports one unlooped, unwarped clip with unity gain, an empty device chain and
+one WAV collected in the clip Project’s `Samples` directory. Add the Project directory itself
+as the Browser Place. The preview pins the WAV hash along with the `.alc`. The read-back
+confirms the resolved audio path, sample frames, playback and loop markers in seconds, pitch,
+warp state and unity gain. Audio import requires the LiveControl hook with audio Live Clip
+support. [Audio verification](../livecontrol/docs/verification.md#21-december-2026-guarded-audio-live-clip-import)
 
 After an uncertain apply, use `verify-live-clip-load` with the original plan and approval ID.
 The recorded attempt prevents a second drop. If the preview rejects a source or destination

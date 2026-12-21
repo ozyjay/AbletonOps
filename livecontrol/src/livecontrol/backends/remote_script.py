@@ -162,6 +162,7 @@ def register(handler):
         "native-load/v1/observe": device_loads.observe,
         "browser-load/v1/preview": device_loads.browser_preview,
         "live-clip/v1/observe": partial(observe_live_clip, song, edits.instance),
+        "live-clip/v2/observe": partial(observe_live_clip, song, edits.instance),
         "arrangement/take-lanes": partial(read_take_lanes, song),
         "warp/read": partial(read_warp_markers, *guarded),
         "warp/edit": partial(edit_warp_marker, *guarded),

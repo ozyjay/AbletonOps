@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from liveops.cli import main
 from liveops.render_windows import DialogError
+from test_saved_media import saved_reference, write_wave
 
 
 MIDI_CLIP = """<Ableton MajorVersion="5"><LiveSet><Tracks><MidiTrack>
@@ -53,7 +54,7 @@ class LiveClipLoadTests(unittest.TestCase):
         self.enterContext(patch("liveops.live_clip_load.open_bridge", side_effect=lambda _: nullcontext(self.bridge)))
         self.cli("refresh")
 
-    def observe(self, path, index, scene, *, read_back):
+    def observe(self, path, index, scene, *, read_back, kind="midi"):
         self.assertEqual((path, index, scene), (self.clip, 2, 4))
         return self.after if read_back else self.before
 
@@ -115,3 +116,32 @@ class LiveClipLoadTests(unittest.TestCase):
         self.after = self.matched_clip(plan)
         self.assertEqual(self.execute("verify", plan)["status"], "verified")
         self.adapter.dispatch_live_clip_drop.assert_called_once()
+
+    def test_audio_drop_pins_wav_bytes_and_verifies_native_clip(self):
+        samples = self.clip.parent / "Samples"
+        samples.mkdir()
+        media = samples / "Test.wav"
+        write_wave(media, 100)
+        reference = saved_reference(media.name, media.stat().st_size, 123)
+        audio = ('<Ableton MajorVersion="5"><LiveSet><Tracks><AudioTrack>'
+                 '<DeviceChain><DeviceChain><Devices /></DeviceChain></DeviceChain>'
+                 '<AudioClip><Name Value="Test Clip" /><IsWarped Value="false" />'
+                 '<SampleVolume Value="1" /><PitchCoarse Value="0" /><PitchFine Value="0" />'
+                 '<Loop><LoopStart Value="0" /><LoopEnd Value="0.00008" /><StartRelative Value="0" />'
+                 f'<LoopOn Value="false" /><OutMarker Value="0.00008" /></Loop>{reference}</AudioClip>'
+                 '</AudioTrack></Tracks></LiveSet></Ableton>')
+        self.clip.write_bytes(gzip.compress(audio.encode()))
+        self.cli("refresh")
+        plan = self.preview()
+        self.bridge.observe_live_clip.assert_called_with(self.clip, 2, 4, read_back=False, kind="audio")
+        self.assertEqual(plan["expected"]["audio"]["file_path"], str(media))
+        write_wave(media, 200)
+        self.assertIn("changed", self.execute("apply", plan, status=1)["error"]["message"])
+        self.adapter.dispatch_live_clip_drop.assert_not_called()
+        write_wave(media, 100)
+        self.after = self.matched_clip(plan)
+        self.after["clip"]["gain"] = 0.4000000059604645
+        self.assertEqual(self.execute("apply", plan)["status"], "verified")
+        self.assertEqual(self.execute("verify", plan)["clip"]["audio"]["sample_length"], 4)
+        self.after["clip"]["audio"]["file_path"] = str(samples / "Wrong.wav")
+        self.assertIn("observed WAV", self.execute("verify", plan, status=1)["error"]["message"])

@@ -1,4 +1,4 @@
-"""Approve and verify a one-shot MIDI Live Clip drop into a blank Session track."""
+"""Approve and verify a one-shot Live Clip drop into a blank Session track."""
 
 from hashlib import sha256
 import json
@@ -34,7 +34,7 @@ def _opened(open_plan):
     return [opened["set"], opened["observation_id"]]
 
 
-def _observe(bridge, opened, path, index, scene, *, read_back=False):
+def _observe(bridge, opened, path, index, scene, *, read_back=False, kind="midi"):
     try:
         require_saved_set_path(bridge, Path(opened[0]))
     except SetPathError as error:
@@ -44,7 +44,8 @@ def _observe(bridge, opened, path, index, scene, *, read_back=False):
         raise LoadPlanError("Install LiveControl with Live Clip support and re-stage its Remote Script hook.")
     api = integration(LoadPlanError)
     try:
-        evidence = observer(path, index, scene, read_back=read_back)
+        options = {} if kind == "midi" else {"kind": kind}
+        evidence = observer(path, index, scene, read_back=read_back, **options)
     except api.LiveControlError as error:
         raise LoadPlanError(str(error)) from error
     if Path(evidence["path"]) != Path(opened[0]):
@@ -62,7 +63,7 @@ def _asset(config, root, relative_path):
 def _ui_target(before):
     return before["source"] | {
         "track": before["track"], "scene": str(before["scene"]),
-        "track_offset": str(before["track_index"] - 1), "scene_offset": str(before["scene"] - 1),
+        "scene_offset": str(before["scene"] - 1),
     }
 
 
@@ -78,7 +79,7 @@ def plan_live_clip_load(config, root, relative_path, track, scene, set_open_plan
         indices = [index for index, item in enumerate(tracks, 1) if item["name"] == track]
         if len(indices) != 1:
             raise LoadPlanError("Choose the exact name of one Session track.")
-        before = _observe(bridge, opened, path, indices[0], scene)
+        before = _observe(bridge, opened, path, indices[0], scene, kind=expected.get("kind", "midi"))
         if before["track"] != track:
             raise LoadPlanError("The target moved during Live Clip inspection.")
         try:
@@ -139,21 +140,36 @@ def _note_matches(actual, expected):
         for index in (1, 2, 3, 5, 6, 7))
 
 
+def _readback_clip(clip, expected):
+    if clip["name"] != expected["name"] or clip["bounds"] != expected["bounds"]:
+        raise LoadPlanError("The observed clip name or playback bounds differ from the source Live Clip.")
+    if expected.get("kind") == "audio":
+        audio = clip.get("audio")
+        if (not audio or Path(audio["file_path"]) != Path(expected["audio"]["file_path"])
+                or any(audio.get(key) != value for key, value in expected["audio"].items() if key != "file_path")
+                or not math.isclose(clip["gain"], 0.4, abs_tol=1e-6, rel_tol=0)):
+            raise LoadPlanError("The observed WAV, warp state, pitch or gain differs from the source Live Clip.")
+        return clip
+    notes = clip.get("notes")
+    if (notes is None or clip["length_beats"] != expected["length_beats"]
+            or len(notes) != len(expected["notes"])
+            or not all(_note_matches(*pair) for pair in zip(notes, expected["notes"]))):
+        raise LoadPlanError("The observed MIDI notes or length differ from the source Live Clip.")
+    return dict(clip, note_count=len(notes))
+
+
 def _verified(plan, observed):
     before, expected = plan["before"], plan["expected"]
     if any(observed[key] != before[key] for key in ("session", "layout", "other_armed", "track_index", "scene")):
         raise LoadPlanError("Set structure, other slots, device chains or arm states changed during the drop.")
     clip = observed["clip"]
     if clip is None or not observed["occupied"]:
-        raise LoadPlanError("The planned slot does not yet contain the MIDI Live Clip.")
-    if (any(clip[key] != expected[key] for key in ("name", "length_beats", "bounds"))
-            or observed["devices"] != expected["devices"]
-            or len(clip["notes"]) != len(expected["notes"])
-            or not all(_note_matches(*pair) for pair in zip(clip["notes"], expected["notes"]))):
-        raise LoadPlanError("The observed MIDI notes, loop bounds or rack differ from the source Live Clip.")
+        raise LoadPlanError("The planned slot does not yet contain the Live Clip.")
+    if observed["devices"] != expected["devices"]:
+        raise LoadPlanError("The observed device chain differs from the source Live Clip.")
     return {"status": "verified", "track_index": observed["track_index"], "track": observed["track"],
             "scene": observed["scene"], "target_armed": observed["target_armed"],
-            "clip": dict(clip, note_count=len(clip["notes"])), "devices": observed["devices"]}
+            "clip": _readback_clip(clip, expected), "devices": observed["devices"]}
 
 
 def _verify(bridge, db, plan, path, identifier, *, wait):
@@ -161,14 +177,15 @@ def _verify(bridge, db, plan, path, identifier, *, wait):
     deadline = monotonic() + wait
     while True:
         _check_open(plan)
-        observed = _observe(bridge, plan["opened"], path, before["track_index"], before["scene"], read_back=True)
+        observed = _observe(bridge, plan["opened"], path, before["track_index"], before["scene"],
+                            read_back=True, kind=plan["expected"].get("kind", "midi"))
         if observed["occupied"] or observed["layout"] != before["layout"] or monotonic() >= deadline:
             result = _verified(plan, observed)
             break
         sleep(0.2)
     _check_open(plan)
-    if live_clip_file(path)[0] != plan["asset_sha256"]:
-        raise LoadPlanError("The source Live Clip changed during read-back.")
+    if live_clip_file(path) != (plan["asset_sha256"], plan["expected"]):
+        raise LoadPlanError("The source Live Clip or its media changed during read-back.")
     with db:
         db.execute("UPDATE live_clip_attempts SET status = 'verified' WHERE id = ?", (identifier,))
     return result | {"plan_id": identifier, "set_path": plan["opened"][0], "source": str(path)}
@@ -187,7 +204,8 @@ def _run(config, plan_path, identifier, *, apply):
             return _verify(bridge, db, plan, path, identifier, wait=0)
         if _attempt(db, plan, identifier, reserve=False) is not None:
             raise LoadPlanError("This Live Clip plan was already attempted. Use verify-live-clip-load.")
-        if _observe(bridge, plan["opened"], path, before["track_index"], before["scene"]) != before:
+        if _observe(bridge, plan["opened"], path, before["track_index"], before["scene"],
+                    kind=plan["expected"].get("kind", "midi")) != before:
             raise LoadPlanError("The Set, Browser source or destination changed after the Live Clip preview.")
         _check_open(plan)
         _attempt(db, plan, identifier, reserve=True)

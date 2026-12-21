@@ -1,13 +1,17 @@
-"""Read the MIDI and top-level rack expectations from a local Live Clip."""
+"""Read the clip, media and top-level rack expectations from a local Live Clip."""
 
 import gzip
 from hashlib import sha256
 from io import BytesIO
 import math
+from pathlib import Path
+import wave
 from xml.etree import ElementTree
 from zlib import error as CompressionError
 
 from .load_plan import LoadPlanError
+from .saved_media import _sample_ref, _wave_fingerprint
+from .set_save import SetSaveError
 
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -48,11 +52,7 @@ def _notes(clip):
     return sorted(notes)
 
 
-def _expectation(document):
-    tracks = list(document.find("./LiveSet/Tracks"))
-    if len(tracks) != 1 or tracks[0].tag != "MidiTrack":
-        raise LoadPlanError("Live Clip import requires a single-track MIDI Live Clip.")
-    track = tracks[0]
+def _midi_expectation(track):
     clips = track.findall(".//MidiClip")
     if len(clips) != 1 or track.find(".//AudioClip") is not None:
         raise LoadPlanError("Live Clip import requires exactly one MIDI clip.")
@@ -74,6 +74,48 @@ def _expectation(document):
             "notes": _notes(clip), "devices": devices}
 
 
+def _audio_expectation(track, path):
+    clips = track.findall(".//AudioClip")
+    if len(clips) != 1 or track.find(".//MidiClip") is not None or len(track.find("./DeviceChain/DeviceChain/Devices")):
+        raise LoadPlanError("Audio Live Clip import requires one audio clip with an empty device chain.")
+    clip = clips[0]
+    if (_boolean(_value(clip, "IsWarped")) or _boolean(_value(clip, "Loop/LoopOn"))
+            or clip.findall("./Envelopes/Envelopes/*") or len(track.findall(".//FileRef")) != 1):
+        raise LoadPlanError("Use one unlooped, unwarped WAV without automation or other media references.")
+    sample, media, geometry, signature = _sample_ref(clip, path.parent)
+    reference = _value(sample, "FileRef/Path")
+    if reference and Path(reference) != media:
+        raise LoadPlanError("The saved absolute WAV path must agree with the colocated media.")
+    media_hash, _ = _wave_fingerprint(media, geometry, signature[0])
+    loop = clip.find("Loop")
+    loop_start, loop_end = (_number(_value(loop, key)) for key in ("LoopStart", "LoopEnd"))
+    start = loop_start + _number(_value(loop, "StartRelative"))
+    end = _number(_value(loop, "OutMarker"))
+    duration = geometry[0] / geometry[1]
+    if not (0 <= start < end <= duration + 1e-9 and 0 <= loop_start < loop_end <= duration + 1e-9):
+        raise LoadPlanError("The audio playback and loop markers must be within the WAV.")
+    if _number(_value(clip, "SampleVolume")) != 1:
+        raise LoadPlanError("Audio Live Clip import requires unity clip gain.")
+    return {"kind": "audio", "name": _value(clip, "Name"), "devices": [],
+            "bounds": {"start_marker": start, "end_marker": end, "loop_start": loop_start,
+                       "loop_end": loop_end, "looping": False},
+            "audio": {"file_path": str(media), "sample_length": geometry[0], "warping": False,
+                      "pitch_coarse": int(_value(clip, "PitchCoarse")), "pitch_fine": int(_value(clip, "PitchFine"))},
+            "media_sha256": media_hash}
+
+
+def _expectation(document, path):
+    tracks = list(document.find("./LiveSet/Tracks"))
+    if len(tracks) != 1:
+        raise LoadPlanError("Live Clip import requires a single-track Live Clip.")
+    track = tracks[0]
+    if track.tag == "MidiTrack":
+        return _midi_expectation(track)
+    if track.tag == "AudioTrack":
+        return _audio_expectation(track, path)
+    raise LoadPlanError("Choose a MIDI or audio Live Clip.")
+
+
 def live_clip_file(path):
     """Return the fingerprint and musical expectations from the same file bytes."""
     try:
@@ -92,7 +134,9 @@ def live_clip_file(path):
         document = ElementTree.fromstring(xml)
         if document.tag != "Ableton" or document.attrib["MajorVersion"] != "5":
             raise ValueError("Unexpected Live Clip format.")
-        return sha256(encoded).hexdigest(), _expectation(document)
+        return sha256(encoded).hexdigest(), _expectation(document, path)
+    except SetSaveError as error:
+        raise LoadPlanError(str(error)) from error
     except (OSError, EOFError, CompressionError, ElementTree.ParseError, AttributeError, KeyError, TypeError,
-            ValueError) as error:
-        raise LoadPlanError("The indexed file is not a readable, supported MIDI Live Clip.") from error
+            ValueError, wave.Error) as error:
+        raise LoadPlanError("The indexed file or its media is not a readable, supported Live Clip.") from error

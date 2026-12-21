@@ -17,7 +17,7 @@ class LiveClipObservationTests(unittest.TestCase):
     def setUp(self):
         self.path = Path("C:/Fixtures/Clip Imports/Kick.alc")
         self.item = SimpleNamespace(name="Kick.alc", uri="file:Kick.alc", is_loadable=True, is_folder=False)
-        self.place = SimpleNamespace(name="Clip Imports", uri="userfolder:C:/Fixtures/Clip Imports",
+        self.place = SimpleNamespace(name="Clip Imports", uri="userfolder:C:/Fixtures/Clip%20Imports",
                                      children=[self.item])
         self.browser = SimpleNamespace(hotswap_target=None, user_folders=[self.place])
         self.app = SimpleNamespace(get_major_version=lambda: 12, get_minor_version=lambda: 4,
@@ -89,6 +89,26 @@ class LiveClipObservationTests(unittest.TestCase):
         self.app.get_bugfix_version = lambda: 16
         with self.assertRaisesRegex(LiveControlError, "require Windows Live"):
             self.read()
+
+    def test_audio_observation_rejects_wrong_track_and_reads_native_media(self):
+        self.target.has_audio_input = False
+        with self.assertRaisesRegex(LiveControlError, "Session AUDIO track"):
+            self.read(kind="audio")
+        self.target.has_midi_input = False
+        self.target.has_audio_input = True
+        self.song.tracks[0].is_foldable = True
+        del self.song.tracks[0].arrangement_clips
+        before = self.read(kind="audio")
+        self.slot.has_clip = True
+        self.slot.clip = SimpleNamespace(
+            name="Fixture", is_audio_clip=True, is_midi_clip=False, file_path="C:/Fixtures/Kick.wav",
+            sample_length=96000, warping=False, pitch_coarse=0, pitch_fine=0, gain=0.4,
+            start_marker=0.0, end_marker=2.0, loop_start=0.0, loop_end=2.0, looping=False,
+        )
+        observed = self.read(kind="audio", read_back=True)
+        self.assertEqual(observed["layout"], before["layout"])
+        self.assertEqual(observed["clip"]["audio"]["file_path"], "C:/Fixtures/Kick.wav")
+        self.assertEqual(observed["clip"]["bounds"]["end_marker"], 2.0)
 
     def test_source_must_resolve_to_one_qualified_place_item(self):
         with self.assertRaisesRegex(LiveControlError, "absolute path"):

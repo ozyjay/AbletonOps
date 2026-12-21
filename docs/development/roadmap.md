@@ -49,7 +49,7 @@ record the tested layout, Set switch and source-change behavior. The [acceptance
 The guarded MIDI Live Clip route uses a prepared Windows Browser-to-Session drop. The private
 Browser loader created a separate track when a clip was submitted with Scene 4 highlighted.
 The drop route verifies the supported clip and rack against the indexed file and the open Set.
-[Live Clip workflow](../../liveops/README.md#import-a-midi-live-clip)
+[Live Clip workflow](../../liveops/README.md#import-a-midi-or-audio-live-clip)
 
 The named-track stem export now publishes a verified directory from one selected-track render.
 The disposable 12.4.17 Suite fixture passed dry and return-enabled waveform checks over the

@@ -691,3 +691,9 @@ bytes. [Replacement read](../../.local-checks/audio-comp-20261221/replace-live-r
 In a disposable Project, `liveops set comp` promoted take lane 3 on `5-Audio` at song beats 12–16. The saved edit changed the main clip’s Take ID from 2 to 3 and kept the main clip’s object and marker IDs. The alternate WAV was 96,000 frames at 48 kHz and its unwarped markers were 0–2 seconds. Live 12.4.17 reopened the copy and reported the selected WAV and those exact bounds in the main lane, both neighboring clips, and all three take lanes. The original saved Set and take nodes verified unchanged. An earlier fixture with a four-second out marker on the same two-second WAV is rejected by the command.
 
 The installed wheel produced a byte-identical copy. The evidence is under `.local-checks/audio-comp-20261221/missing-relink` in `comp-final-checkout.json`, `comp-final-wheel.json`, `comp-final-opened.json`, and `comp-final-inventory.json`.
+
+## 21 December 2026 guarded audio Live Clip import
+
+Live 12.4.17 Suite exported and collected `Tone Replacement.alc` into a disposable Browser Place whose path contained spaces. The checkout and the installed wheels independently dropped it into `Audio Import Target`, scene 4. The Set had an expanded group before the target, so Live’s top-level Session UI numbered the target differently from the song track list. The guard resolved the exact track by its visible name and confirmed the empty slot before dispatch.
+
+Both imports returned the collected WAV path, 96,000 frames at 48 kHz, unwarped 0–2 second playback bounds and loop markers, unity clip gain, centered pitch and an empty device chain. A separate verify call returned the same values. Both plans rejected replay. The baseline Set hash was retained and the candidate hook was removed. The receipts are in `.local-checks/audio-comp-20261221/missing-relink` under `audio_alc_guard_e.json` and `audio_alc_guard_installed.json`.

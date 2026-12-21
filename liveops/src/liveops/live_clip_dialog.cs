@@ -80,7 +80,17 @@ internal static partial class RenderDialog
         var file = ExactElement(list,
             new PropertyCondition(AutomationElement.NameProperty, target["file"]), TreeScope.Children);
 
-        var slotId = "SessionView.Track[" + target["track_offset"] + "].Slot[" + target["scene_offset"] + "]";
+        var headers = window.FindAll(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, target["track"]),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem)));
+        const string titleSuffix = ".TitleBar";
+        var headerIds = headers.Cast<AutomationElement>().Select(el => el.Current.AutomationId)
+            .Where(id => id.StartsWith("SessionView.Track[", StringComparison.Ordinal) &&
+                         id.EndsWith(titleSuffix, StringComparison.Ordinal)).ToArray();
+        if (headerIds.Length != 1)
+            throw new InvalidOperationException("Show the exact reviewed Session track in Live.");
+        var trackId = headerIds[0].Substring(0, headerIds[0].Length - titleSuffix.Length);
+        var slotId = trackId + ".Slot[" + target["scene_offset"] + "]";
         var slot = ExactElement(window, new PropertyCondition(AutomationElement.AutomationIdProperty, slotId),
             TreeScope.Descendants);
         var emptyName = "in track " + target["track"] + ", scene " + target["scene"];
