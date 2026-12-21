@@ -18,6 +18,7 @@ def report() -> dict:
         ("set plan-save-as", "preview"),
         ("set verify-save-as", "read_back"),
         ("set fade", "preview_and_apply"),
+        ("set sample-reference", "preview_and_apply"),
     ]
     operations = [{"command": command, "adapter": "filesystem", "mode": mode} for command, mode in offline]
     operations.extend(

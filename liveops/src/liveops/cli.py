@@ -29,6 +29,7 @@ from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import RenderError, render_command
 from .render_windows import DialogError, WindowsRenderDialog
 from .saved_fades import fade_command
+from .saved_media import sample_edit_command
 from .stem_render import apply_stems, plan_stems, recover_stems, verify_stems
 from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_open
 from .set_save import save_as_command
@@ -298,15 +299,24 @@ def _set_parser(commands):
         if name == "apply-open":
             action.add_argument("--live-executable", type=Path, help="Installed Live executable for a cold open.")
     fade = actions.add_parser("fade", help="Preview or publish fades on a new copy of a saved Set.")
-    for name in ("root", "source", "destination"):
-        fade.add_argument(f"--{name}", type=Path, required=True)
-    fade.add_argument("--track-name", required=True)
-    fade.add_argument("--start-beat", type=float, required=True)
-    fade.add_argument("--end-beat", type=float, required=True)
+    _set_copy_clip_options(fade)
     fade.add_argument("--fade-in-seconds", type=float)
     fade.add_argument("--fade-out-seconds", type=float)
-    fade.add_argument("--apply", metavar="PREVIEW_ID")
-    fade.add_argument("--json", action="store_true")
+    media = actions.add_parser("sample-reference", help="Relink or replace an Arrangement sample in a saved Set copy.")
+    _set_copy_clip_options(media)
+    media.add_argument("--reference-track", required=True)
+    media.add_argument("--reference-scene", type=int, required=True)
+    media.add_argument("--mode", choices=("relink", "replace"), required=True)
+
+
+def _set_copy_clip_options(action):
+    for name in ("root", "source", "destination"):
+        action.add_argument(f"--{name}", type=Path, required=True)
+    action.add_argument("--track-name", required=True)
+    action.add_argument("--start-beat", type=float, required=True)
+    action.add_argument("--end-beat", type=float, required=True)
+    action.add_argument("--apply", metavar="PREVIEW_ID")
+    action.add_argument("--json", action="store_true")
 
 
 type Outcome = tuple[dict, int]
@@ -363,6 +373,8 @@ def _inventory(args: argparse.Namespace) -> Outcome:
 def _set_command(args: argparse.Namespace) -> Outcome:
     if args.action == "fade":
         return fade_command(args)
+    if args.action == "sample-reference":
+        return sample_edit_command(args)
     if args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
         return save_as_command(args)
     if args.action in {"plan-save", "apply-save", "verify-save"}:

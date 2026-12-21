@@ -671,3 +671,18 @@ The saved round trip retained both requested fade lengths, the song range,
 and the relative WAV path.
 [Installed result](../../.local-checks/audio-comp-20261221/fade-installed-result.json) ·
 [Saved round-trip comparison](../../.local-checks/audio-comp-20261221/fade-roundtrip-result.json)
+
+## 21 December 2026 saved Arrangement sample references
+
+Live 12.4.17 Suite saved separate Session references for a relocated copy
+and an amplitude-modified replacement of the test WAV. The checkout
+replaced the sample on `5-Audio` at beats 12–16. Live reopened the Set and
+reported `Tone Replacement.wav` at the same song and sample bounds.
+
+The isolated wheel also relinked that clip in a separate Project where the
+original project-relative WAV was absent. Live reopened the output and
+resolved `Relink Copy.wav` inside that Project. The replacement and relocated
+files matched the source clip's 96,000 frames at 48 kHz. The exact saved Set
+edits replaced the targeted sample reference and preserved the other XML
+bytes. [Replacement read](../../.local-checks/audio-comp-20261221/replace-live-read.json) ·
+[Relink read](../../.local-checks/audio-comp-20261221/missing-relink/wheel-live-read.json)

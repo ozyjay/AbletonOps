@@ -393,6 +393,19 @@ liveops @fade --apply $preview.id --json
 
 Use exact clip bounds from `livecontrol arrangement list` and a new destination beside the source Set. The workflow supports an unlooped, unwarped clip with initialized fades in the verified Live 12.4 saved layout. Supply either or both fade lengths in seconds. Keep the Set files on a filesystem that supports hard links for atomic publication. Open the new copy in Live to audition the edit. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-arrangement-fades)
 
+## Relink or replace a saved Arrangement sample
+
+```powershell
+$edit = @('set', 'sample-reference', '--root', 'E:\Projects', '--source', 'E:\Projects\Song.als',
+          '--destination', 'E:\Projects\Song Relinked.als', '--track-name', '5-Audio',
+          '--start-beat', '12', '--end-beat', '16', '--reference-track', '4-Audio',
+          '--reference-scene', '2', '--mode', 'relink')
+$preview = liveops @edit --json | ConvertFrom-Json
+liveops @edit --apply $preview.id --json
+```
+
+Load the desired WAV into a Session slot, keep it in the Project’s `Samples` directory and save the Set before planning. Relink checks Live’s recorded size and checksum and compares both file hashes when the original WAV is available. Use `--mode replace` for different audio with matching frames, sample rate and WAV channel layout. The verified Set copy retains the Arrangement clip's timeline bounds, warp settings and fades. Open the copy and use `livecontrol arrangement take-lanes` to confirm its resolved path. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-arrangement-sample-references)
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.
