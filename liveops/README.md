@@ -452,6 +452,24 @@ liveops @edit --apply $preview.id
 
 Choose the track’s exact saved name and the final one-based position among the ordinary tracks. This workflow supports ungrouped, unlinked audio and MIDI tracks with standard external, Main or disabled routing. It copies all track material and leaves returns after the ordinary tracks. Live recomputes the numeric prefixes of automatic track names on reopen. Check the preview’s resulting names before applying. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-track-reorder)
 
+### Verify a frozen and bounced delivery track
+
+Save a MIDI source Set and make two additional copies in its Project. In Live, freeze the
+ungrouped track in the first copy and save it. Use **Bounce Track in Place** on the frozen track
+and save the result as the audio copy. Keep Live’s generated `Samples/Processed/Freeze` and
+`Samples/Processed/Bounce` media in the Project.
+
+```powershell
+liveops set verify-bounce --root 'E:\Projects' --source 'E:\Projects\Piano MIDI.als' `
+  --frozen 'E:\Projects\Piano Frozen.als' --bounced 'E:\Projects\Piano Audio.als' `
+  --track-name 'Piano' --json
+```
+
+Verification compares the saved MIDI source and frozen notes, then compares the frozen and
+bounced audio clips, playback bounds, warp anchors and WAV hashes. It checks the target track’s
+output, volume and pan and the neighboring track identities. Keep the MIDI Set for further edits.
+The result reports the verified track and its audio files. [Verification](../livecontrol/docs/verification.md#21-december-2026-guided-freeze-and-bounce-verification)
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.

@@ -22,6 +22,7 @@ def report() -> dict:
         ("set comp", "preview_and_apply"),
         ("set volume-point", "preview_and_apply"),
         ("set track-order", "preview_and_apply"),
+        ("set verify-bounce", "read_back"),
     ]
     operations = [{"command": command, "adapter": "filesystem", "mode": mode} for command, mode in offline]
     operations.extend(

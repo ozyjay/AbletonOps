@@ -14,7 +14,7 @@ from .saved_set_edits import ARRANGEMENT_AUDIO, arrangement_audio, audio_track, 
 from .set_save import SetSaveError, _digest, _file_identity, _paths
 
 
-def _sample_ref(clip, directory):
+def _sample_ref(clip, directory, *, allow_missing_fingerprint=False):
     sample = clip.find("SampleRef")
     if sample is None or value(sample, "FileRef/RelativePathType") != "3" or value(sample, "FileRef/Type") != "1":
         raise SetSaveError("Use clips with ordinary project-relative WAV references.")
@@ -28,7 +28,8 @@ def _sample_ref(clip, directory):
     path = directory.joinpath(*relative.parts)
     frames, rate = (int(value(sample, field)) for field in ("DefaultDuration", "DefaultSampleRate"))
     signature = (int(value(sample, "FileRef/OriginalFileSize")), int(value(sample, "FileRef/OriginalCrc")))
-    if min(frames, rate, signature[0]) <= 0 or not 0 <= signature[1] <= 65535:
+    recorded = signature[0] > 0 and 0 <= signature[1] <= 65535
+    if min(frames, rate) <= 0 or not (recorded or allow_missing_fingerprint and signature == (0, 0)):
         raise SetSaveError("The saved clip has no supported sample geometry or file fingerprint.")
     return sample, path, (frames, rate), signature
 
@@ -37,12 +38,18 @@ def _wave_fingerprint(path, geometry, size):
     if linked_directory_component(path.parent) is not None:
         raise SetSaveError("Choose media outside linked directories.")
     identity = _file_identity(path)
-    if identity[2] != size:
+    if size is not None and identity[2] != size:
         raise SetSaveError("The WAV size differs from the Live-authored sample reference.")
-    with wave.open(str(path), "rb") as sample:
-        if (sample.getnframes(), sample.getframerate()) != geometry:
-            raise SetSaveError("The WAV frames or sample rate differ from the saved reference.")
-        layout = sample.getnchannels(), sample.getsampwidth()
+    try:
+        with wave.open(str(path), "rb") as sample:
+            if (sample.getnframes(), sample.getframerate()) != geometry:
+                raise SetSaveError("The WAV frames or sample rate differ from the saved reference.")
+            layout = sample.getnchannels(), sample.getsampwidth()
+            sample.setpos(geometry[0] - 1)
+            if len(sample.readframes(1)) != layout[0] * layout[1]:
+                raise SetSaveError("The WAV ends before the saved frame count.")
+    except (RuntimeError, EOFError, wave.Error) as error:
+        raise SetSaveError(f"The WAV could not be read at {path}.") from error
     digest = _digest(path)
     if _file_identity(path) != identity:
         raise SetSaveError("The WAV changed during inspection.")

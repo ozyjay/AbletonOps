@@ -711,3 +711,9 @@ On Live 12.4.17 Suite, the checkout and installed CLI both moved Utility from po
 ## 21 December 2026 saved track reorder
 
 `liveops set track-order` moved the test signal track from position 3 to 4 in a disposable saved Set. A saved XML comparison matched all track nodes byte for byte apart from their order. Live 12.4.17 reopened the copy as `4-LC Test Signal` with input 1, output Main and the original Utility, Auto Filter and Saturator chain. The neighboring track moved to position 3, and the two returns and Main retained their identities in the inventory. The installed wheel produced a byte-identical copy and previewed the resulting automatic names. The evidence is in `.local-checks/automation-range/LC Automation Fixture` in the `track-order-*.json` receipts.
+
+## 21 December 2026 guided Freeze and Bounce verification
+
+Live 12.4.17 Suite froze the disposable Grand Piano track, then used **Bounce Track in Place**. The MIDI source, frozen MIDI and bounced audio were saved separately in the same Project. The source and frozen Set retained the 15-note Session phrase and its Arrangement copy. The checkout and installed `liveops set verify-bounce` returned identical receipts and matched the WAV files byte for byte. The Session render was 352,800 stereo frames and the Arrangement render was 277,699 stereo frames, both 44.1 kHz 32-bit float.
+
+Live reopened the bounced Set. An independent read confirmed the audio in Session scene 1, an Arrangement clip at beats 0–8 and its tail at beats 8–12.594059. The receipts are under `.local-checks/automation-range/LC Automation Fixture` in `delivery-bounce-*.json`.

@@ -38,6 +38,7 @@ from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_op
 from .set_save import save_as_command
 from .set_save_current import save_command
 from .sample_load import apply_sample_load, plan_sample_load, stage_sample_bridge, verify_automated_sample_load
+from .verify_bounce import verify_bounce_command
 
 
 SAVED_SET_EDITS = {
@@ -46,6 +47,7 @@ SAVED_SET_EDITS = {
     "comp": comp_command,
     "volume-point": volume_point_command,
     "track-order": track_order_command,
+    "verify-bounce": verify_bounce_command,
 }
 
 
@@ -333,6 +335,11 @@ def _saved_edit_parser(actions):
     reorder = actions.add_parser("track-order", help="Reorder ungrouped tracks in a saved Set copy.")
     _set_copy_track_options(reorder)
     reorder.add_argument("--to-position", type=int, required=True)
+    bounce = actions.add_parser("verify-bounce", help="Verify a frozen MIDI track and the resulting audio delivery copy.")
+    for name in ("root", "source", "frozen", "bounced"):
+        bounce.add_argument(f"--{name}", type=Path, required=True)
+    bounce.add_argument("--track-name", required=True)
+    bounce.add_argument("--json", action="store_true")
 
 
 def _set_copy_range_options(action):
