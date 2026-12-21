@@ -51,6 +51,11 @@ Browser loader created a separate track when a clip was submitted with Scene 4 h
 The drop route verifies the supported clip and rack against the indexed file and the open Set.
 [Live Clip workflow](../../liveops/README.md#import-a-midi-live-clip)
 
+The named-track stem export now publishes a verified directory from one selected-track render.
+The disposable 12.4.17 Suite fixture passed dry and return-enabled waveform checks over the
+same range. [Stem workflow](../../liveops/README.md#export-named-stems) ·
+[Host checks](../../livecontrol/docs/verification.md#21-december-2026-guarded-named-track-stems)
+
 Start with native instruments/effects, recognised VST3/VST2 plug-ins, presets and racks. Packs and Max for Live follow where qualified; vendor-specific libraries are deferred. Browser visibility, local installation, current resolvability and verified loads are distinct observations. The existing [LiveControl capability inventory](../../livecontrol/docs/capabilities.md#browser-discovery-and-device-resolution) owns runtime details; LiveOps owns the durable catalogue and orchestration.
 
 ## Development routes

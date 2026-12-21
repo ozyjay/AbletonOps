@@ -63,6 +63,12 @@ class WindowsLiveDialog:
     def dispatch(self, title, evidence, stage):
         self._run("apply", title, stage=stage, evidence=evidence)
 
+    def observe_stems(self, title):
+        return self._run("stems-observe", title)
+
+    def dispatch_stems(self, title, evidence, stage):
+        self._run("stems-apply", title, stage=stage, evidence=evidence)
+
     def observe_open(self, title):
         return self._run("open-observe", title)
 

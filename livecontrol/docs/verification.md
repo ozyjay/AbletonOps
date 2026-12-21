@@ -470,3 +470,27 @@ The tested LiveOps 0.5.0 wheel SHA-256 was
 `0ba663a23399e292fe3f2a51f072bfe3880f546fa5afbc496dec023c31931b61`.
 [Local evidence and wheels](../../.local-checks/guarded-alc-20261221/) ·
 [Import workflow](../../liveops/README.md#import-a-midi-live-clip)
+
+## 21 December 2026 guarded named-track stems
+
+On Windows Live 12.4.17 Suite, the combined AbletonOSC hooks confirmed the saved
+disposable `ALC Probe.als`. The two selected Arrangement tracks, `6-Vibrance Kit`
+and `7-Vibrance Kit`, had copies of the same four-beat clip starting at beats 0 and
+4 at 124 BPM. The prepared export dialog showed Selected Tracks Only and a shared
+range of beats 0–16. Each export produced exactly two stereo, 48 kHz, 24-bit PCM
+WAVs with 371,613 frames. Plans, results and WAVs are in
+[`.local-checks/stem-export-20261221`](../../.local-checks/stem-export-20261221/).
+
+At an amplitude threshold of 840 on the signed 24-bit scale, both passes showed
+first signal at frame 0 on track 6 and frame 92,904 on track 7. The mathematical
+four-beat offset rounds to 92,903 frames. The second pass set track 7 Send A to
+0.85 and enabled Include Return and Main Effects. Track 7's last above-threshold
+frame moved from 205,370 to 280,985 with the same total range and onset. The
+send was restored to 0. The WAV inspection verifies the exact names, lengths and
+file hashes. This playback fixture supplied the independent timing and tail check.
+
+The checkout dispatched both native exports, and the standalone installed LiveOps
+wheel independently verified the published wet bundle with LiveControl 0.7.1.
+The isolated suite covers stale selection, incomplete output, replay rejection
+and recovery after a destination collision without a second export.
+[Stem workflow](../../liveops/README.md#export-named-stems)

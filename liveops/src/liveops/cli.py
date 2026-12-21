@@ -26,8 +26,9 @@ from .load_plan import (
 from .native_load import ADAPTER as NATIVE_ADAPTER, BROWSER_ADAPTER, apply_native_insert, plan_native_insert, verify_native_insert
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
-from .render import render_command
-from .render_windows import DialogError
+from .render import RenderError, render_command
+from .render_windows import DialogError, WindowsRenderDialog
+from .stem_render import apply_stems, plan_stems, recover_stems, verify_stems
 from .set_open import SetOpenError, apply_set_open, plan_set_open, verify_set_open
 from .set_save import save_as_command
 from .set_save_current import save_command
@@ -197,7 +198,7 @@ def _preset_parameter(value: str) -> tuple[str, float]:
 
 
 def _render_parser(commands):
-    render = commands.add_parser("render", help="Plan, dispatch, verify or recover a Main WAV export.")
+    render = commands.add_parser("render", help="Plan, dispatch, verify or recover a Main WAV or stem export.")
     actions = render.add_subparsers(dest="action", required=True)
     plan = actions.add_parser("plan", help="Read a prepared Export dialog or create a guided plan.")
     for flag in ("--set", "--start-beat", "--length-beats", "--output"):
@@ -213,6 +214,44 @@ def _render_parser(commands):
         if name == "recover":
             action.add_argument("--sha256", required=True, help="SHA-256 reported by verify for the staged WAV.")
         action.add_argument("--json", action="store_true")
+    _stem_parser(actions)
+
+
+def _stem_parser(actions):
+    preview = actions.add_parser("plan-stems", help="Read a prepared Selected Tracks Only Export dialog.")
+    for flag in ("--set", "--start-beat", "--length-beats", "--out-dir", "--constant-tempo"):
+        preview.add_argument(flag, required=True)
+    preview.add_argument("--track", required=True, action="append", help="Exact Arrangement track name. Repeat per stem.")
+    preview.add_argument("--effects", choices=("on", "off"), required=True,
+                         help="Include Return and Main Effects for each output.")
+    preview.add_argument("--set-open-plan", type=Path, required=True)
+    preview.add_argument("--json", action="store_true")
+    for action in ("apply-stems", "verify-stems", "recover-stems"):
+        parser = actions.add_parser(action)
+        parser.add_argument("--plan", type=Path, required=True)
+        parser.add_argument("--json", action="store_true")
+        if action == "apply-stems":
+            parser.add_argument("--expected-plan-id", required=True)
+        if action == "recover-stems":
+            parser.add_argument("--sha256", required=True, help="Bundle SHA-256 reported by verify-stems.")
+
+
+def _render_command(args):
+    if not args.action.endswith("-stems"):
+        return render_command(args)
+    try:
+        if args.action == "plan-stems":
+            result = plan_stems(args.set, args.start_beat, args.length_beats, args.out_dir, args.constant_tempo,
+                                args.track, args.effects, args.set_open_plan, WindowsRenderDialog())
+        elif args.action == "apply-stems":
+            result = apply_stems(args.plan, args.expected_plan_id, WindowsRenderDialog())
+        elif args.action == "recover-stems":
+            result = recover_stems(args.plan, args.sha256)
+        else:
+            result = verify_stems(args.plan)
+    except (RenderError, DialogError, OSError) as error:
+        return {"status": "rejected", "error": {"code": "render_unavailable", "message": str(error)}}, 1
+    return result, int(result["status"] == "dispatch_unknown")
 
 
 def _set_parser(commands):
@@ -497,7 +536,7 @@ LIBRARY_COMMANDS = (LIBRARY_HOST_LOADS
 def dispatch(args: argparse.Namespace) -> Outcome:
     if args.command == "capabilities":
         return report(), 0
-    handler = {"render": render_command, "set": _set_command, "list-sets": _inventory,
+    handler = {"render": _render_command, "set": _set_command, "list-sets": _inventory,
                "archive": _archive_command, "library": _library_command}.get(args.command)
     if handler is None:
         raise UsageError("Unknown command.")

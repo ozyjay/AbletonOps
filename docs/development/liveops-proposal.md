@@ -145,7 +145,14 @@ On 7 December 2026, LiveOps opened the Save As dialog for a clean, disposable co
 
 **Status** — Main WAV dispatch implemented for a prepared Windows Export dialog, 6 December 2026. LiveOps verifies the dialog, invokes Export and Save, waits for Live and checks the WAV. [Usage](../../liveops/README.md#render-a-main-wav) · [Host evidence](../../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)
 
-The first target is one stereo Main WAV from an explicit Arrangement range in a disposable Set, on Windows with Live 12.4.16 Suite. Use 48 kHz, 24-bit PCM, normalization off, no dither and Render as Loop off. Main includes the Set's active routing, sends, returns and Main effects. LiveOps should observe the intended Arrangement playback state before dispatch. Reserve individual tracks and stems, external hardware rendering and other formats for later qualification. [Ableton Live 12 export reference](https://www.ableton.com/en/live-manual/12/managing-files-and-sets/#exporting-audio-and-video)
+The Main route exports one stereo WAV from an explicit Arrangement range. Main includes the Set's
+active routing, sends, returns and Main effects. The stem route uses the prepared **Selected Tracks
+Only** dialog, compares the actual Arrangement header selection and effects toggle with the approved
+plan, and reserves a private output directory before dispatch. It verifies every expected WAV and
+then publishes the directory in one no-overwrite rename. A bundle receipt supports recovery without
+a second export. Both routes use stereo 48 kHz, 24-bit PCM, normalization off, no dither and Render
+as Loop off. External hardware rendering and other formats are separate qualification work.
+[Stem CLI](../../liveops/README.md#export-named-stems) · [Ableton Live 12 export reference](https://www.ableton.com/en/live-manual/12/managing-files-and-sets/#exporting-audio-and-video)
 
 ### Command and execution contract
 

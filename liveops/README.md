@@ -406,6 +406,38 @@ Apply rechecks the window and dialog, invokes Export and Save, waits up to 120 s
 
 With `--adapter guided`, plan works offline, apply prints the export handoff, and verify reads the file after a manual export. Omit `--constant-tempo` in guided mode when the expected frame count is unknown. [Host verification](../livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render)
 
+## Export named stems
+
+LiveOps uses one **Selected Tracks Only** export to render the named Arrangement tracks over a common
+range. The Windows adapter was verified on English Live 12.4.17 Suite. The loopback sample bridge
+and [saved Set open plan](#open-a-saved-set) identify the active document. Choose a fresh output
+directory under an existing folder. Each selected track must have a distinct Windows-safe name.
+
+1. In Arrangement View, stop transport and select the exact track headers. Enable Arrangement playback
+   for the intended tracks. Open Export Audio/Video and choose **Selected Tracks Only**.
+2. Set the shared start and length, allowing room for any required tails. Prepare stereo 48 kHz,
+   24-bit PCM WAV with no dither, normalization, Render as Loop, analysis file, MP3 or video.
+   Set **Include Return and Main Effects** explicitly. Assert the tempo only if it is constant
+   throughout the range and the Set is in 4/4.
+3. Review the plan JSON, then apply the exact plan ID. Use the visible Set title and include the
+   trailing `*` if the Set has unsaved changes.
+
+```powershell
+liveops render plan-stems --set 'Scratch Mix' --set-open-plan open.json `
+  --track Drums --track Bass --start-beat 0 --length-beats 16 --constant-tempo 124 `
+  --effects off --out-dir .\exports\stems-v1 --json |
+  Set-Content -Encoding utf8 stem-plan.json
+$stemPlanId = (Get-Content -Raw stem-plan.json | ConvertFrom-Json).id
+liveops render apply-stems --plan stem-plan.json --expected-plan-id $stemPlanId --json
+liveops render verify-stems --plan stem-plan.json --json
+```
+
+LiveOps checks the exact output filenames and verifies the shared frame count, PCM format, and
+SHA-256 of every WAV before publishing the entire directory. If dispatch is uncertain, run
+`verify-stems` on the same plan. A complete staged bundle can be published with
+`liveops render recover-stems --plan stem-plan.json --sha256 <bundle-sha256> --json`. Recovery
+requires the digest returned by verification and an unoccupied destination. It makes no export call.
+
 ## Tests
 
 The [command matrix](tests/command-matrix.tsv) ties each parser leaf to a success scenario. Every route also runs a process-level invalid argument check for JSON and exit status. Run the Windows tests from the repository root after installing LiveOps and LiveControl into the same environment.

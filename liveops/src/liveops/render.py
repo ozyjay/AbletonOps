@@ -88,8 +88,8 @@ def _bounds(request):
     return values
 
 
-def _check_observation(request, evidence):
-    expected = SETTINGS | _bounds(request) | {
+def _check_observation(request, evidence, *, settings=SETTINGS):
+    expected = settings | _bounds(request) | {
         "title": request["set"] + " - Ableton Live 12 Suite",
         "numerator": "4", "denominator": "4", "playing": "Off", "arrangement": "Arrangement",
     }

@@ -338,13 +338,15 @@ internal static partial class RenderDialog
         throw new InvalidOperationException("Live did not open the WAV save dialog.");
     }
 
-    private static void Dispatch(AutomationElement window, AutomationElement dialog, string title, string stage)
+    private static void SubmitExport(AutomationElement window, AutomationElement dialog, string title,
+                                     string stage, bool stems)
     {
         var exportButton = Required(dialog, "Base.FinalButtonsBox.ExportButton");
         submitted = true;
         Invoke(exportButton);
         var save = WaitForSave(window);
-        var filename = (ValuePattern)Required(save, "1001").GetCurrentPattern(ValuePattern.Pattern);
+        var field = stems ? DocumentFilename(save) : Required(save, "1001");
+        var filename = (ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern);
         filename.SetValue(stage);
         var button = save.FindFirst(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.AutomationIdProperty, "1"),
@@ -353,10 +355,15 @@ internal static partial class RenderDialog
         if (button == null) throw new InvalidOperationException("Expected the Save button.");
         var currentSave = FindOwnedDialog(window, SaveName);
         if (filename.Current.Value != stage || File.Exists(stage) || Directory.Exists(stage) ||
+            (stems && Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(stage)).Any()) ||
             window.Current.Name != title || currentSave == null || !Automation.Compare(save, currentSave))
             throw new InvalidOperationException("The staging filename, Live Set or save dialog changed.");
         Invoke(button);
+    }
 
+    private static void Dispatch(AutomationElement window, AutomationElement dialog, string title, string stage)
+    {
+        SubmitExport(window, dialog, title, stage, false);
         // Live can retain the export or progress dialog until the file is closed.
         while (true)
         {
@@ -373,11 +380,74 @@ internal static partial class RenderDialog
         }
     }
 
+    private static Dictionary<string, string> ObserveStems(AutomationElement window, AutomationElement dialog)
+    {
+        var state = Observe(window, dialog);
+        state["Base.RenderStemsBox.RenderStems"] = Value(Required(dialog, "Base.RenderStemsBox.RenderStems"));
+        var headers = Required(window, "ArrangementView.ArrangerHeaderManager");
+        var tracks = new List<string>();
+        foreach (AutomationElement row in headers.FindAll(TreeScope.Children, Condition.TrueCondition))
+        {
+            object value;
+            if (!row.TryGetCurrentPattern(SelectionItemPattern.Pattern, out value) ||
+                !((SelectionItemPattern)value).Current.IsSelected) continue;
+            if (!row.Current.AutomationId.StartsWith("ArrangementView.Track[", StringComparison.Ordinal))
+                throw new InvalidOperationException("Select regular Arrangement tracks for the stem export.");
+            tracks.Add(row.Current.Name);
+        }
+        if (tracks.Count == 0)
+            throw new InvalidOperationException("Live did not expose the selected Arrangement track headers.");
+        state["selected_tracks"] = Json.Serialize(tracks);
+        return state;
+    }
+
+    private static void RunStems(string[] args)
+    {
+        var window = MainWindow(args[1], true);
+        var dialog = ObserveExport(window);
+        var state = ObserveStems(window, dialog);
+        if (args[0] == "stems-apply")
+        {
+            var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
+            var stage = args[2];
+            var folder = Path.GetDirectoryName(stage);
+            if (!SameEvidence(state, expected) || !Automation.Compare(dialog, ObserveExport(window)) ||
+                !Directory.Exists(folder) || Directory.EnumerateFileSystemEntries(folder).Any())
+                throw new InvalidOperationException("The Set, selection, export dialog or empty staging folder changed.");
+            int count = Json.Deserialize<string[]>(state["selected_tracks"]).Length;
+            SubmitExport(window, dialog, state["title"], stage, true);
+            while (true)
+            {
+                Thread.Sleep(150);
+                var outputs = Directory.GetFiles(folder, "*.wav");
+                if (window.Current.IsEnabled && FindOwnedDialog(window, ExportName, SaveName) == null &&
+                    outputs.Length >= count &&
+                    outputs.All(CanReadCompleteFile)) break;
+            }
+        }
+        Console.WriteLine(Json.Serialize(state));
+    }
+
+    private static bool CanReadCompleteFile(string output)
+    {
+        try
+        {
+            using (File.Open(output, FileMode.Open, FileAccess.Read, FileShare.None)) { }
+            return true;
+        }
+        catch (IOException) { return false; }
+    }
+
     private static void Run(string[] args)
     {
         if (args[0] == "live-clip-observe" || args[0] == "live-clip-apply")
         {
             RunLiveClip(args[1], args[0] == "live-clip-apply");
+            return;
+        }
+        if (args[0] == "stems-observe" || args[0] == "stems-apply")
+        {
+            RunStems(args);
             return;
         }
         bool openingSet = args[0] == "open-observe" || args[0] == "open-apply" || args[0] == "open-prepare";

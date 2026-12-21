@@ -72,6 +72,12 @@ def report() -> dict:
                            "record": "livecontrol/docs/verification.md#6-december-2026-liveops-main-wav-render"}},
         {"command": "render verify", "adapter": "filesystem", "mode": "read_back"},
         {"command": "render recover", "adapter": "filesystem", "mode": "publish_staged_wav"},
+        {"command": "render plan-stems", "adapter": "windows-uia", "mode": "preview"},
+        {"command": "render apply-stems", "adapter": "windows-uia", "mode": "dispatch_and_verify",
+         "host_evidence": {"live_version": "12.4.17", "edition": "Suite", "locale": "English",
+                           "record": "livecontrol/docs/verification.md#21-december-2026-guarded-named-track-stems"}},
+        {"command": "render verify-stems", "adapter": "filesystem", "mode": "read_back"},
+        {"command": "render recover-stems", "adapter": "filesystem", "mode": "publish_staged_bundle"},
     ))
     return {
         "operations": operations,
