@@ -239,3 +239,8 @@ livecontrol transform shift --notes .\livecontrol\examples\groove.json --bar-sta
 ## LiveOps integration
 
 `livecontrol.integration.API_VERSION` is 1. The public entry points are `open_bridge(timeout=3)`, `inspect_stems` and `LiveControlError`. Use one bridge context at a time. `saved_path()`, `inspect()` and `audio(track, scene)` provide observations. `submit_sample(plan_id, path, index, track, scene, sample)` sends a single approved import through the optional LiveOps sample hook. Positions are one-based. A missing reply requires observation. LiveOps owns target checks, dispatch policy and read-back. These methods use the existing production backend factory and its connection lifetime.
+
+Guarded MIDI Live Clip import uses `observe_live_clip(path, track_index, scene, read_back=False)`
+to check the exact Browser source and Session slot. With `read_back=True` it observes the resulting
+MIDI clip and rack. This method requires the matching LiveControl Remote Script hook. Use the
+[LiveOps commands](../liveops/README.md#import-a-midi-live-clip) to preview, approve and verify a drop.
