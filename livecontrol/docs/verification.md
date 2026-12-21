@@ -573,3 +573,22 @@ installed-wheel test. The temporary clip was removed and the original
 playhead and hook were restored. The saved Set hash matched the baseline.
 [Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_trim_cli_a.json) ·
 [Installed transcript](../../.local-checks/arrangement-20261221/arrangement_trim_installed.json)
+
+## 21 December 2026 in-place Session MIDI transforms
+
+On Windows Live 12.4.17 Suite, the checkout applied all seven transforms to a
+temporary copy of a ten-note Session clip. Independent native reads matched
+the requested pitch, timing, duration and velocity edits with all ten IDs
+and unrelated note fields preserved. The timing comparison allowed one
+millionth of a beat for Live’s read-back precision. The source clip was
+unchanged and the temporary copy and hook were removed.
+[Checkout transcript](../../.local-checks/arrangement-20261221/native_transform_cli_b.json)
+
+The isolated wheel changed velocity from 74 to 66 and onset from beat 0.75
+to 0.8125 on note ID 2 in a disposable copy of the expressive Set. A separate
+Save As confirmed the same saved pressure controller and all four original
+points, including note-relative offsets and values. Duration, probability,
+velocity deviation, release velocity, the other nine notes and the other three
+clips on the track matched the original. The saved baseline hash matched.
+[Installed transcript](../../.local-checks/midi-transform-20261221/native_expression_installed.json) ·
+[Saved pressure comparison](../../.local-checks/midi-transform-20261221/saved-expression-compare.json)

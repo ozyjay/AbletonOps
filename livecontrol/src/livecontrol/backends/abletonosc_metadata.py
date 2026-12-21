@@ -1,6 +1,7 @@
 """Offline compatibility evidence for AbletonOSC on Live 12.4.16."""
 
 from ..backend import BackendTarget, HostEvidence
+from ..notes import TRANSFORMS
 
 TARGET: BackendTarget = {
     "live_version": "12.4.16", "edition": "Suite", "platform": "Windows",
@@ -44,6 +45,9 @@ _AUDIO = "6-december-2026-audio-playback-and-dry-render"
 _MIDI = "6-december-2026-midi-export-and-live-reimport"
 
 HOST_EVIDENCE: dict[str, HostEvidence] = {
+    **{f"clip transform {operation}": _host_check("2026-12-21", "21-december-2026-in-place-session-midi-transforms",
+                                                 version="12.4.17")
+       for operation in TRANSFORMS},
     **{command: {"live_version": TARGET["live_version"], "checkout": "847eaf3",
                  "record": "docs/archive/v0.1.0-plan.md"}
        for command in _INITIAL_COMMANDS},

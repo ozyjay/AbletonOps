@@ -438,6 +438,64 @@ class RemoteScript(CLIHarness):
             self.call(*shift, code="shift_unverified")
             self.assertEqual(server.counts[f"{PREFIX}/notes/shift"], 2)
 
+    def test_native_transform_operations_preserve_ids_and_unedited_fields(self):
+        read = ("clip", "read", "--track", "Drums", "--scene", 1, "--extended")
+        cases = (
+            ("transpose", 2, ("--pitch", 36), (1,), {"pitch": 38}, -100, "transform_out_of_range"),
+            ("shift", 0.125, ("--from-beat", 1), (2, 3), {"start": 2.3125}, 10, "transform_out_of_range"),
+            ("trim", 0.125, (), (1, 2, 3), {"duration": 0.125}, 0, "usage"),
+            ("stretch", 1.25, ("--from-beat", 1), (2, 3),
+             {"start": 2.484375, "duration": 0.3125}, 100, "transform_out_of_range"),
+            ("quantize", 1, ("--grid", 0.25), (2, 3), {"start": 2.25}, -1, "usage"),
+            ("velocity", -200, (), (1, 2, 3), {"velocity": 1}, 1.5, "usage"),
+            ("humanize", 0.01, ("--seed", 33, "--from-beat", 1), (2, 3), None, -1, "usage"),
+        )
+        with ExtensionDouble(self.listener) as server:
+            original = deepcopy(server.traced.notes)
+            for note in original[1:]:
+                note.start_time = 2.1875
+            for operation, amount, filters, ids, fields, invalid, failure in cases:
+                with self.subTest(operation=operation):
+                    server.traced.notes = deepcopy(original)
+                    baseline = self.call(*read)["extended_notes"]
+                    args = ("clip", "transform", operation, "--track", "Drums", "--scene", 1, *filters, "--amount")
+                    preview = self.call(*args, amount, "--dry-run")
+                    self.assertEqual(self.call(*read)["extended_notes"], baseline)
+                    self.assertEqual(tuple(item["note_id"] for item in preview["changes"]), ids)
+                    if fields is not None:
+                        self.assertEqual([item["fields"] for item in preview["changes"]], [fields] * len(ids))
+                    self.call(*args, invalid, code=failure)
+                    applied = self.call(*args, amount)
+                    self.assertEqual(applied["changes"], preview["changes"])
+                    patches = {item["note_id"]: item["fields"] for item in applied["changes"]}
+                    self.assertEqual(self.call(*read)["extended_notes"],
+                                     [note | patches.get(note["note_id"], {}) for note in baseline])
+
+    def test_native_transform_rejects_stale_notes_and_never_retries_an_uncertain_write(self):
+        args = ("clip", "transform", "velocity", "--track", "Drums", "--scene", 1, "--amount", 5)
+        address = f"{PREFIX}/notes/patch"
+        with ExtensionDouble(self.listener) as server:
+            def stale(peer, params):
+                server.traced.notes[0].release_velocity = 51
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, stale)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual([note.velocity for note in server.traced.notes], [90, 90, 90])
+            server.traced.is_recording = True
+            self.call(*args, code="extension_rejected")
+            server.traced.is_recording = False
+            self.assertEqual(self.call(*args[:-1], 0)["status"], "unchanged")
+
+            def applied_reply_lost(peer, params):
+                peer.handle(address, params)
+
+            server.next(address, applied_reply_lost)
+            result = self.call(*args, code="transform_unverified")
+            self.assertEqual(result["error"]["cause"], "extension_timeout")
+            self.assertEqual([note.velocity for note in server.traced.notes], [95, 95, 95])
+            self.assertEqual(server.counts[address], 3)
+
     def test_scene_placement_skips_empty_slots_and_stops_on_overlap(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")
         with ExtensionDouble(self.listener) as server:
@@ -459,6 +517,11 @@ class RemoteScript(CLIHarness):
             tracks = server.native_song.tracks
             first = tracks[0].duplicate_clip_to_arrangement(NativeClip("Intro"), 0)
             later = tracks[1].duplicate_clip_to_arrangement(NativeAudio("Fill"), 8)
+            self.call(*args[:3], 16, 20, "--to", 24, code="extension_rejected")
+            self.call(*args[:-1], 1e300, code="extension_rejected")
+            server.native_song.is_playing = True
+            self.call(*args, code="extension_rejected")
+            server.native_song.is_playing = False
             self.call(*args[:-1], 4, code="extension_rejected")
             self.call(*args[:3], 1, 12, "--to", 24, code="extension_rejected")
             occupied = tracks[1].duplicate_clip_to_arrangement(NativeAudio("Existing"), 28)
@@ -492,6 +555,13 @@ class RemoteScript(CLIHarness):
             duplicate, delete = track.duplicate_clip_to_arrangement, track.delete_clip
             source = duplicate(server.traced, 0)
             neighbor = duplicate(server.traced, 16)
+            self.call(*args[:5], 1, 4, "--to", 12, code="extension_rejected")
+            track.is_frozen = True
+            self.call(*args, code="extension_rejected")
+            track.is_frozen = False
+            track.delete_clip = None
+            self.call(*args, code="extension_rejected")
+            track.delete_clip = delete
             self.call(*args[:-1], 2, code="extension_rejected")
             self.call(*args[:-1], 16, code="extension_rejected")
             plan = self.call(*args, "--dry-run")
@@ -512,7 +582,6 @@ class RemoteScript(CLIHarness):
 
             def failed_removal(clip):
                 self.assertIs(clip, source)
-                raise RuntimeError("Live did not acknowledge source removal")
 
             track.delete_clip = failed_removal
             error = self.call(*args, code="placement_unverified")["error"]
@@ -552,6 +621,9 @@ class RemoteScript(CLIHarness):
             server.native_song.begin_undo_step = lambda: steps.append("begin")
             server.native_song.end_undo_step = lambda: steps.append("end")
             self.call(*args[:-1], 44, code="extension_rejected")
+            clip.start_marker = 0.125
+            self.call(*args, code="extension_rejected")
+            clip.start_marker = 0
             clip.has_envelopes = True
             self.call(*args, code="extension_rejected")
             clip.has_envelopes = False

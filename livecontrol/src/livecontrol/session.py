@@ -5,7 +5,7 @@ import time
 
 from .backend import Backend, Locator, SlotRef, TrackSelector, is_flag, is_number, text_value
 from .errors import LiveControlError
-from .notes import Clip, close, same_notes
+from .notes import Clip, close, native_note_changes, same_notes
 
 
 TRACK_FIELDS = {
@@ -37,6 +37,20 @@ def _matches_note_shift(before, after, changes):
         return before == after
     return (close(after.note.start, changes[before.note_id])
             and replace(before, note=before.note._replace(start=after.note.start)) == after)
+
+
+def _matches_note_patch(before, after, changes):
+    patch = changes.get(before.note_id, {})
+    observed = {field: getattr(after.note, field) for field in patch}
+    return (all(close(value, observed[field]) for field, value in patch.items())
+            and replace(before, note=before.note._replace(**observed)) == after)
+
+
+def _matches_extended_snapshot(original, observed, match_note):
+    return (observed.target == original.target and observed.bounds == original.bounds
+            and observed.length_beats == original.length_beats
+            and len(observed.notes) == len(original.notes)
+            and all(match_note(before, after) for before, after in zip(original.notes, observed.notes)))
 
 
 def _shift_selection(notes, chord, from_beat, chord_window, location):
@@ -992,11 +1006,8 @@ class Session:
 
     def _shift_in_place(self, slot, original, changes, result):
         def matches(observed):
-            return (observed.target == original.target and observed.bounds == original.bounds
-                    and observed.length_beats == original.length_beats
-                    and len(observed.notes) == len(original.notes)
-                    and all(_matches_note_shift(before, after, changes)
-                            for before, after in zip(original.notes, observed.notes)))
+            return _matches_extended_snapshot(original, observed,
+                                              lambda before, after: _matches_note_shift(before, after, changes))
 
         try:
             self.backend.modify_note_starts(slot, original, changes)
@@ -1008,6 +1019,42 @@ class Session:
                                    **result, cause=error.code) from error
         if not matches(observed):
             raise LiveControlError("shift_unverified", "Live returned different note IDs, fields, onsets or bounds.",
+                                   **result)
+        return {"status": "verified", **result}
+
+    def transform_notes(self, track, scene, operation, amount, dry_run, pitch=None, from_beat=None,
+                        before_beat=None, grid=None, seed=None):
+        names, scenes = self.backend.track_names(), self.backend.scene_names()
+        slot = SlotRef(self._track_index(track, names), self._scene_index(scene, len(scenes)))
+        if not self.backend.slot_occupied(slot):
+            raise LiveControlError("empty_slot", f"Track {track!r}, scene {scene} is empty.")
+        original = self.backend.read_extended_midi(slot)
+        entries = [(entry.note_id, entry.note) for entry in original.notes]
+        changes = native_note_changes(entries, original.bounds, operation, amount, pitch, from_beat, before_beat, grid, seed)
+        result = {"track": names[slot.track], "scene": scene, "operation": operation, "time_basis": "clip_beats",
+                  "changes": [{"note_id": key, "fields": patch} for key, patch in changes.items()]}
+        if dry_run or not changes:
+            return {"status": "dry_run" if dry_run else "unchanged", **result}
+        self._guard_tracks(names)
+        if self.backend.scene_names() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed. Resolve the target again.")
+        return self._apply_note_transform(slot, original, changes, result)
+
+    def _apply_note_transform(self, slot, original, changes, result):
+        def matches(observed):
+            return _matches_extended_snapshot(original, observed,
+                                              lambda before, after: _matches_note_patch(before, after, changes))
+
+        try:
+            self.backend.modify_note_fields(slot, original, changes)
+            observed = self._wait_for_property(lambda: self.backend.read_extended_midi(slot), matches)
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("transform_unverified", "Read the extended notes before retrying.",
+                                   **result, cause=error.code) from error
+        if not matches(observed):
+            raise LiveControlError("transform_unverified", "Live returned different note IDs, fields or playback bounds.",
                                    **result)
         return {"status": "verified", **result}
 

@@ -21,6 +21,25 @@ from .remote_script_structure import read_device_tree, read_structure, read_take
 from .remote_script_warp import edit_warp_marker, read_warp_markers
 
 
+_NOTE_PROPERTIES = {"pitch": "pitch", "start": "start_time", "duration": "duration", "velocity": "velocity"}
+
+
+def _valid_note_patch(patch, note, bounds):
+    if not isinstance(patch, dict) or not patch or patch.keys() - _NOTE_PROPERTIES.keys():
+        return False
+    if not all(map(finite, patch.values())):
+        return False
+    if "pitch" in patch and (type(patch["pitch"]) is not int or not 0 <= patch["pitch"] <= 127):
+        return False
+    if "velocity" in patch and not 1 <= patch["velocity"] <= 127:
+        return False
+    start = patch.get("start", note[2])
+    if "start" in patch and not bounds["start_marker"] <= start < bounds["end_marker"]:
+        return False
+    return ("duration" not in patch
+            or 0 < patch["duration"] <= bounds["end_marker"] - start)
+
+
 class LiveEdits:
     def __init__(self, song):
         self.song = song
@@ -49,6 +68,9 @@ class LiveEdits:
         return self._midi(track, scene)[2]
 
     def shift_notes(self, track_index, scene, revision, starts):
+        return self.patch_notes(track_index, scene, revision, [(key, {"start": value}) for key, value in starts])
+
+    def patch_notes(self, track_index, scene, revision, patches):
         track, clip, snapshot = self._midi(track_index, scene)
         if snapshot["revision"] != revision:
             raise Rejected("The target or its notes changed. Read it again before editing.")
@@ -56,19 +78,19 @@ class LiveEdits:
             raise Rejected("Finish recording or unfreeze the track before editing notes.")
         if not callable(getattr(clip, "apply_note_modifications", None)):
             raise Rejected("Live does not expose in-place note modification.")
-        edits = dict(starts)
-        ids = {row[0] for row in snapshot["notes"]}
-        bounds = snapshot["bounds"]
-        if (not edits or len(edits) != len(starts) or any(type(key) is not int or key not in ids for key in edits)
-                or any(not finite(value) or not bounds["start_marker"] <= value < bounds["end_marker"]
-                       for value in edits.values())):
-            raise Rejected("Note IDs and onsets must match the current clip and playback region.")
+        edits = dict(patches)
+        notes = {row[0]: row for row in snapshot["notes"]}
+        if (not edits or len(edits) != len(patches)
+                or any(type(key) is not int or key not in notes or not _valid_note_patch(patch, notes[key], snapshot["bounds"])
+                       for key, patch in edits.items())):
+            raise Rejected("Note IDs and edited fields must match the current clip and playback region.")
         selected = clip.get_notes_by_id(tuple(edits))
-        if set(edits) != {note.note_id for note in selected}:
+        if {key: notes[key] for key in edits} != {note.note_id: note_record(note) for note in selected}:
             raise Rejected("The selected note IDs changed.")
         # Look up and replace vector elements explicitly. The Live vector owns its entries.
         for index, note in enumerate(selected):
-            note.start_time = edits[note.note_id]
+            for field, value in edits[note.note_id].items():
+                setattr(note, _NOTE_PROPERTIES[field], value)
             selected[index] = note
         clip.apply_note_modifications(selected)
         return {"status": "submitted"}
@@ -97,6 +119,7 @@ def register(handler):
 
     handler.osc_server.add_handler(f"{PREFIX}/notes/read", callback(edits.read_midi))
     handler.osc_server.add_handler(f"{PREFIX}/notes/shift", callback(edits.shift_notes))
+    handler.osc_server.add_handler(f"{PREFIX}/notes/patch", callback(edits.patch_notes))
     def read_plan(sections):
         return placement_plan(handler.song, edits._target, sections)[0]
 

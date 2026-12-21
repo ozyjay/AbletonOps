@@ -15,7 +15,7 @@ from .backends.remote_script_discovery import PAGE_LIMIT, SCOPES as DISCOVERY_SC
 from .capabilities import report
 from .delivery import export_midi, inspect_stems
 from .errors import LiveControlError
-from .notes import load_clip, transform
+from .notes import TRANSFORMS, load_clip, transform
 from .timing import bar_beats, timeline
 from .session import Session, TRACK_FIELDS, LAUNCH_FIELDS, AUDIO_FIELDS
 
@@ -231,15 +231,8 @@ def parser():
 
 def _add_offline_commands(commands):
     preview = commands.add_parser("transform", help="preview a local MIDI note-file transform")
-    preview.add_argument("operation", choices=("transpose", "shift", "trim", "stretch",
-                                               "quantize", "velocity", "humanize"))
+    _add_transform_options(preview)
     preview.add_argument("--notes", required=True)
-    preview.add_argument("--amount", required=True, type=float)
-    preview.add_argument("--pitch", type=int)
-    preview.add_argument("--from-beat", type=float)
-    preview.add_argument("--before-beat", type=float)
-    preview.add_argument("--grid", type=float)
-    preview.add_argument("--seed", type=int)
     preview.add_argument("--bar-starts", metavar="METER", help="shift only bar starts in this meter, e.g. 4/4")
     timing = commands.add_parser("timing", help="compute quarter-note offsets and duration at constant tempo")
     timing.add_argument("--meter", required=True)
@@ -263,12 +256,22 @@ def _add_offline_commands(commands):
     stems.add_argument("--json", action="store_true")
 
 
+def _add_transform_options(action):
+    action.add_argument("operation", choices=TRANSFORMS)
+    action.add_argument("--amount", required=True, type=float)
+    action.add_argument("--pitch", type=int)
+    action.add_argument("--from-beat", type=float)
+    action.add_argument("--before-beat", type=float)
+    action.add_argument("--grid", type=float)
+    action.add_argument("--seed", type=int)
+
+
 def _add_clip_commands(commands):
     clip = commands.add_parser("clip", help="work with Session clips")
     actions = clip.add_subparsers(dest="action", required=True)
     for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region",
                  "shift", "duplicate", "find-empty", "diagnose", "move", "clear", "settings",
-                 "audio", "audio-set", "select"):
+                 "audio", "audio-set", "select", "transform"):
         action = actions.add_parser(name)
         add_track_selector(action)
         if name in ("audition", "diff", "duplicate", "move"):
@@ -306,6 +309,8 @@ def _add_clip_options(action, name):
         action.add_argument("--beats", required=True, type=float,
                             help="signed offset in beats, negative moves earlier")
         action.add_argument("--in-place", action="store_true", help="shift by Live note ID using the optional hook")
+    if name == "transform":
+        _add_transform_options(action)
     if name in ("settings", "audio-set"):
         fields = LAUNCH_FIELDS if name == "settings" else AUDIO_FIELDS
         action.add_argument("--property", choices=fields)
@@ -317,7 +322,7 @@ def _add_clip_options(action, name):
         action.add_argument("--min-duration", type=float)
         action.add_argument("--min-velocity", type=float)
         action.add_argument("--muted", action=argparse.BooleanOptionalAction, default=None)
-    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set"):
+    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set", "transform"):
         action.add_argument("--dry-run", action="store_true")
 
 
@@ -362,7 +367,7 @@ def _clip_command(session: Session, args: argparse.Namespace, clip) -> dict:
         "read": session.read, "status": session.clip_status, "audition": session.audition,
         "diff": session.diff, "duplicate": session.duplicate, "move": session.move,
         "clear": session.clear, "find-empty": session.find_empty, "diagnose": session.diagnose,
-        "shift": session.shift,
+        "shift": session.shift, "transform": session.transform_notes,
     }
     if action not in handlers:
         raise LiveControlError("usage", f"Unsupported clip action: {action}.")

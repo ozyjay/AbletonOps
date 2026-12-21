@@ -312,6 +312,11 @@ class AbletonOSC:
         if reply != {"status": "submitted"}:
             raise _unexpected("extended note shift")
 
+    def modify_note_fields(self, slot, original, patches):
+        reply = self._extension("notes/patch", *slot, original.revision, list(patches.items()))
+        if reply != {"status": "submitted"}:
+            raise _unexpected("extended note transform")
+
     def read_envelope(self, slot, device, parameter, samples):
         return self._extension("envelope/read", *slot, device, parameter, samples)
 

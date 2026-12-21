@@ -19,6 +19,9 @@ class Note(NamedTuple):
     mute: bool
 
 
+TRANSFORMS = ("transpose", "shift", "trim", "stretch", "quantize", "velocity", "humanize")
+
+
 @dataclass(frozen=True)
 class Clip:
     length_beats: float
@@ -33,7 +36,8 @@ def _fits(start: float, duration: float, length: float) -> bool:
 
 
 def _validate_transform(operation, amount, pitch, start, end, grid, seed, bar_length):
-    if (any(value is not None and not math.isfinite(value) for value in (amount, start, end, grid))
+    if (operation not in TRANSFORMS
+            or any(value is not None and not math.isfinite(value) for value in (amount, start, end, grid))
             or (pitch is not None and not 0 <= pitch <= 127)
             or (start is not None and end is not None and start >= end)):
         raise LiveControlError("usage", "Invalid transform amount or selection.")
@@ -73,6 +77,43 @@ def _edit_note(note, operation, amount, start, grid, rng):
     return note
 
 
+def _selected(note, pitch, start, end, bar_length=None):
+    return ((pitch is None or note.pitch == pitch)
+            and (start is None or note.start >= start)
+            and (end is None or note.start < end)
+            and (bar_length is None or note.start % bar_length == 0))
+
+
+def native_note_changes(notes, bounds, operation, amount, pitch, start, end, grid, seed):
+    """Plan a minimal native field patch per stable note ID."""
+    _validate_transform(operation, amount, pitch, start, end, grid, seed, None)
+    rng = random.Random(seed)
+    changes = {}
+    for note_id, original in notes:
+        if not _selected(original, pitch, start, end):
+            continue
+        edited = _edit_note(original, operation, amount, start, grid, rng)
+        if operation == "velocity":
+            edited = edited._replace(velocity=max(1, edited.velocity))
+        patch = {field: value for field, value in edited._asdict().items() if getattr(original, field) != value}
+        if patch and not _native_note_patch_valid(patch, edited.start, edited.duration, bounds):
+            raise LiveControlError("transform_out_of_range",
+                                   f"Note ID {note_id} would exceed the pitch or playback bounds.", note_id=note_id)
+        if patch:
+            changes[note_id] = patch
+    return changes
+
+
+def _native_note_patch_valid(patch, start, duration, bounds):
+    if "pitch" in patch and not 0 <= patch["pitch"] <= 127:
+        return False
+    if "start" in patch and not bounds["start_marker"] <= start < bounds["end_marker"]:
+        return False
+    if "duration" in patch and not 0 < duration <= bounds["end_marker"] - start:
+        return False
+    return True
+
+
 def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=None, seed=None, *, bar_length=None):
     """Preview a transform of a portable five-field payload."""
     _validate_transform(operation, amount, pitch, start, end, grid, seed, bar_length)
@@ -81,10 +122,7 @@ def transform(clip, operation, amount, pitch=None, start=None, end=None, grid=No
     notes = []
     for index, original in enumerate(clip.notes, 1):
         note = original
-        if ((pitch is None or original.pitch == pitch)
-                and (start is None or original.start >= start)
-                and (end is None or original.start < end)
-                and (bar_length is None or original.start % bar_length == 0)):
+        if _selected(original, pitch, start, end, bar_length):
             note = _edit_note(original, operation, amount, start, grid, rng)
         try:
             note = note._replace(start=float32(note.start), duration=float32(note.duration))

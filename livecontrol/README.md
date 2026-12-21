@@ -47,6 +47,13 @@ livecontrol clip shift --track Drums --scene 1 --chord 2 --beats 0.125 --in-plac
 Remove `--dry-run` to apply. Extended results keep the reusable `clip` payload and add `extended_notes` with Live note IDs, probability, velocity deviation and release velocity. The in-place shift sets only the requested onsets, then verifies IDs, all readable note fields and playback bounds. Live’s note API leaves MPE curve inspection to the saved Set.
 
 ```powershell
+livecontrol clip transform velocity --track Drums --scene 1 --pitch 42 --amount -8 --dry-run --json
+livecontrol clip transform quantize --track Drums --scene 1 --grid 0.25 --amount 0.5 --dry-run --json
+```
+
+`clip transform` applies transpose, shift, trim, stretch, quantize, velocity and seeded humanize edits to existing Session MIDI notes by Live note ID. `--pitch`, `--from-beat` and `--before-beat` narrow the selection. `--amount` follows the local transform command's units, and Live note velocity is clamped to 1–127. The preview shows only the fields that will change. Apply verifies note identities, playback bounds and readable extended fields. The saved expressive fixture verifies pressure preservation for velocity and onset edits.
+
+```powershell
 livecontrol device tree --track Drums --json
 livecontrol device tree --track Drums --device 1 --json
 ```
