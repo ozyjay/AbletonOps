@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.8.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.7.1...livecontrol-v0.8.0) (2026-12-21)
+
+
+### Features
+
+* **livecontrol:** assign Session grooves from the Groove Pool ([1eb96e4](https://github.com/ozyjay/AbletonOps/commit/1eb96e4f55305aa29f5fd80eedce4caaa0cfd541))
+* **livecontrol:** delete exact interior warp markers ([52859b6](https://github.com/ozyjay/AbletonOps/commit/52859b637ac4542e03d0bd8c8b9d5fdd3fa86971))
+* **livecontrol:** duplicate bounded Arrangement sections ([c19fabe](https://github.com/ozyjay/AbletonOps/commit/c19fabe2dead6f8d4f673fefb78dfef282c3f6ec))
+* **livecontrol:** guard Arrangement locator creation and deletion ([0148110](https://github.com/ozyjay/AbletonOps/commit/0148110e7663f52b5743cfdc4722c1863dc0678e))
+* **livecontrol:** guard Session MIDI capture and read back its clip ([ca0c8a4](https://github.com/ozyjay/AbletonOps/commit/ca0c8a499ddf95ee3fd4f3bf6563be27e819556b))
+* **livecontrol:** merge readable MIDI notes into a new Session clip ([1d98370](https://github.com/ozyjay/AbletonOps/commit/1d983703ec2e118df8bd6473dd0aa5e9b52a8f9b))
+* **livecontrol:** move bounded Arrangement clips after copy verification ([c06880f](https://github.com/ozyjay/AbletonOps/commit/c06880f8c89b644ca6bec2542fe94eee71dd7360))
+* **livecontrol:** place compatible unwarped clips in Arrangement ([391ae14](https://github.com/ozyjay/AbletonOps/commit/391ae14ec52f9fb4f6ab0f623882d64f76824fce))
+* **livecontrol:** reorder guarded top-level audio effects ([9ed7cdb](https://github.com/ozyjay/AbletonOps/commit/9ed7cdb15f0c9fe5e34c03470e1d02e004161f67))
+* **livecontrol:** split Session MIDI into verified native copies ([f31892e](https://github.com/ozyjay/AbletonOps/commit/f31892e005450d6bb6fd558ed1b53cb5a6ec236e))
+* **livecontrol:** transform Session MIDI notes by stable ID ([a7ea872](https://github.com/ozyjay/AbletonOps/commit/a7ea872ecb4d5c5190f436a384834fdcd38cc48c))
+* **livecontrol:** trim bounded MIDI Arrangement right edges ([9d99ce2](https://github.com/ozyjay/AbletonOps/commit/9d99ce2c41a31386bccf06d9ee6cf24e3afb8687))
+* **liveops:** export and verify named Arrangement stems ([d2cca84](https://github.com/ozyjay/AbletonOps/commit/d2cca8473674262546a0e0a59319548682f0b660))
+* **liveops:** import guarded audio Live Clips with collected WAVs ([abb24f5](https://github.com/ozyjay/AbletonOps/commit/abb24f56c371735c256a0a51bb6927f38a32d466))
+* **liveops:** promote a whole audio take in a saved Set copy ([bc65352](https://github.com/ozyjay/AbletonOps/commit/bc65352575deea78f680d27a1295c602d41b9d58))
+* **liveops:** publish verified Arrangement fades in saved Set copies ([5da9a71](https://github.com/ozyjay/AbletonOps/commit/5da9a71a7574623433d6de94d658cde7ed337cb1))
+* **liveops:** relink and replace saved Arrangement samples ([c66e987](https://github.com/ozyjay/AbletonOps/commit/c66e9874c9343d74aae580a3b2381ae84d1f72fa))
+* **liveops:** reorder ordinary tracks in a saved Set copy ([4268e6e](https://github.com/ozyjay/AbletonOps/commit/4268e6e000b28cf33d456c3368400b720ec41970))
+* **liveops:** replace one guarded Arrangement volume point ([89fffed](https://github.com/ozyjay/AbletonOps/commit/89fffedcc6be334d76db428aace530b281bd3d37))
+* **liveops:** verify a frozen MIDI track and bounced delivery ([287bfbc](https://github.com/ozyjay/AbletonOps/commit/287bfbc31b067f885291cd41550e22e40ec73735))
+
+
+### Documentation
+
+* link the seven verified LiveOps and LiveControl workflows ([9badd16](https://github.com/ozyjay/AbletonOps/commit/9badd164dde043adba6a10396acb7e330cc378f3))
+
 ## [0.7.1](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.7.0...livecontrol-v0.7.1) (2026-12-21)
 
 
