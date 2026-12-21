@@ -55,6 +55,7 @@ HOST_EVIDENCE: dict[str, HostEvidence] = {
                                          version="12.4.17"),
     "clip split": _host_check("2026-12-21", "21-december-2026-session-midi-split",
                                "Split an expressive MIDI clip between notes and verified saved pressure.", version="12.4.17"),
+    "clip merge": _host_check("2026-12-21", "21-december-2026-notes-only-session-midi-merge", version="12.4.17"),
     **{command: {"live_version": TARGET["live_version"], "checkout": "847eaf3",
                  "record": "docs/archive/v0.1.0-plan.md"}
        for command in _INITIAL_COMMANDS},

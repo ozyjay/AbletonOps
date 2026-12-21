@@ -341,6 +341,12 @@ class AbletonOSC:
     def split_session_midi(self, target, beat, revision):
         return self._extension("phrase/split", target, beat, revision)
 
+    def preview_midi_merge(self, target):
+        return self._extension("phrase/merge-preview", target)
+
+    def merge_session_midi(self, target, revision):
+        return self._extension("phrase/merge", target, revision)
+
     def read_envelope(self, slot, device, parameter, samples):
         return self._extension("envelope/read", *slot, device, parameter, samples)
 

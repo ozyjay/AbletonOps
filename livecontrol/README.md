@@ -74,6 +74,12 @@ livecontrol clip split --track Drums --scene 1 --at 2 --left-scene 3 --right-sce
 `clip split` makes two Session clips in empty slots on the source track. Choose a beat between notes inside a looped MIDI clip with matching loop and playback markers and no clip envelopes. Each part keeps its source beat coordinates and note IDs. The source stays available for comparison. If Live reports a partial result, read both destination slots before retrying.
 
 ```powershell
+livecontrol clip merge --track Drums --scene 3 --append-scene 4 --to-scene 7 --notes-only --dry-run --json
+```
+
+`clip merge --notes-only` appends the second loop after the first in a fresh Session slot. Both loops need matching playback markers and complete notes inside their boundaries. The merge creates new note IDs and carries pitch, timing, duration, velocity, mute, probability, velocity deviation and release velocity. Use the source clips for their original expression, envelopes or groove settings. Read the destination before retrying an unverified merge.
+
+```powershell
 livecontrol device tree --track Drums --json
 livecontrol device tree --track Drums --device 1 --json
 ```

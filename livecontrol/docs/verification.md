@@ -637,3 +637,14 @@ and values. The right parts contained the remaining note IDs.
 [Checkout transcript](../../.local-checks/midi-transform-20261221/native_split_cli_b.json) ·
 [Installed transcript](../../.local-checks/midi-transform-20261221/native_split_installed.json) ·
 [Saved pressure comparison](../../.local-checks/midi-transform-20261221/split-saved-expression.json)
+
+## 21 December 2026 notes-only Session MIDI merge
+
+On Windows Live 12.4.17 Suite, the checkout and isolated wheel each appended
+two two-beat loops from Drums scenes 3 and 4 into an empty Session slot.
+Independent read-back matched the ten readable extended note records at
+their intended onsets over a four-beat result. The source clips matched
+their baselines, and the temporary merged copy was removed. The notes-only
+workflow creates fresh notes from readable MIDI data.
+[Checkout transcript](../../.local-checks/midi-transform-20261221/native_merge_cli_a.json) ·
+[Installed transcript](../../.local-checks/midi-transform-20261221/native_merge_installed.json)

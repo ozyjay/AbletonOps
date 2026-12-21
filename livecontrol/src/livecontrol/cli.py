@@ -274,7 +274,7 @@ def _add_clip_commands(commands):
     actions = clip.add_subparsers(dest="action", required=True)
     for name in ("read", "create", "launch", "stop", "status", "audition", "diff", "playback-region",
                  "shift", "duplicate", "find-empty", "diagnose", "move", "clear", "settings",
-                 "audio", "audio-set", "select", "transform", "groove", "split"):
+                 "audio", "audio-set", "select", "transform", "groove", "split", "merge"):
         action = actions.add_parser(name)
         add_track_selector(action)
         if name in ("audition", "diff", "duplicate", "move"):
@@ -291,6 +291,11 @@ def _add_clip_commands(commands):
             action.add_argument("--at", dest="beat", type=float, required=True, help="split position in clip beats")
             action.add_argument("--left-scene", type=int, required=True)
             action.add_argument("--right-scene", type=int, required=True)
+        if name == "merge":
+            action.add_argument("--append-scene", type=int, required=True)
+            action.add_argument("--to-scene", type=int, required=True)
+            action.add_argument("--notes-only", action="store_true", required=True,
+                                help="create new notes from readable data and keep both sources")
         _add_clip_options(action, name)
 
 
@@ -331,7 +336,8 @@ def _add_clip_options(action, name):
         action.add_argument("--min-duration", type=float)
         action.add_argument("--min-velocity", type=float)
         action.add_argument("--muted", action=argparse.BooleanOptionalAction, default=None)
-    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set", "transform", "groove", "split"):
+    if name in ("playback-region", "shift", "duplicate", "move", "clear", "settings", "audio-set",
+                "transform", "groove", "split", "merge"):
         action.add_argument("--dry-run", action="store_true")
 
 
@@ -376,7 +382,8 @@ def _clip_command(session: Session, args: argparse.Namespace, clip) -> dict:
         "read": session.read, "status": session.clip_status, "audition": session.audition,
         "diff": session.diff, "duplicate": session.duplicate, "move": session.move,
         "clear": session.clear, "find-empty": session.find_empty, "diagnose": session.diagnose,
-        "shift": session.shift, "transform": session.transform_notes, "groove": session.clip_groove, "split": session.split_midi,
+        "shift": session.shift, "transform": session.transform_notes, "groove": session.clip_groove,
+        "split": session.split_midi, "merge": session.merge_midi,
     }
     if action not in handlers:
         raise LiveControlError("usage", f"Unsupported clip action: {action}.")

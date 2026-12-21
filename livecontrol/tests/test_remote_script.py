@@ -733,6 +733,61 @@ class RemoteScript(CLIHarness):
             self.assertEqual(left.clip.notes + right.clip.notes, original)
             self.assertEqual(source.clip.notes, original)
 
+    def test_notes_only_merge_reads_extended_fields_and_keeps_source_clips(self):
+        def note_specification(pitch, start_time, duration, velocity, mute, probability, deviation, release):
+            return SimpleNamespace(pitch=pitch, start_time=start_time, duration=duration, velocity=velocity,
+                                   mute=mute, probability=probability, velocity_deviation=deviation,
+                                   release_velocity=release)
+
+        live_clip = SimpleNamespace(MidiNoteSpecification=note_specification)
+        args = ("clip", "merge", "--track", "Drums", "--scene", 1, "--append-scene", 2, "--to-scene", 3)
+        address = f"{PREFIX}/phrase/merge"
+        with patch.dict(sys.modules, {"Live.Clip": live_clip}), ExtensionDouble(self.listener) as server:
+            first, second, destination = server.native.clip_slots
+            destination.is_group_slot = False
+            created = []
+
+            def create(length):
+                clip = NativeClip("Merged")
+                clip.notes.clear()
+                clip.length = clip.end_marker = clip.loop_end = length
+                def add(specs):
+                    for index, note in enumerate(specs, 1):
+                        note.note_id = index
+                    clip.notes = list(specs)
+                    created.extend(specs)
+
+                clip.add_new_notes = add
+                destination.clip = clip
+                destination.has_clip = True
+
+            destination.create_clip = create
+            later = deepcopy(second.clip.notes)
+            second.clip.start_marker = 1.0
+            self.call(*args, "--notes-only", code="extension_rejected")
+            second.clip.start_marker = 0.0
+            self.call(*args, code="usage")
+            plan = self.call(*args, "--notes-only", "--dry-run")
+            self.assertEqual((plan["second_start_beat"], plan["note_count"]), (4, 6))
+            self.assertFalse(destination.has_clip)
+
+            def stale(peer, params):
+                second.clip.notes[0].velocity_deviation = 9
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, stale)
+            self.call(*args, "--notes-only", code="extension_rejected")
+            self.assertFalse(destination.has_clip)
+            second.clip.notes = later
+            first_before = deepcopy(first.clip.notes)
+            result = self.call(*args, "--notes-only")
+            self.assertEqual(result["length_beats"], 8)
+            self.assertEqual(sorted(item.start_time for item in created), [0, 2, 2, 4, 6, 6])
+            self.assertTrue(all((item.probability, item.velocity_deviation, item.release_velocity) == (0.45, 3, 38)
+                                for item in created))
+            self.assertEqual(first.clip.notes, first_before)
+            self.assertEqual(second.clip.notes, later)
+
     def test_scene_placement_skips_empty_slots_and_stops_on_overlap(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")
         with ExtensionDouble(self.listener) as server:
