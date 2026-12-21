@@ -8,7 +8,8 @@ import secrets
 from functools import partial
 
 from .remote_script_arrangement import (
-    duplicate_section, edit_locator, move_clip, place_scenes, placement_plan, preview_locator, preview_move, preview_section,
+    duplicate_section, edit_locator, move_clip, place_scenes, placement_plan, preview_locator,
+    preview_move, preview_section, preview_trim, trim_clip,
 )
 from .remote_script_browser import probe_browser
 from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finite, note_record, object_id, session_clip
@@ -109,6 +110,10 @@ def register(handler):
                                    callback(partial(preview_move, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/move-clip",
                                    callback(partial(move_clip, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/trim-preview",
+                                   callback(partial(preview_trim, handler.song, edits._target)))
+    handler.osc_server.add_handler(f"{PREFIX}/arrangement/trim-clip",
+                                   callback(partial(trim_clip, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/locator-preview",
                                    callback(partial(preview_locator, handler.song, edits._target)))
     handler.osc_server.add_handler(f"{PREFIX}/arrangement/locator-edit",

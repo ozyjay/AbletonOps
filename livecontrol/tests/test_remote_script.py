@@ -525,6 +525,60 @@ class RemoteScript(CLIHarness):
             self.assertEqual([clip.start_time for clip in track.arrangement_clips], [16, 12])
             self.assertEqual(track.arrangement_clips[-1].notes, source.notes)
 
+    def test_arrangement_trim_preserves_loop_and_note_ids_in_one_undo_step(self):
+        class TimelineClip(NativeClip):
+            _looping = True
+            resize = True
+
+            @property
+            def looping(self):
+                return self._looping
+
+            @looping.setter
+            def looping(self, value):
+                self._looping = value
+                if not value and self.resize:
+                    self.end_time = self.start_time + self.loop_end - self.loop_start
+
+        args = ("arrangement", "trim-clip", "--track-index", 1, "--range", 40, 44, "--end", 43)
+        address = f"{PREFIX}/arrangement/trim-clip"
+        with ExtensionDouble(self.listener) as server:
+            track = server.native
+            clip = TimelineClip("Trim")
+            clip.start_time, clip.end_time = 40, 44
+            neighbor = track.duplicate_clip_to_arrangement(server.traced, 44)
+            track.arrangement_clips.insert(0, clip)
+            steps = []
+            server.native_song.begin_undo_step = lambda: steps.append("begin")
+            server.native_song.end_undo_step = lambda: steps.append("end")
+            self.call(*args[:-1], 44, code="extension_rejected")
+            clip.has_envelopes = True
+            self.call(*args, code="extension_rejected")
+            clip.has_envelopes = False
+            plan = self.call(*args, "--dry-run")
+            self.assertEqual(steps, [])
+            self.assertEqual(clip.end_time, 44)
+
+            def changed(peer, params):
+                clip.notes[0].note_id = 102
+                peer.reply(address, peer.handle(address, params))
+
+            server.next(address, changed)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(steps, [])
+            notes = deepcopy(clip.notes)
+            clip.resize = False
+            outcome = self.call(*args, code="placement_unverified")
+            self.assertEqual(outcome["error"]["phase"], "trim")
+            self.assertEqual(steps, ["begin", "end"])
+            clip.resize = True
+            self.assertEqual(self.call(*args)["placements"], plan["placements"])
+            self.assertEqual((clip.start_time, clip.end_time, clip.end_marker, clip.loop_end, clip.looping),
+                             (40, 43, 4, 4, True))
+            self.assertEqual(clip.notes, notes)
+            self.assertEqual(track.arrangement_clips, [clip, neighbor])
+            self.assertEqual(steps, ["begin", "end", "begin", "end"])
+
     def test_scene_placement_observes_partial_copy_without_replaying(self):
         args = ("arrangement", "place-scenes", "--section", "1", "8", "--section", "2", "12")
         with ExtensionDouble(self.listener) as server:

@@ -77,6 +77,12 @@ livecontrol arrangement move-clip --track-index 1 --range 40 44 --to 60 --dry-ru
 
 `move-clip` uses the exact source bounds from `arrangement list` and moves one whole clip on its original track. Use an empty destination that is disjoint from the source and a clip without clip envelopes. The hook checks the destination copy before removing the source. For an unverified result, inspect both ranges. The error’s `phase` field identifies the copy or source-removal step when Live could report it.
 
+```powershell
+livecontrol arrangement trim-clip --track-index 1 --range 40 44 --end 43 --dry-run --json
+```
+
+`trim-clip` shortens the right edge of a MIDI clip that spans one complete loop and has matching loop and playback markers. Use a clip without clip envelopes and a new edge inside the exact source range. Live groups the trim into one Undo step. The hook verifies the resulting timeline range, the original loop and playback markers, and the extended MIDI notes with their IDs. Use `arrangement list` to inspect an unverified trim before retrying.
+
 `envelope set-point` takes clip-relative beats and values in the addressed continuous parameter’s native range. Use `--device` and `--parameter` with one-based positions to address a device parameter. Envelope reads report stored breakpoint values and, when requested, native parameter samples. The write checks the surrounding events and reports any unresolved step for inspection before retrying.
 
 ```powershell

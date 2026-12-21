@@ -49,7 +49,7 @@ def add_set_commands(commands):
         "scene": ("read", "set", "create", "duplicate", "delete"),
         "device": ("list", "tree", "parameters", "set"),
         "arrangement": ("list", "locators", "rename-locator", "add-locator", "delete-locator", "place-scenes",
-                        "duplicate-section", "move-clip", "take-lanes"),
+                        "duplicate-section", "move-clip", "trim-clip", "take-lanes"),
         "mix": ("snapshot", "diff", "recall"),
     }
     for group, names in groups.items():
@@ -58,7 +58,7 @@ def add_set_commands(commands):
             action = actions.add_parser(name)
             action.add_argument("--json", action="store_true")
             if ((group in ("track", "device") and name != "create")
-                    or (group == "arrangement" and name in ("list", "take-lanes", "move-clip"))):
+                    or (group == "arrangement" and name in ("list", "take-lanes", "move-clip", "trim-clip"))):
                 add_track_selector(action)
             _add_position_arguments(action, group, name)
             _add_edit_arguments(action, group, name)
@@ -76,9 +76,12 @@ def _add_position_arguments(action, group, name):
         action.add_argument("--section", dest="sections", metavar=("SCENE", "BEAT"),
                             nargs=2, action="append", required=True)
         action.add_argument("--dry-run", action="store_true")
-    if group == "arrangement" and name in ("duplicate-section", "move-clip"):
+    if group == "arrangement" and name in ("duplicate-section", "move-clip", "trim-clip"):
         action.add_argument("--range", dest="section", metavar=("START", "END"), type=float, nargs=2, required=True)
-        action.add_argument("--to", dest="destination", type=float, required=True, help="destination song beat")
+        if name == "trim-clip":
+            action.add_argument("--end", dest="destination", type=float, required=True, help="new right edge in song beats")
+        else:
+            action.add_argument("--to", dest="destination", type=float, required=True, help="destination song beat")
         action.add_argument("--dry-run", action="store_true")
     if group == "mix" and name != "snapshot":
         action.add_argument("--snapshot", required=True)

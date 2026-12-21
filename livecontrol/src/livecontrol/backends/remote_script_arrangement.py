@@ -267,18 +267,25 @@ def duplicate_section(song, identity, start, end, destination, revision):
     return _copy_placements(song, operations)
 
 
-def _move_plan(song, identity, track_index, track_name, start, end, destination):
+def _arrangement_source(song, track_index, track_name, start, end, destination):
     if not all(map(finite, (start, end, destination))) or not 0 <= start < end or destination < 0:
         raise Rejected("Choose finite nonnegative song beats and a source end after the start.")
     if song.is_playing or song.record_mode or song.session_record:
-        raise Rejected("Stop playback and recording before moving an Arrangement clip.")
+        raise Rejected("Stop playback and recording before editing an Arrangement clip.")
     track = at(song.tracks, track_index, "track")
-    if track.name != track_name or not callable(getattr(track, "delete_clip", None)):
-        raise Rejected("The selected track changed or cannot remove an Arrangement source clip.")
+    if track.name != track_name or track.is_frozen:
+        raise Rejected("The selected track changed or is frozen.")
     clips = [clip for clip in track.arrangement_clips if (clip.start_time, clip.end_time) == (start, end)]
     if len(clips) != 1:
         raise Rejected("The source range must identify one whole Arrangement clip on the selected track.")
-    operation = _section_clip(song, track, track_index, clips[0], start, end, destination)
+    return track, clips[0]
+
+
+def _move_plan(song, identity, track_index, track_name, start, end, destination):
+    track, clip = _arrangement_source(song, track_index, track_name, start, end, destination)
+    if not callable(getattr(track, "delete_clip", None)):
+        raise Rejected("The selected track cannot remove an Arrangement source clip.")
+    operation = _section_clip(song, track, track_index, clip, start, end, destination)
     timeline = _timeline(track)
     _check_overlap(track.name, (row[1:] for row in timeline.values()), destination, operation.output["end_beat"])
     revision = digest([identity(track), timeline, operation.output, object_id(operation.source), operation.content])
@@ -305,6 +312,60 @@ def move_clip(song, identity, target, revision):
             raise RuntimeError("Live did not verify removal of the exact source and retention of the destination.")
     except Exception as error:
         return {"status": "placement_unverified", "completed": [], "phase": phase,
+                "unresolved": output, "message": str(error)}
+    return {"status": "verified", "completed": [output]}
+
+
+def _trim_plan(song, identity, track_index, track_name, start, end, new_end):
+    track, clip = _arrangement_source(song, track_index, track_name, start, end, new_end)
+    if not start < new_end < end:
+        raise Rejected("The new right edge must be strictly inside the source clip.")
+    if not clip.is_midi_clip or not clip.looping or clip.has_envelopes:
+        raise Rejected("Right-edge trimming requires a looped MIDI clip without clip envelopes.")
+    if (clip.start_marker != clip.loop_start or clip.end_marker != clip.loop_end
+            or not isclose(clip.loop_end - clip.loop_start, end - start, rel_tol=0, abs_tol=1e-6)):
+        raise Rejected("Choose an Arrangement clip that covers one complete loop with matching playback markers.")
+    timeline = _timeline(track)
+    original = _trim_content(clip)
+    output = {"track": track.name, "track_index": track_index + 1, "name": clip.name,
+              "source_start_beat": start, "source_end_beat": end, "start_beat": start, "end_beat": new_end}
+    revision = digest([identity(track, clip), timeline, output, original])
+    return {"revision": revision, "placements": [output]}, track, clip, timeline, original
+
+
+def _trim_content(clip):
+    return tuple(getattr(clip, field) for field in REGION_FIELDS), sorted(
+        note_record(note) for note in clip.get_all_notes_extended())
+
+
+def preview_trim(song, identity, target):
+    return _trim_plan(song, identity, *target)[0]
+
+
+def trim_clip(song, identity, target, revision):
+    preview, track, clip, before, original = _trim_plan(song, identity, *target)
+    if preview["revision"] != revision:
+        raise Rejected("The track, Arrangement or clip changed. Preview the trim again.")
+    output = preview["placements"][0]
+    marker = clip.loop_start + (output["end_beat"] - output["start_beat"])
+    _, end_marker, _, loop_end, _ = original[0]
+    try:
+        song.begin_undo_step()
+        try:
+            # Live adopts the current loop extent as the right edge when Loop is disabled.
+            clip.end_marker = marker
+            clip.loop_end = marker
+            clip.looping = False
+            clip.looping = True
+            clip.loop_end = loop_end
+            clip.end_marker = end_marker
+        finally:
+            song.end_undo_step()
+        before[object_id(clip)] = (output["name"], output["start_beat"], output["end_beat"])
+        if _timeline(track) != before or _trim_content(clip) != original:
+            raise RuntimeError("Live did not verify the right edge, original playback settings, and MIDI notes.")
+    except Exception as error:
+        return {"status": "placement_unverified", "completed": [], "phase": "trim",
                 "unresolved": output, "message": str(error)}
     return {"status": "verified", "completed": [output]}
 

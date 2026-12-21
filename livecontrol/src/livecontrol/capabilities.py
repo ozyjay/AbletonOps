@@ -33,7 +33,7 @@ def report():
     hook_operations = (
         ("midi", "clip read --extended", "clip shift --in-place"),
         ("arrangement", "arrangement add-locator", "arrangement delete-locator", "arrangement place-scenes",
-         "arrangement duplicate-section", "arrangement move-clip", "arrangement take-lanes"),
+         "arrangement duplicate-section", "arrangement move-clip", "arrangement trim-clip", "arrangement take-lanes"),
         ("automation", "envelope read", "envelope set-point"),
         ("structure", "song structure"),
         ("devices", "device tree"),
@@ -58,7 +58,7 @@ def report():
         "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
         "browser": "wider Browser coverage and qualification of additional device and preset identities",
         "automation": "Arrangement envelope editing and Session curves beyond individual points",
-        "arrangement": "unwarped placement for trimmed clips and mismatched spans, overlapping moves, clip trims and section automation",
+        "arrangement": "unwarped placement for trimmed clips and mismatched spans, overlapping moves, left-edge trimming, audio and unlooped trimming, and section automation",
         "delivery": "freeze/flatten and delivery through additional formats and hardware outputs",
     }
     return {

@@ -560,3 +560,16 @@ at beats 0–4 retained its native ID and notes. The disposable fixture and
 installed hook were restored, and the saved Set hash matched.
 [Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_move_cli_a.json) ·
 [Installed transcript](../../.local-checks/arrangement-20261221/arrangement_move_installed.json)
+
+## 21 December 2026 bounded Arrangement right-edge trim
+
+On Windows Live 12.4.17 Suite, the checkout and isolated wheel each shortened
+the same disposable MIDI fixture from beats 40–44 to 40–43. A request for the
+original right edge was rejected before dispatch. Preview left the clip intact.
+An independent native read confirmed the same clip ID, ten note IDs and all
+extended fields, the original loop and marker values, and the new right edge.
+One native Undo restored the earlier extent, notes and playback settings in the
+installed-wheel test. The temporary clip was removed and the original
+playhead and hook were restored. The saved Set hash matched the baseline.
+[Checkout transcript](../../.local-checks/arrangement-20261221/arrangement_trim_cli_a.json) ·
+[Installed transcript](../../.local-checks/arrangement-20261221/arrangement_trim_installed.json)

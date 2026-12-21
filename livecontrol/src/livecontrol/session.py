@@ -439,8 +439,8 @@ class Session:
             return self._duplicate_section(*section, destination, dry_run)
         names = self.backend.track_names()
         index = self._track_index(track, names)
-        if action == "move-clip":
-            return self._move_arrangement_clip(index, names, section, destination, dry_run)
+        if action in ("move-clip", "trim-clip"):
+            return self._edit_arrangement_clip(action, index, names, section, destination, dry_run)
         if action == "take-lanes":
             lanes = self.backend.take_lanes(index)
             self._guard_tracks(names)
@@ -487,24 +487,31 @@ class Session:
         return self._apply_arrangement_copy(
             lambda: self.backend.duplicate_section(start, end, destination, revision), result)
 
-    def _move_arrangement_clip(self, index, names, section, destination, dry_run):
+    def _edit_arrangement_clip(self, action, index, names, section, destination, dry_run):
         start, end = section
         if not all(map(is_number, (start, end, destination))) or not 0 <= start < end or destination < 0:
             raise LiveControlError("usage", "Choose finite, nonnegative song beats and a source end after the start.")
         target = (index, names[index], start, end, destination)
-        preview = self.backend.preview_move(target)
+        if action == "move-clip":
+            preview = self.backend.preview_move(target)
+            apply = self.backend.move_arrangement_clip
+            new_start, new_end = destination, destination + (end - start)
+        else:
+            preview = self.backend.preview_trim(target)
+            apply = self.backend.trim_arrangement_clip
+            new_start, new_end = start, destination
         revision = preview.get("revision")
         placements = preview.get("placements")
         expected = {"track_index": index + 1, "track": names[index], "source_start_beat": start,
-                    "source_end_beat": end, "start_beat": destination, "end_beat": destination + (end - start)}
+                    "source_end_beat": end, "start_beat": new_start, "end_beat": new_end}
         if (not isinstance(revision, str) or not isinstance(placements, list) or len(placements) != 1
                 or not isinstance(placements[0], dict) or any(placements[0].get(key) != value for key, value in expected.items())):
-            raise LiveControlError("unexpected_reply", "The hook did not return the requested clip move plan.")
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested Arrangement clip edit plan.")
         self._guard_tracks(names)
         result = {"time_basis": "song_beats", "placements": placements}
         if dry_run:
             return {"status": "dry_run", **result}
-        return self._apply_arrangement_copy(lambda: self.backend.move_arrangement_clip(target, revision), result)
+        return self._apply_arrangement_copy(lambda: apply(target, revision), result)
 
     def _apply_arrangement_copy(self, submit, result):
         try:

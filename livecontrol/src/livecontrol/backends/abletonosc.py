@@ -218,6 +218,12 @@ class AbletonOSC:
     def move_arrangement_clip(self, target, revision):
         return self._extension("arrangement/move-clip", target, revision)
 
+    def preview_trim(self, target):
+        return self._extension("arrangement/trim-preview", target)
+
+    def trim_arrangement_clip(self, target, revision):
+        return self._extension("arrangement/trim-clip", target, revision)
+
     def locators(self):
         address = "/live/song/get/cue_points"
         values = self._connection.request(address)
