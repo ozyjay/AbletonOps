@@ -381,6 +381,18 @@ LiveOps exclusively reserves the plan ID under `%LOCALAPPDATA%\AbletonOps\LiveOp
 
 Apply rechecks the reviewed dialog's handle and owner and the source hash, submits the new file path, and verifies the saved file and active title in the same Live process. The adapter stops at a collision prompt. If dispatch is uncertain, inspect Live and use `verify-save-as` with the same plan. Reopen the version you want to edit before reusing Set-scoped selectors. For the reopen, `set plan-open` can use `--open-dialog` when the clean source window is foreground.
 
+## Set Arrangement fades in a saved copy
+
+```powershell
+$fade = @('set', 'fade', '--root', 'E:\Projects', '--source', 'E:\Projects\Song.als',
+          '--destination', 'E:\Projects\Song Fades.als', '--track-name', '5-Audio',
+          '--start-beat', '12', '--end-beat', '16', '--fade-in-seconds', '0.25', '--fade-out-seconds', '0.75')
+$preview = liveops @fade --json | ConvertFrom-Json
+liveops @fade --apply $preview.id --json
+```
+
+Use exact clip bounds from `livecontrol arrangement list` and a new destination beside the source Set. The workflow supports an unlooped, unwarped clip with initialized fades in the verified Live 12.4 saved layout. Supply either or both fade lengths in seconds. Keep the Set files on a filesystem that supports hard links for atomic publication. Open the new copy in Live to audition the edit. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-arrangement-fades)
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.

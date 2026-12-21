@@ -660,3 +660,14 @@ start, end and loop markers. The temporary clip was removed.
 [Checkout transcript](../../.local-checks/midi-transform-20261221/native_warp_delete_cli_a.json) ·
 [Installed transcript](../../.local-checks/midi-transform-20261221/native_warp_delete_installed.json) ·
 [Live warp marker API](https://docs.cycling74.com/apiref/lom/clip/#remove_warp_marker)
+
+## 21 December 2026 saved Arrangement fades
+
+The LiveOps checkout and isolated wheel each set a 0.25-second fade-in and
+0.75-second fade-out on the unlooped, unwarped audio clip at beats 12–16
+on `5-Audio`. Their published Set hashes matched. The source Set retained
+its hash. Live 12.4.17 Suite opened the generated copy and saved it again.
+The saved round trip retained both requested fade lengths, the song range,
+and the relative WAV path.
+[Installed result](../../.local-checks/audio-comp-20261221/fade-installed-result.json) ·
+[Saved round-trip comparison](../../.local-checks/audio-comp-20261221/fade-roundtrip-result.json)
