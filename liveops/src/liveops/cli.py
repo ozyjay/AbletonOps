@@ -28,6 +28,7 @@ from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import RenderError, render_command
 from .render_windows import DialogError, WindowsRenderDialog
+from .saved_comp import comp_command
 from .saved_fades import fade_command
 from .saved_media import sample_edit_command
 from .stem_render import apply_stems, plan_stems, recover_stems, verify_stems
@@ -307,6 +308,9 @@ def _set_parser(commands):
     media.add_argument("--reference-track", required=True)
     media.add_argument("--reference-scene", type=int, required=True)
     media.add_argument("--mode", choices=("relink", "replace"), required=True)
+    comp = actions.add_parser("comp", help="Promote one whole audio take in a copy of a saved Set.")
+    _set_copy_clip_options(comp)
+    comp.add_argument("--take-lane", type=int, required=True)
 
 
 def _set_copy_clip_options(action):
@@ -375,6 +379,8 @@ def _set_command(args: argparse.Namespace) -> Outcome:
         return fade_command(args)
     if args.action == "sample-reference":
         return sample_edit_command(args)
+    if args.action == "comp":
+        return comp_command(args)
     if args.action in {"plan-save-as", "apply-save-as", "verify-save-as"}:
         return save_as_command(args)
     if args.action in {"plan-save", "apply-save", "verify-save"}:

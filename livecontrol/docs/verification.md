@@ -686,3 +686,8 @@ files matched the source clip's 96,000 frames at 48 kHz. The exact saved Set
 edits replaced the targeted sample reference and preserved the other XML
 bytes. [Replacement read](../../.local-checks/audio-comp-20261221/replace-live-read.json) ·
 [Relink read](../../.local-checks/audio-comp-20261221/missing-relink/wheel-live-read.json)
+## 21 December 2026 saved Arrangement take promotion
+
+In a disposable Project, `liveops set comp` promoted take lane 3 on `5-Audio` at song beats 12–16. The saved edit changed the main clip’s Take ID from 2 to 3 and kept the main clip’s object and marker IDs. The alternate WAV was 96,000 frames at 48 kHz and its unwarped markers were 0–2 seconds. Live 12.4.17 reopened the copy and reported the selected WAV and those exact bounds in the main lane, both neighboring clips, and all three take lanes. The original saved Set and take nodes verified unchanged. An earlier fixture with a four-second out marker on the same two-second WAV is rejected by the command.
+
+The installed wheel produced a byte-identical copy. The evidence is under `.local-checks/audio-comp-20261221/missing-relink` in `comp-final-checkout.json`, `comp-final-wheel.json`, `comp-final-opened.json`, and `comp-final-inventory.json`.

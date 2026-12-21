@@ -406,6 +406,19 @@ liveops @edit --apply $preview.id --json
 
 Load the desired WAV into a Session slot, keep it in the Project’s `Samples` directory and save the Set before planning. Relink checks Live’s recorded size and checksum and compares both file hashes when the original WAV is available. Use `--mode replace` for different audio with matching frames, sample rate and WAV channel layout. The verified Set copy retains the Arrangement clip's timeline bounds, warp settings and fades. Open the copy and use `livecontrol arrangement take-lanes` to confirm its resolved path. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-arrangement-sample-references)
 
+### Promote a whole audio take
+
+```powershell
+$edit = @('set', 'comp', '--root', 'E:\Projects', '--source', 'E:\Projects\Song.als',
+  '--destination', 'E:\Projects\Song Comp.als', '--track-name', 'Guitar',
+  '--start-beat', '12', '--end-beat', '16', '--take-lane', '3', '--json')
+$preview = liveops @edit | ConvertFrom-Json
+$preview
+liveops @edit --apply $preview.id
+```
+
+Get the lane position and exact song-beat span from `livecontrol arrangement take-lanes`. The saved Set must contain a whole, unlooped and unwarped audio clip on each lane at those same bounds. The clips must have compatible saved IDs and no clip envelopes or crossfade. Keep the selected take’s WAV in the Project’s `Samples` directory. The copy retains the take lanes and puts the chosen take’s audio, markers and fades in the main lane. Open the copy in Live to audition the resulting comp. [Verification](../livecontrol/docs/verification.md#21-december-2026-saved-arrangement-take-promotion)
+
 ## Render a Main WAV
 
 The Windows adapter dispatches from a prepared **Export Audio/Video** dialog in English Ableton Live 12.4.16 Suite. It uses the .NET Framework 4.x compiler and Windows UI Automation in the same interactive desktop as Live. Install LiveControl in the LiveOps environment to reuse its PCM verification.
