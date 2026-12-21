@@ -46,15 +46,18 @@ record the tested layout, Set switch and source-change behavior. The [acceptance
 | 5. Local agent integration | LiveOps | OpenCode completed native Analog and Browser Deep Bass previews, separate approved applies, and independent read-back. [Host runs](../../sdk/experiments/README.md#browser-agent-handoff) |
 | 6. Musical knowledge | LiveOps / musical knowledge | Curated suitability, favourites and audition provenance are linked to durable IDs. The Drift recommendation resolved in Live and the saved A/B audio was rechecked. [Drift audition](../music/recipes/house-arrangement.md#release-comparison) |
 
-The guarded MIDI Live Clip route uses a prepared Windows Browser-to-Session drop. The private
-Browser loader created a separate track when a clip was submitted with Scene 4 highlighted.
-The drop route verifies the supported clip and rack against the indexed file and the open Set.
+The guarded Live Clip route uses a prepared Windows Browser-to-Session drop. MIDI verification
+checks the notes and top-level rack. Audio verification checks the indexed Live Clip, its collected
+WAV, and the clip in the planned Session slot.
 [Live Clip workflow](../../liveops/README.md#import-a-midi-or-audio-live-clip)
 
 The named-track stem export now publishes a verified directory from one selected-track render.
 The disposable 12.4.17 Suite fixture passed dry and return-enabled waveform checks over the
 same range. [Stem workflow](../../liveops/README.md#export-named-stems) ·
 [Host checks](../../livecontrol/docs/verification.md#21-december-2026-guarded-named-track-stems)
+
+The [LiveControl delivery order](../../livecontrol/docs/capabilities.md#delivery-order) links
+the verified LiveOps and LiveControl workflows across all seven areas.
 
 Start with native instruments/effects, recognised VST3/VST2 plug-ins, presets and racks. Packs and Max for Live follow where qualified; vendor-specific libraries are deferred. Browser visibility, local installation, current resolvability and verified loads are distinct observations. The existing [LiveControl capability inventory](../../livecontrol/docs/capabilities.md#browser-discovery-and-device-resolution) owns runtime details; LiveOps owns the durable catalogue and orchestration.
 
