@@ -43,7 +43,7 @@ def json_scalar(value):
 
 def add_set_commands(commands):
     groups = {
-        "song": ("read", "selection", "structure", "recording", "capture-midi", "restore-automation", "grooves"),
+        "song": ("read", "selection", "structure", "recording", "capture-midi", "capture-session", "restore-automation", "grooves"),
         "transport": ("status", "play", "stop", "seek", "loop", "launch-scene"),
         "track": ("read", "set", "send", "routing", "route", "stop-clips", "create", "duplicate", "delete"),
         "scene": ("read", "set", "create", "duplicate", "delete"),
@@ -57,7 +57,7 @@ def add_set_commands(commands):
         for name in names:
             action = actions.add_parser(name)
             action.add_argument("--json", action="store_true")
-            if ((group in ("track", "device") and name != "create")
+            if (name == "capture-session" or (group in ("track", "device") and name != "create")
                     or (group == "arrangement" and name in ("list", "take-lanes", "move-clip", "trim-clip"))):
                 add_track_selector(action)
             _add_position_arguments(action, group, name)
@@ -89,6 +89,9 @@ def _add_position_arguments(action, group, name):
             action.add_argument("--dry-run", action="store_true")
     if (group == "scene" and name != "create") or name == "launch-scene":
         action.add_argument("--scene", required=True, type=int)
+    if name == "capture-session":
+        action.add_argument("--scene", required=True, type=int, help="one-based highlighted empty Session slot")
+        action.add_argument("--dry-run", action="store_true")
 
 
 def _add_transport_arguments(action, name):

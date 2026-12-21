@@ -247,6 +247,15 @@ class AbletonOSC:
     def capture_midi(self):
         self._send("/live/song/capture_midi")
 
+    def preview_session_capture(self, slot):
+        return self._extension("capture/preview", *slot)
+
+    def submit_session_capture(self, slot, revision):
+        return self._extension("capture/submit", *slot, revision)
+
+    def observe_session_capture(self, revision):
+        return self._extension("capture/observe", revision)
+
     def set_transport_playing(self, playing):
         self._send("/live/song/start_playing" if playing else "/live/song/stop_playing")
 

@@ -167,7 +167,7 @@ class Session:
                                    lambda: self.backend.song_property(field, valid),
                                    lambda updated: self.backend.set_song_property(field, updated))
 
-    def song_command(self, action, mode=None, enabled=None, dry_run=False):
+    def song_command(self, action, mode=None, enabled=None, dry_run=False, track=None, scene=None):
         if action == "structure":
             return self.backend.song_structure()
         if action == "grooves":
@@ -182,6 +182,8 @@ class Session:
         if action == "capture-midi":
             self.backend.capture_midi()
             return {"status": "sent", "action": action}
+        if action == "capture-session":
+            return self.capture_session(track, scene, dry_run)
         if action == "selection":
             return self._song_selection()
         modes = ("session_record", "record_mode", "arrangement_overdub")
@@ -205,6 +207,44 @@ class Session:
                 selection[field] = (dict(zip(keys, (value + 1 for value in selected.positions)))
                                     if selected.positions is not None else None)
         return {"selection": selection, "unavailable": unavailable}
+
+    def capture_session(self, track, scene, dry_run):
+        names, scenes = self.backend.track_names(), self.backend.scene_names()
+        slot = SlotRef(self._track_index(track, names), self._scene_index(scene, len(scenes)))
+        preview = self.backend.preview_session_capture(slot)
+        revision = preview.pop("revision", None)
+        if (not isinstance(revision, str) or (preview.get("track"), preview.get("track_index"), preview.get("scene"))
+                != (names[slot.track], slot.track + 1, scene)):
+            raise LiveControlError("unexpected_reply", "The hook did not return the requested Session capture plan.")
+        self._guard_tracks(names)
+        if self.backend.scene_names() != scenes:
+            raise LiveControlError("set_changed", "Scene names or positions changed. Preview the capture again.")
+        if dry_run:
+            return {"status": "dry_run", **preview}
+        return self._capture_with_readback(slot, revision, preview)
+
+    def _capture_with_readback(self, slot, revision, preview):
+        try:
+            submitted = self.backend.submit_session_capture(slot, revision)
+            if submitted != {"status": "submitted"}:
+                raise LiveControlError("unexpected_reply", "The hook did not acknowledge Session capture.")
+            observed = self._wait_for_property(lambda: self.backend.observe_session_capture(revision),
+                                               lambda value: value.get("status") != "pending")
+            if observed.get("status") != "verified":
+                raise LiveControlError("verification_failed", observed.get("reason", "Live has not reported a captured clip."))
+            notes = self.backend.read_extended_midi(slot)
+            expected = [[item.note_id, *item.note, item.probability, item.velocity_deviation, item.release_velocity]
+                        for item in notes.notes]
+            if observed.get("notes") != expected or observed.get("length_beats") != notes.length_beats:
+                raise LiveControlError("verification_failed", "The captured MIDI notes changed during read-back.")
+        except LiveControlError as error:
+            if error.code in ("extension_rejected", "packet_too_large"):
+                raise
+            raise LiveControlError("capture_unverified", "Read the Session slot before retrying capture.", **preview,
+                                   cause=error.code, detail=str(error)) from error
+        clip = Clip(notes.length_beats, tuple(item.note for item in notes.notes))
+        return {"status": "verified", **preview, "clip_name": observed["clip_name"],
+                "note_count": len(notes.notes), "is_playing": observed["is_playing"], "clip": clip.musical_payload()}
 
     def transport_command(self, action, scene=None, beat=None, start=None, length=None,
                           enabled=None, dry_run=False):

@@ -106,6 +106,10 @@ class NativeTrack:
         self.name = name
         self._live_ptr = id(self)
         self.clip_slots = [SimpleNamespace(has_clip=clip is not None, clip=clip) for clip in clips]
+        for slot in self.clip_slots:
+            slot._live_ptr = id(slot)
+        self.can_be_armed = self.has_midi_input = True
+        self.arm = False
         self.arrangement_clips = []
         self.take_lanes = []
         self.mixer_device = SimpleNamespace(volume=SimpleNamespace(_live_ptr=10, name="Track Volume",
@@ -146,6 +150,113 @@ class ExtensionDouble(AbletonOSCDouble):
 
 
 class RemoteScript(CLIHarness):
+    def test_session_capture_rechecks_destination_and_reports_new_midi(self):
+        current_view = SimpleNamespace(is_view_visible=lambda name: name == "Session")
+        app = SimpleNamespace(get_application=lambda: SimpleNamespace(view=current_view))
+        live = SimpleNamespace(Application=app, Song=SimpleNamespace(CaptureDestination=SimpleNamespace(session=1)))
+        args = ("song", "capture-session", "--track", "Drums", "--scene", 3)
+        submit = f"{PREFIX}/capture/submit"
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener) as server:
+            song = server.native_song
+            slot = server.native.clip_slots[2]
+            song.view = SimpleNamespace(highlighted_clip_slot=slot)
+            song.can_capture_midi = False
+            server.native.arm = True
+            captures = []
+
+            def capture(destination):
+                captures.append(destination)
+                slot.clip = NativeClip("Captured")
+                slot.has_clip = True
+                song.is_playing = True
+
+            song.capture_midi = capture
+            self.call(*args, code="extension_rejected")
+            song.can_capture_midi = True
+            song.tracks[1].arm = True
+            self.call(*args, code="extension_rejected")
+            song.tracks[1].arm = False
+            song.view.highlighted_clip_slot = song.tracks[1].clip_slots[2]
+            self.call(*args, code="extension_rejected")
+            song.view.highlighted_clip_slot = slot
+            self.assertEqual(self.call(*args, "--dry-run")["status"], "dry_run")
+
+            def changed(peer, params):
+                song.scenes[2].name = "New destination"
+                peer.reply(submit, peer.handle(submit, params))
+
+            server.next(submit, changed)
+            self.call(*args, code="extension_rejected")
+            self.assertEqual(captures, [])
+            result = self.call(*args)
+            self.assertEqual((result["clip_name"], result["note_count"], result["is_playing"]), ("Captured", 3, True))
+            self.assertEqual(captures, [1])
+
+    def test_session_capture_reports_unexpected_slot_and_does_not_replay(self):
+        app = SimpleNamespace(get_application=lambda: SimpleNamespace(
+            view=SimpleNamespace(is_view_visible=lambda name: name == "Session")))
+        live = SimpleNamespace(Application=app, Song=SimpleNamespace(CaptureDestination=SimpleNamespace(session=1)))
+        args = ("song", "capture-session", "--track", "Drums", "--scene", 3)
+        submit = f"{PREFIX}/capture/submit"
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener) as server:
+            song = server.native_song
+            server.native.arm = True
+            song.can_capture_midi = True
+            song.view = SimpleNamespace(highlighted_clip_slot=server.native.clip_slots[2])
+            calls = []
+
+            def wrong_slot(destination):
+                calls.append(destination)
+                other = song.tracks[1].clip_slots[2]
+                other.clip = NativeClip("Wrong")
+                other.has_clip = True
+
+            song.capture_midi = wrong_slot
+            result = self.call(*args, code="capture_unverified")
+            self.assertEqual(result["error"]["detail"], "unexpected_session_destination")
+            self.assertFalse(server.native.clip_slots[2].has_clip)
+            self.assertEqual(calls, [1])
+            self.assertEqual(server.counts[submit], 1)
+
+    def test_capture_observation_rejects_replay_and_changed_session_without_another_write(self):
+        view = SimpleNamespace(is_view_visible=lambda _: True)
+        live = SimpleNamespace(Application=SimpleNamespace(get_application=lambda: SimpleNamespace(view=view)),
+                               Song=SimpleNamespace(CaptureDestination=SimpleNamespace(session=1)))
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener) as server:
+            song = server.native_song
+            slot = server.native.clip_slots[2]
+            song.view = SimpleNamespace(highlighted_clip_slot=slot)
+            song.can_capture_midi = True
+            server.native.arm = True
+            captured = []
+            song.capture_midi = captured.append
+
+            def native(action, *args):
+                _, status, result = server.callbacks[f"{PREFIX}/capture/{action}"]((1, json.dumps(args)))
+                return status, json.loads(result) if status == "ok" else result
+
+            self.assertEqual(native("observe", "missing")[0], "rejected")
+            song.record_mode = True
+            self.assertEqual(native("preview", 0, 2)[0], "rejected")
+            song.record_mode = False
+            view.is_view_visible = lambda _: False
+            self.assertEqual(native("preview", 0, 2)[0], "rejected")
+            view.is_view_visible = lambda _: True
+            _, plan = native("preview", 0, 2)
+            revision = plan["revision"]
+            self.assertEqual(native("submit", 0, 2, revision)[0], "ok")
+            self.assertEqual(native("submit", 0, 2, revision)[0], "rejected")
+            self.assertEqual(native("observe", revision)[1], {"status": "pending"})
+            slot.clip = NativeAudio("Unexpected audio")
+            slot.has_clip = True
+            self.assertEqual(native("observe", revision)[1]["reason"], "destination_is_not_midi")
+            slot.clip = NativeClip("Pending capture")
+            slot.clip.notes.clear()
+            self.assertEqual(native("observe", revision)[1], {"status": "pending"})
+            song.scenes.reverse()
+            self.assertEqual(native("observe", revision)[1]["reason"], "set_or_session_inventory_changed")
+            self.assertEqual(captured, [1])
+
     def test_locator_edits_recheck_position_and_preserve_other_cues(self):
         view = SimpleNamespace(is_view_visible=lambda _: False)
         live = SimpleNamespace(Application=SimpleNamespace(get_application=lambda: SimpleNamespace(

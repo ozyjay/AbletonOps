@@ -12,6 +12,7 @@ from .remote_script_arrangement import (
     preview_move, preview_section, preview_trim, trim_clip,
 )
 from .remote_script_browser import probe_browser
+from .remote_script_capture import SessionCapture
 from .remote_script_common import PREFIX, REGION_FIELDS, Rejected, digest, finite, note_record, object_id, session_clip
 from .remote_script_discovery import BrowserDiscovery
 from .remote_script_envelope import envelope_point, read_envelope
@@ -103,6 +104,7 @@ def register(handler):
     edits = LiveEdits(handler.song)
     browser = BrowserDiscovery(handler.song, edits.instance)
     device_loads = DeviceLoads(handler.song, browser)
+    capture = SessionCapture(handler.song, edits._target)
 
     def callback(operation):
         def invoke(params):
@@ -118,46 +120,46 @@ def register(handler):
             return (request, *reply)
         return invoke
 
-    handler.osc_server.add_handler(f"{PREFIX}/notes/read", callback(edits.read_midi))
-    handler.osc_server.add_handler(f"{PREFIX}/notes/shift", callback(edits.shift_notes))
-    handler.osc_server.add_handler(f"{PREFIX}/notes/patch", callback(edits.patch_notes))
-    handler.osc_server.add_handler(f"{PREFIX}/groove/pool", callback(partial(groove_pool, handler.song)))
-    handler.osc_server.add_handler(f"{PREFIX}/groove/preview", callback(partial(preview_groove, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/groove/assign", callback(partial(assign_groove, handler.song, edits._target)))
     def read_plan(sections):
         return placement_plan(handler.song, edits._target, sections)[0]
 
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/preview", callback(read_plan))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/place", callback(partial(place_scenes, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/section-preview",
-                                   callback(partial(preview_section, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/section-duplicate",
-                                   callback(partial(duplicate_section, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/move-preview",
-                                   callback(partial(preview_move, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/move-clip",
-                                   callback(partial(move_clip, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/trim-preview",
-                                   callback(partial(preview_trim, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/trim-clip",
-                                   callback(partial(trim_clip, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/locator-preview",
-                                   callback(partial(preview_locator, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/locator-edit",
-                                   callback(partial(edit_locator, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/envelope/read", callback(partial(read_envelope, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/envelope/point", callback(partial(envelope_point, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/song/structure", callback(partial(read_structure, handler.song)))
-    handler.osc_server.add_handler(f"{PREFIX}/device/tree", callback(partial(read_device_tree, handler.song)))
-    handler.osc_server.add_handler(f"{PREFIX}/browser/v1/probe", callback(partial(probe_browser, edits.instance)))
-    handler.osc_server.add_handler(f"{PREFIX}/browser/v2/page", callback(browser.page))
-    handler.osc_server.add_handler(f"{PREFIX}/browser/v2/resolve", callback(browser.resolve))
-    handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/preview", callback(device_loads.preview))
-    handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/submit", callback(device_loads.submit))
-    handler.osc_server.add_handler(f"{PREFIX}/native-load/v1/observe", callback(device_loads.observe))
-    handler.osc_server.add_handler(f"{PREFIX}/browser-load/v1/preview", callback(device_loads.browser_preview))
-    handler.osc_server.add_handler(f"{PREFIX}/live-clip/v1/observe",
-                                   callback(partial(observe_live_clip, handler.song, edits.instance)))
-    handler.osc_server.add_handler(f"{PREFIX}/arrangement/take-lanes", callback(partial(read_take_lanes, handler.song)))
-    handler.osc_server.add_handler(f"{PREFIX}/warp/read", callback(partial(read_warp_markers, handler.song, edits._target)))
-    handler.osc_server.add_handler(f"{PREFIX}/warp/edit", callback(partial(edit_warp_marker, handler.song, edits._target)))
+    song = handler.song
+    guarded = (song, edits._target)
+    operations = {
+        "notes/read": edits.read_midi,
+        "notes/shift": edits.shift_notes,
+        "notes/patch": edits.patch_notes,
+        "capture/preview": capture.preview,
+        "capture/submit": capture.submit,
+        "capture/observe": capture.observe,
+        "groove/pool": partial(groove_pool, song),
+        "groove/preview": partial(preview_groove, *guarded),
+        "groove/assign": partial(assign_groove, *guarded),
+        "arrangement/preview": read_plan,
+        "arrangement/place": partial(place_scenes, *guarded),
+        "arrangement/section-preview": partial(preview_section, *guarded),
+        "arrangement/section-duplicate": partial(duplicate_section, *guarded),
+        "arrangement/move-preview": partial(preview_move, *guarded),
+        "arrangement/move-clip": partial(move_clip, *guarded),
+        "arrangement/trim-preview": partial(preview_trim, *guarded),
+        "arrangement/trim-clip": partial(trim_clip, *guarded),
+        "arrangement/locator-preview": partial(preview_locator, *guarded),
+        "arrangement/locator-edit": partial(edit_locator, *guarded),
+        "envelope/read": partial(read_envelope, *guarded),
+        "envelope/point": partial(envelope_point, *guarded),
+        "song/structure": partial(read_structure, song),
+        "device/tree": partial(read_device_tree, song),
+        "browser/v1/probe": partial(probe_browser, edits.instance),
+        "browser/v2/page": browser.page,
+        "browser/v2/resolve": browser.resolve,
+        "native-load/v1/preview": device_loads.preview,
+        "native-load/v1/submit": device_loads.submit,
+        "native-load/v1/observe": device_loads.observe,
+        "browser-load/v1/preview": device_loads.browser_preview,
+        "live-clip/v1/observe": partial(observe_live_clip, song, edits.instance),
+        "arrangement/take-lanes": partial(read_take_lanes, song),
+        "warp/read": partial(read_warp_markers, *guarded),
+        "warp/edit": partial(edit_warp_marker, *guarded),
+    }
+    for address, operation in operations.items():
+        handler.osc_server.add_handler(f"{PREFIX}/{address}", callback(operation))

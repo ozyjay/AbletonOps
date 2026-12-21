@@ -180,7 +180,8 @@ def _staged_sources(source):
     files = {song: song_text, manager: manager_text.replace(default_server, local_server)}
     scripts = {hook: "remote_script.py"}
     scripts.update({song.parent / name: name for name in
-                    ("remote_script_common.py", "remote_script_arrangement.py", "remote_script_browser.py", "remote_script_discovery.py", "remote_script_envelope.py",
+                    ("remote_script_common.py", "remote_script_arrangement.py", "remote_script_browser.py", "remote_script_capture.py",
+                     "remote_script_discovery.py", "remote_script_envelope.py",
                      "remote_script_device_load.py", "remote_script_groove.py", "remote_script_live_clip.py",
                      "remote_script_structure.py", "remote_script_warp.py")})
     for relative, name in scripts.items():

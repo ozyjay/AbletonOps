@@ -62,6 +62,12 @@ livecontrol clip groove --track Drums --scene 1 --name 'Swing 16ths 54' --dry-ru
 Load the groove into Live's Groove Pool first and use its exact, unique name. Stop transport and recording before assigning it. Remove `--dry-run` to apply. The command assigns the groove for playback and verifies the clip's stored notes and marker values. For a listening comparison, check the reported global Groove Amount and audition the assigned clip alongside its baseline.
 
 ```powershell
+livecontrol song capture-session --track Drums --scene 3 --dry-run --json
+```
+
+For verified Session capture, stop playback and recording, arm only the intended MIDI track, highlight its empty Session slot and play a phrase. Once Live reports buffered MIDI, remove `--dry-run` to dispatch capture and read the resulting clip. Live can start playback when it captures. If the outcome is uncertain, inspect the requested slot and the Session before retrying.
+
+```powershell
 livecontrol device tree --track Drums --json
 livecontrol device tree --track Drums --device 1 --json
 ```

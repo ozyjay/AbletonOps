@@ -604,3 +604,13 @@ was zero, so this check verifies the assignment and stored MIDI.
 [Checkout transcript](../../.local-checks/midi-transform-20261221/native_groove_cli_a.json) ·
 [Installed transcript](../../.local-checks/midi-transform-20261221/native_groove_installed.json) ·
 [Live Groove Pool API](https://docs.cycling74.com/apiref/lom/groovepool/)
+
+## 21 December 2026 guarded Session capture preview
+
+On Windows Live 12.4.17 Suite, the candidate hook verified the stopped Session
+with only Drums armed and scene 3 highlighted in the disposable expressive Set.
+The checkout and installed wheel rejected the preview while Live reported an empty Capture MIDI buffer.
+The loopback tests cover single dispatch, exact destination and independent
+MIDI read-back, including a capture returned in the wrong slot. Positive host
+capture requires a performance in Live's input buffer.
+[Ableton Capture MIDI workflow](https://www.ableton.com/en/manual/recording-new-clips/#capturing-midi)
