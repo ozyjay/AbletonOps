@@ -549,6 +549,27 @@ liveops archive retire @retireArgs --apply $retirement.preview_id --confirm-revi
 
 The source, archive payload and reopened restore must match the snapshot manifest. LiveOps checks for changes to the verified entries immediately before renaming. Keep the source closed and avoid concurrent edits to all three folders through apply. If Live changed files in the restore during review, investigate those changes before proceeding. If the rename fails or its outcome is unclear, check both paths and verify the snapshot before issuing another apply. To undo retirement, close the retired Project in Live, confirm the original path is vacant, then rename the retired directory back.
 
+## Analyze a WAV with local Gemma
+
+Run Ollama locally on its default port with the `gemma4:12b` model installed. Use an
+existing PCM WAV up to 30 seconds long and 24 MiB. For a bass from the open Set, export a
+short Arrangement range where the bass is playing with [named stems](#export-named-stems).
+Take the Bass WAV and its SHA-256 from verification.
+
+```powershell
+liveops audio analyze --wav .\exports\stems-v1\Bass.wav --model gemma4:12b --json
+```
+
+The default question asks about bass timbre and complementary pad and lead patches. Use
+`--prompt` to ask your own listening question or include tempo and harmony. Use
+`--expected-sha256` to pin the input to the verified export. The result includes the WAV
+path, digest and audio metadata alongside the model's answer. The answer reflects the
+model's interpretation. Audition suggested patches against the original in Live.
+
+The request sends the audio to Ollama at `127.0.0.1:11434`. The command works from the
+saved WAV, so you can retry an inference failure with the same file. For OpenCode, see
+the [opt-in audio MCP profile](../sdk/experiments/opencode/README.md#listen-to-a-verified-wav-from-opencode).
+
 ## Releases
 
 Release Please tracks LiveOps separately, starting with `liveops-v0.1.0`. Use Conventional Commits such as `fix(liveops): handle a missing folder`. The release PR maintains the changelog and updates the version used by both `liveops --version` and the wheel metadata.

@@ -657,6 +657,10 @@ def available_tools(options) -> list[dict]:
     profile = getattr(options, "profile", None)
     if profile is None:
         return _legacy_tools(options)
+    if profile == "audio":
+        return [_readonly("liveops_analyze_audio",
+                          "Ask local Gemma to listen to the operator-approved WAV. Supply a listening question and optional track context.",
+                          prompt={"type": "string", "maxLength": 4000})]
     if profile == "offline":
         tools = [TOOLS[0], TOOLS[2], FIND_SAMPLES]
         if options.project_root is not None:
@@ -864,7 +868,16 @@ def call_tool(options, params, state):
     sample_attempted = []
     save_attempted = []
     expected_observation = arguments.get("observation_id")
-    if tool in VARIATION_READS or name in {"liveops_list_sets", "liveops_find_samples", "livecontrol_doctor",
+    if name == "liveops_analyze_audio":
+        _validate_fields(tool, arguments)
+        prompt = arguments["prompt"]
+        if len(prompt) > tool["inputSchema"]["properties"]["prompt"]["maxLength"]:
+            raise RequestError(-32602, "Supply an audio prompt of at most 4,000 characters.")
+        command = [options.liveops, "audio", "analyze", "--wav", options.audio_wav,
+                   "--expected-sha256", options.audio_sha256, f"--prompt={prompt}", "--json"]
+        timeout = 135
+        lock = nullcontext()
+    elif tool in VARIATION_READS or name in {"liveops_list_sets", "liveops_find_samples", "livecontrol_doctor",
                                           "livecontrol_read_clip", "livecontrol_select_pitch"}:
         command = _typed_command(options, tool, arguments)
         lock = live_bridge_lock() if name.startswith("livecontrol_") else nullcontext()
@@ -989,7 +1002,7 @@ def call_tool(options, params, state):
                 data = data | {"plan_id": token_hex(16)}
                 state["sample_load_preview"] = data
     except subprocess.TimeoutExpired:
-        data, failed = {"error": {"code": "cli_timeout", "message": "The CLI exceeded 20 seconds."}}, True
+        data, failed = {"error": {"code": "cli_timeout", "message": f"The CLI exceeded {timeout} seconds."}}, True
     except VariationMismatch as error:
         data, failed = {"status": "verification_failed", "plan_id": options.approved_clip_create_id,
                         "error": {"code": "verification_failed", "message": str(error)}}, True
@@ -1072,11 +1085,13 @@ def serve(options, incoming, outgoing):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=("offline", "live-read", "preview", "variation", "approved",
-                                              "browser", "browser-approved"))
+                                              "browser", "browser-approved", "audio"))
     parser.add_argument("--project-root", type=Path, help="Single operator-selected saved Set inventory root.")
     parser.add_argument("--livecontrol", type=Path)
-    for name in ("liveops", "config"):
-        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--liveops", type=Path, required=True)
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--audio-wav", type=Path, help="Operator-selected WAV for the audio profile.")
+    parser.add_argument("--audio-sha256", help="Expected WAV hash from export verification or Get-FileHash.")
     parser.add_argument("--approved-render-plan", type=Path, help="Enable render apply for this reviewed file.")
     parser.add_argument("--approved-render-id", help="ID from the reviewed render plan.")
     parser.add_argument("--approved-sample-load-plan", type=Path, help="Enable apply for this automated sample plan.")
@@ -1097,10 +1112,21 @@ def main():
                         help="Exact preview for the browser-approved profile.")
     parser.add_argument("--approved-native-id", "--approved-device-id", help="Review ID from the device append preview.")
     options = parser.parse_args()
+    if options.profile == "audio":
+        if (options.audio_wav is None or not options.audio_wav.is_file()
+                or not re.fullmatch(r"[0-9a-f]{64}", options.audio_sha256 or "")):
+            parser.error("The audio profile requires an existing --audio-wav and its lowercase --audio-sha256.")
+        if options.set_open_plan is not None:
+            parser.error("The audio profile works from a WAV file and cannot bind a Live Set.")
+        options.audio_wav = options.audio_wav.resolve()
+    elif options.audio_wav is not None or options.audio_sha256 is not None:
+        parser.error("The audio file and digest require the audio profile.")
+    elif options.config is None:
+        parser.error("--config is required for this profile.")
     if options.reviewed_source_id is not None and (options.profile not in {"variation", "approved"}
             or not re.fullmatch(r"[0-9a-f]{64}", options.reviewed_source_id)):
         parser.error("Supply a variation source review SHA-256 ID for variation or approved only.")
-    if options.profile in {"offline", "live-read", "preview", "variation", "browser"} and any(
+    if options.profile in {"offline", "live-read", "preview", "variation", "browser", "audio"} and any(
             value is not None for key, value in vars(options).items()
             if key.startswith("approved_") or key in ("clip_create_plan", "live_executable")):
         parser.error("Write approvals require the approved profile.")
@@ -1114,7 +1140,8 @@ def main():
         parser.error("This profile requires --set-open-plan.")
     for name in ("liveops", "livecontrol", "config"):
         path = getattr(options, name)
-        if name == "livecontrol" and options.profile == "offline":
+        if (name == "livecontrol" and options.profile in {"offline", "audio"}
+                or name == "config" and options.profile == "audio" and path is None):
             continue
         if path is None or not path.is_file():
             parser.error(f"--{name} must refer to an existing file.")

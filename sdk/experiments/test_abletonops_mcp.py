@@ -25,7 +25,7 @@ class BridgeTests(unittest.TestCase):
 
     def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None,
                  approved_sample=None, approved_save=None, profile=None, project_root=None,
-                 native_preview_output=None, approved_native=None):
+                 native_preview_output=None, approved_native=None, audio_wav=None, audio_sha256=None):
         incoming = io.BytesIO(b"".join((json.dumps(item) + "\n").encode() for item in requests))
         outgoing = io.BytesIO()
         plan, plan_id = approved_render or (None, None)
@@ -41,7 +41,8 @@ class BridgeTests(unittest.TestCase):
                                   approved_sample_load_plan=sample_plan, approved_sample_load_id=sample_id,
                                   approved_save_as_plan=save_plan, approved_save_as_id=save_id,
                                   browser_index_profile="local", native_preview_output=native_preview_output,
-                                  approved_native_plan=native_plan, approved_native_id=native_id)
+                                  approved_native_plan=native_plan, approved_native_id=native_id,
+                                  audio_wav=audio_wav, audio_sha256=audio_sha256)
         serve(options, incoming, outgoing)
         return [json.loads(line) for line in outgoing.getvalue().splitlines()]
 
@@ -72,6 +73,28 @@ class BridgeTests(unittest.TestCase):
             self.assertIn("--include-backups", commands[1])
             self.assertEqual(commands[2][-7:], ["--type", "sample", "--limit", "5", "--json", "--", "--kick"])
             self.assertTrue(all(r["error"]["code"] == -32602 for r in responses[3:]))
+
+    def test_audio_profile_only_analyzes_the_operator_selected_wav(self):
+        tool = "liveops_analyze_audio"
+        digest = "a" * 64
+        wav = Path("Operator Bass.wav")
+        with patch("abletonops_mcp.subprocess.run", return_value=subprocess.CompletedProcess(
+            [], 0, b'{"status":"analyzed","analysis":"Test answer"}'
+        )) as run:
+            listing, result, wrong_file, too_long = self.profile(
+                "audio", (tool, {"prompt": "--model=other"}), (tool, {"prompt": "Listen", "wav": "other.wav"}),
+                (tool, {"prompt": "x" * 4001}), audio_wav=wav, audio_sha256=digest,
+            )
+            self.assertEqual([item["name"] for item in listing["result"]["tools"]], [tool])
+            self.assertFalse(result["result"]["isError"])
+            self.assertEqual(wrong_file["error"]["code"], -32602)
+            self.assertEqual(too_long["error"]["code"], -32602)
+            run.assert_called_once_with(
+                ["ops.exe", "audio", "analyze", "--wav", wav, "--expected-sha256", digest,
+                 "--prompt=--model=other", "--json"], capture_output=True, timeout=135, check=False,
+            )
+            _, denied = self.profile("offline", (tool, {"prompt": "Listen"}))
+            self.assertEqual(denied["error"]["code"], -32602)
 
     def test_browser_profiles_bind_preview_and_one_attempt_to_a_set(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()

@@ -8,6 +8,7 @@ import sqlite3
 import sys
 
 from . import __version__
+from .audio_analysis import DEFAULT_PROMPT, MODEL as AUDIO_MODEL, audio_command
 from .browser_index import SCOPES as BROWSER_SCOPES, search_browser
 from .browser_curation import annotate_browser
 from .browser_file_link import link_browser_file
@@ -396,6 +397,14 @@ def build_parser() -> Parser:
     _library_parser(commands)
     _set_parser(commands)
     _render_parser(commands)
+    audio = commands.add_parser("audio", help="Analyze an existing WAV with local Ollama.")
+    audio_actions = audio.add_subparsers(dest="action", required=True)
+    analyze = audio_actions.add_parser("analyze", help="Send PCM WAV audio to Gemma for text analysis.")
+    analyze.add_argument("--wav", type=Path, required=True, help="Existing WAV, up to 30 seconds.")
+    analyze.add_argument("--model", default=AUDIO_MODEL, help="Local audio model (default: %(default)s).")
+    analyze.add_argument("--prompt", default=DEFAULT_PROMPT, help="Listening question and optional Set context.")
+    analyze.add_argument("--expected-sha256", help="Require the WAV to match a verified export digest.")
+    analyze.add_argument("--json", action="store_true", help="Print compact JSON.")
     _archive_parser(commands)
     return parser
 
@@ -597,7 +606,7 @@ def dispatch(args: argparse.Namespace) -> Outcome:
     if args.command == "capabilities":
         return report(), 0
     handler = {"render": _render_command, "set": _set_command, "list-sets": _inventory,
-               "archive": _archive_command, "library": _library_command}.get(args.command)
+               "archive": _archive_command, "library": _library_command, "audio": audio_command}.get(args.command)
     if handler is None:
         raise UsageError("Unknown command.")
     return handler(args)
@@ -632,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_json({"error": {"code": "index_unavailable", "message": str(error)}}, args.json)
         return 1
     except KeyboardInterrupt:
-        if args is None or args.command not in {"library", "archive", "render"}:
+        if args is None or args.command not in {"library", "archive", "render", "audio"}:
             raise
         result = {"status": "cancelled"}
         if args.command == "library":

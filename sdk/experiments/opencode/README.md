@@ -2,7 +2,42 @@
 
 The [multi-model qualification proposal](../../../docs/development/multi-model-qualification.md) starts with a paired Condition G screening run using this harness.
 
-This experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the positive variation across A–F. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
+The experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the positive variation across A–F. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
+
+## Listen to a verified WAV from OpenCode
+
+Export and verify the desired stem with [LiveOps](../../../liveops/README.md#export-named-stems)
+first. Add a separate local MCP server in `opencode.json`. Replace the paths with the
+absolute paths on the Windows host and use the stem's lowercase SHA-256 from verification.
+For an operator-selected WAV without a stem receipt, use
+`(Get-FileHash -Algorithm SHA256 -LiteralPath $wav).Hash.ToLowerInvariant()`.
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "ableton-audio": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "C:/path/to/python.exe",
+          "E:/Data/GithubProjects/AbletonOps/sdk/experiments/abletonops_mcp.py",
+          "--profile", "audio",
+          "--liveops", "C:/path/to/liveops.exe",
+          "--audio-wav", "E:/path/to/Bass.wav",
+          "--audio-sha256", "<verified lowercase SHA-256>"
+        ],
+        "timeout": { "execution": 145000 }
+      }
+    }
+  }
+}
+```
+
+Ask OpenCode to call `liveops_analyze_audio` and describe the bass sound, then suggest
+one pad and one lead to audition. OpenCode receives the analysis as text. The server
+uses the fixed WAV and digest supplied at launch, and the tool's only input is the
+listening question. Activate the server for the audio you intend to analyze.
 
 ## Results · 18 December 2026
 
