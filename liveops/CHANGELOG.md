@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.7.0...liveops-v0.8.0) (2026-12-24)
+
+
+### Features
+
+* **audio:** add audio analysis command and functionality with local Ollama ([a53510c](https://github.com/ozyjay/AbletonOps/commit/a53510c818421b67b055ad285425d98e95de4e48))
+* **session:** add session listening functionality with audio analysis ([e88b1c1](https://github.com/ozyjay/AbletonOps/commit/e88b1c1e7ddf9e06c50e83b562ed7abf853e426e))
+* **session:** implement session clip bounce and verification commands ([316ceec](https://github.com/ozyjay/AbletonOps/commit/316ceec3c1a75ed1bda531f5765991685b8c62f2))
+
 ## [0.7.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.6.0...liveops-v0.7.0) (2026-12-21)
 
 
