@@ -85,6 +85,9 @@ def report() -> dict:
                            "record": "livecontrol/docs/verification.md#21-december-2026-guarded-named-track-stems"}},
         {"command": "render verify-stems", "adapter": "filesystem", "mode": "read_back"},
         {"command": "render recover-stems", "adapter": "filesystem", "mode": "publish_staged_bundle"},
+        {"command": "render plan-session-clip", "adapter": "guided_live_ui", "mode": "preview"},
+        {"command": "render verify-session-clip", "adapter": "livecontrol_session", "mode": "read_back_and_publish"},
+        {"command": "render publish-session-clip", "adapter": "filesystem", "mode": "publish_observed_bounce"},
     ))
     return {
         "operations": operations,

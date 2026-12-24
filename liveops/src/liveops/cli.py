@@ -29,6 +29,7 @@ from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import RenderError, render_command
 from .render_windows import DialogError, WindowsRenderDialog
+from .session_render import plan_session_clip, publish_session_clip, verify_session_clip
 from .saved_automation import volume_point_command
 from .saved_comp import comp_command
 from .saved_fades import fade_command
@@ -232,6 +233,20 @@ def _render_parser(commands):
             action.add_argument("--sha256", required=True, help="SHA-256 reported by verify for the staged WAV.")
         action.add_argument("--json", action="store_true")
     _stem_parser(actions)
+    preview = actions.add_parser("plan-session-clip", help="Preview a native one-loop Session clip bounce.")
+    preview.add_argument("--track", required=True, help="Exact name of the selected Session track.")
+    preview.add_argument("--scene", type=_integer("Scene", 1), required=True)
+    preview.add_argument("--output", required=True, type=Path)
+    preview.add_argument("--set-open-plan", required=True, type=Path, help="Open plan for the disposable Set.")
+    preview.add_argument("--json", action="store_true")
+    verify = actions.add_parser("verify-session-clip", help="Verify and publish a completed native Session bounce.")
+    verify.add_argument("--plan", required=True, type=Path)
+    verify.add_argument("--expected-plan-id", required=True)
+    verify.add_argument("--json", action="store_true")
+    publish = actions.add_parser("publish-session-clip", help="Publish from a verified receipt after Live releases the WAV.")
+    publish.add_argument("--receipt", required=True, type=Path)
+    publish.add_argument("--expected-receipt-id", required=True)
+    publish.add_argument("--json", action="store_true")
 
 
 def _stem_parser(actions):
@@ -254,10 +269,16 @@ def _stem_parser(actions):
 
 
 def _render_command(args):
-    if not args.action.endswith("-stems"):
+    if not args.action.endswith(("-stems", "-session-clip")):
         return render_command(args)
     try:
-        if args.action == "plan-stems":
+        if args.action == "plan-session-clip":
+            result = plan_session_clip(args.track, args.scene, args.output, args.set_open_plan)
+        elif args.action == "verify-session-clip":
+            result = verify_session_clip(args.plan, args.expected_plan_id)
+        elif args.action == "publish-session-clip":
+            result = publish_session_clip(args.receipt, args.expected_receipt_id)
+        elif args.action == "plan-stems":
             result = plan_stems(args.set, args.start_beat, args.length_beats, args.out_dir, args.constant_tempo,
                                 args.track, args.effects, args.set_open_plan, WindowsRenderDialog())
         elif args.action == "apply-stems":

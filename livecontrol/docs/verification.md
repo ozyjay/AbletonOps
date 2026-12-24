@@ -495,6 +495,24 @@ The isolated suite covers stale selection, incomplete output, replay rejection
 and recovery after a destination collision without a second export.
 [Stem workflow](../../liveops/README.md#export-named-stems)
 
+## 24 December 2026 Session one-loop bounce
+
+On Windows Live 12.4.17 Suite, the disposable `Session Bounce Host.als` had a
+four-beat Drums clip in Scene 2 at 124 BPM. A separate Drums Arrangement clip
+started at beat 2. One native Bounce to New Track created only the Scene 2 clip
+on the new audio track and deactivated the original clip. Live renumbered subsequent
+default track names and wrote two passes into the bounce WAV. The bounced clip's
+loop markers covered beats 4–8.
+
+Live kept the WAV locked until the saved disposable Set was closed. It truncated
+10,496 bytes of preallocated space when closing the file. LiveOps published 85,355
+stereo, 44.1 kHz, 32-bit float frames from the marked second pass. The published PCM
+matched the source frames byte for byte. At a 0.001 full-scale threshold, audio
+started at frame 0. The Arrangement sentinel would start at frame 42,677.
+Local Gemma 4 12B accepted the published SHA-256 and analyzed the WAV.
+[Workflow](../../liveops/README.md#render-one-session-clip-for-analysis) ·
+[Local receipts and waveform check](../../.local-checks/session-bounce-dev/)
+
 ## 21 December 2026 Arrangement locator add and delete
 
 On Windows Live 12.4.17 Suite, a temporary versioned hook verified

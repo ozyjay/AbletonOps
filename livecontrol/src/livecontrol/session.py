@@ -805,6 +805,24 @@ class Session:
     def _session_clip(self, track, scene):
         return self._read_midi(self._clip_slot(track, scene), f"Track {track!r}, scene {scene}")
 
+    def bounce_clip(self, track, scene):
+        slot = self._clip_slot(track, scene)
+        midi = bool(self.backend.clip_property(slot, "is_midi_clip", is_flag))
+        result = {
+            "kind": "midi" if midi else "audio",
+            "name": self.backend.clip_property(slot, "name", text_value),
+            "muted": bool(self.backend.clip_property(slot, "muted", is_flag)),
+            "playback_region": self.backend.clip_region(slot),
+        }
+        if midi:
+            clip = self.backend.read_midi(slot)
+            return result | {"notes": [note._asdict() for note in clip.notes]}
+        return result | {
+            "file_path": self.backend.clip_property(slot, "file_path", text_value),
+            "sample_length": self.backend.clip_property(slot, "sample_length"),
+            "warping": bool(self.backend.clip_property(slot, "warping", is_flag)),
+        }
+
     def find_empty(self, track, from_scene):
         names = self.backend.track_names()
         index = self._track_index(track, names)

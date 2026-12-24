@@ -549,12 +549,59 @@ liveops archive retire @retireArgs --apply $retirement.preview_id --confirm-revi
 
 The source, archive payload and reopened restore must match the snapshot manifest. LiveOps checks for changes to the verified entries immediately before renaming. Keep the source closed and avoid concurrent edits to all three folders through apply. If Live changed files in the restore during review, investigate those changes before proceeding. If the rename fails or its outcome is unclear, check both paths and verify the snapshot before issuing another apply. To undo retirement, close the retired Project in Live, confirm the original path is vacant, then rename the retired directory back.
 
+## Render one Session clip for analysis
+
+Use compatible checkout builds of LiveOps and LiveControl. In Live 12.2 or later, open
+a disposable Project copy using a [Set-open plan](#open-a-saved-set). Stop transport,
+show Session View and select only the intended clip. The first version supports an
+active MIDI or warped audio clip with playback markers matching a loop that starts at
+zero. Keep the loop under 30 seconds at the Set tempo.
+
+```powershell
+liveops render plan-session-clip --track Bass --scene 1 --set-open-plan .\open.json `
+    --output .\Bass.wav --json |
+    Set-Content -Encoding utf8 .\bass-bounce.json
+$bounceId = (Get-Content -Raw .\bass-bounce.json | ConvertFrom-Json).id
+```
+
+Review the Set path, track, scene, and loop length. In the disposable Set, invoke
+**Bounce to New Track** once from the selected Session clip. Live creates a track
+below the source and deactivates the original clip in the copy.
+
+```powershell
+liveops render verify-session-clip --plan .\bass-bounce.json --expected-plan-id $bounceId --json |
+    Set-Content -Encoding utf8 .\bass-receipt.json
+$result = Get-Content -Raw .\bass-receipt.json | ConvertFrom-Json
+```
+
+If the result is `source_observed`, Live still holds the bounce WAV open. Save and
+close the disposable Set, then publish from the receipt. Live can trim preallocated
+space when it closes the file. LiveOps rechecks the same file and its audio frames.
+
+```powershell
+if ($result.status -eq 'source_observed') {
+    $result = liveops render publish-session-clip --receipt .\bass-receipt.json `
+        --expected-receipt-id $result.receipt_id --json | ConvertFrom-Json
+}
+if ($result.status -eq 'verified_output') {
+    liveops audio analyze --wav $result.wav.path --expected-sha256 $result.wav.sha256 --json
+}
+```
+
+Verification checks the saved Set identity, the added track and exact slot, and
+the bounced WAV reference and frame count. When Live writes two passes, LiveOps
+uses the loop markers to export the second pass. It preserves the sample format
+and returns the output WAV's SHA-256. If verification fails, inspect the new track and file
+before attempting another bounce. OpenCode can run the CLI steps with shell access.
+Use the WAV and SHA-256 returned here for the opt-in audio MCP profile.
+
 ## Analyze a WAV with local Gemma
 
 Run Ollama locally on its default port with the `gemma4:12b` model installed. Use an
 existing PCM WAV up to 30 seconds long and 24 MiB. For a bass from the open Set, export a
-short Arrangement range where the bass is playing with [named stems](#export-named-stems).
-Take the Bass WAV and its SHA-256 from verification.
+short Arrangement range where the bass is playing with [named stems](#export-named-stems),
+or [render a Session clip](#render-one-session-clip-for-analysis). Take the Bass WAV and
+its SHA-256 from verification.
 
 ```powershell
 liveops audio analyze --wav .\exports\stems-v1\Bass.wav --model gemma4:12b --json

@@ -56,6 +56,15 @@ class Bridge:
     def audio(self, track: int, scene: int) -> dict:
         return self._session.clip_properties(track, scene, "audio", None, None, False)
 
+    def session_bounce_clip(self, track: int, scene: int) -> dict:
+        return self._session.bounce_clip(track, scene)
+
+    def session_bounce_state(self) -> dict:
+        return self.inspect() | {
+            "selected_clip": self._session.song_command("selection")["selection"].get("clip"),
+            "transport": self._session.transport_command("status"),
+        }
+
     def submit_sample(self, plan_id: str, path: Path, index: int, track: str,
                       scene: int, sample: Path) -> tuple | None:
         if index < 1 or scene < 1:
