@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.8.0...livecontrol-v0.9.0) (2026-12-24)
+
+
+### Features
+
+* **session:** add session listening functionality with audio analysis ([e88b1c1](https://github.com/ozyjay/AbletonOps/commit/e88b1c1e7ddf9e06c50e83b562ed7abf853e426e))
+* **session:** implement session clip bounce and verification commands ([316ceec](https://github.com/ozyjay/AbletonOps/commit/316ceec3c1a75ed1bda531f5765991685b8c62f2))
+
 ## [0.8.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.7.1...livecontrol-v0.8.0) (2026-12-21)
 
 
