@@ -111,6 +111,9 @@ class AbletonOSC:
             raise _unexpected(address)
         return Selection(values if all(value is not None and value >= 0 for value in values) else None)
 
+    def select_session_slot(self, slot):
+        self._send("/live/view/set/selected_clip", *slot)
+
     def edit_structure(self, resource, action, position, kind=None):
         method = f"{action}_{kind}_{resource}" if kind else f"{action}_{resource}"
         self._send(f"/live/song/{method}", -1 if action == "create" else position)

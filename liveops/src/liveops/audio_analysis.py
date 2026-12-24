@@ -54,20 +54,28 @@ def _read_wav(path: Path, expected_sha256: str | None):
                   "sample_rate": rate, "channels": channels, "sample_width_bytes": sample_bytes}
 
 
-def _ask_ollama(model, prompt, audio):
-    body = json.dumps({
+def _ask_ollama(model, prompt, audio, *, require_audio=False):
+    text = {"type": "text", "text": prompt}
+    wav = {"type": "input_audio", "input_audio": {
+        "format": "wav", "data": base64.b64encode(audio).decode("ascii"),
+    }}
+    request = {
         "model": model,
         "stream": False,
         "max_tokens": 1024,
         "temperature": 0,
         "reasoning_effort": "none",
-        "messages": [{"role": "user", "content": [
-            {"type": "text", "text": prompt},
-            {"type": "input_audio", "input_audio": {
-                "format": "wav", "data": base64.b64encode(audio).decode("ascii"),
-            }},
-        ]}],
-    }).encode("utf-8")
+        "messages": [{"role": "user", "content": [wav, text] if require_audio else [text, wav]}],
+    }
+    if require_audio:
+        text["text"] += " Set heard_audio to false if the attached clip is silent or unavailable."
+        request["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": "listening_report",
+            "schema": {"type": "object", "properties": {
+                "heard_audio": {"type": "boolean"}, "answer": {"type": "string"},
+            }, "required": ["heard_audio", "answer"], "additionalProperties": False},
+        }}
+    body = json.dumps(request).encode("utf-8")
     # A direct loopback connection avoids following redirects or using system proxies.
     host = HTTPConnection("127.0.0.1", 11434, timeout=TIMEOUT_SECONDS)
     try:
@@ -94,7 +102,20 @@ def _ask_ollama(model, prompt, audio):
     return answer.strip()
 
 
-def analyze_audio(path: Path, model: str, prompt: str, expected_sha256: str | None = None) -> dict:
+def _listening_report(answer):
+    try:
+        report = json.loads(answer)
+        if report["heard_audio"] is False:
+            raise AudioAnalysisError("audio_not_heard", "Gemma reported that it could not hear the clip.")
+        if report["heard_audio"] is True and isinstance(report["answer"], str) and report["answer"].strip():
+            return report["answer"].strip()
+    except (KeyError, TypeError, ValueError):
+        pass
+    raise AudioAnalysisError("ollama_response_invalid", "Gemma returned no usable listening report.")
+
+
+def analyze_audio(path: Path, model: str, prompt: str, expected_sha256: str | None = None,
+                  *, require_audio=False) -> dict:
     if model != MODEL:
         raise AudioAnalysisError("unsupported_audio_model", f"Choose the supported local audio model {MODEL}.")
     if not prompt.strip() or len(prompt) > MAX_PROMPT_LENGTH:
@@ -104,8 +125,9 @@ def analyze_audio(path: Path, model: str, prompt: str, expected_sha256: str | No
     ):
         raise AudioAnalysisError("invalid_wav_digest", "Supply a lowercase 64-character SHA-256.")
     audio, metadata = _read_wav(path, expected_sha256)
+    answer = _ask_ollama(model, prompt, audio, require_audio=require_audio)
     return {"status": "analyzed", "model": model, "wav": metadata,
-            "analysis": _ask_ollama(model, prompt, audio)}
+            "analysis": _listening_report(answer) if require_audio else answer}
 
 
 def audio_command(args):

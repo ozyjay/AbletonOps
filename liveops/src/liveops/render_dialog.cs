@@ -24,6 +24,7 @@ internal static partial class RenderDialog
     private delegate bool WindowCallback(IntPtr window, IntPtr state);
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr state);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
@@ -177,6 +178,58 @@ internal static partial class RenderDialog
             throw new InvalidOperationException("Bring the reviewed Live Set window to the foreground.");
     }
 
+    private static void FocusForSessionAudio(AutomationElement window)
+    {
+        if (!window.Current.IsEnabled)
+            throw new InvalidOperationException("Close Live's current dialog before listening.");
+        var handle = new IntPtr(window.Current.NativeWindowHandle);
+        if (GetForegroundWindow() != handle) SetForegroundWindow(handle);
+        RequireForeground(window);
+    }
+
+    private static bool SessionVisible(AutomationElement window)
+    {
+        var view = Find(window, AutomationElement.AutomationIdProperty, "SessionView");
+        return view != null && !view.Current.IsOffscreen;
+    }
+
+    private static void RunSessionAudio(string[] args)
+    {
+        var window = MainWindow(args[1], true);
+        if (args[0] == "session-save-observe" || args[0] == "session-save-apply")
+        {
+            RunSave(args, window);
+            return;
+        }
+        if (args[0] == "session-focus" || args[0] == "session-view")
+        {
+            FocusForSessionAudio(window);
+            if (args[0] == "session-view" && !SessionVisible(window))
+            {
+                SendKeys.SendWait("{TAB}");
+                if (!SessionVisible(window))
+                    throw new InvalidOperationException("Live did not show Session View.");
+            }
+        }
+        if (args[0] == "session-bounce")
+        {
+            var slot = Json.Deserialize<Dictionary<string, int>>(Console.ReadLine());
+            FocusForSessionAudio(window);
+            if (!SessionVisible(window) || Value(Required(window, "Transport.Play")) != "Off")
+                throw new InvalidOperationException("Show Session View and stop transport before bouncing.");
+            Required(window, String.Format("SessionView.Track[{0}].Slot[{1}]",
+                slot["track_index"] - 1, slot["scene"] - 1));
+            if (window.Current.Name != args[1] + SuiteSuffix)
+                throw new InvalidOperationException("The disposable Set changed before bounce.");
+            RequireForeground(window);
+            submitted = true;
+            SendKeys.SendWait("^b");
+        }
+        Console.WriteLine(Json.Serialize(new Dictionary<string, string> {
+            {"title", window.Current.Name}, {"enabled", window.Current.IsEnabled.ToString()}
+        }));
+    }
+
     private static void PrepareDocumentDialog(AutomationElement window, bool save)
     {
         RequireForeground(window);
@@ -271,7 +324,7 @@ internal static partial class RenderDialog
                 {"enabled", window.Current.IsEnabled.ToString()},
             };
         }
-        if (args[0] == "save-apply")
+        if (args[0] == "save-apply" || args[0] == "session-save-apply")
         {
             var expected = Json.Deserialize<Dictionary<string, string>>(Console.ReadLine());
             if (!args[1].EndsWith("*", StringComparison.Ordinal) || !SameEvidence(state, expected) ||
@@ -440,6 +493,11 @@ internal static partial class RenderDialog
 
     private static void Run(string[] args)
     {
+        if (args[0].StartsWith("session-", StringComparison.Ordinal))
+        {
+            RunSessionAudio(args);
+            return;
+        }
         if (args[0] == "live-clip-observe" || args[0] == "live-clip-apply")
         {
             RunLiveClip(args[1], args[0] == "live-clip-apply");

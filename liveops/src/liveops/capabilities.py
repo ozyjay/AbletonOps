@@ -36,6 +36,7 @@ def report() -> dict:
     )
     operations.extend((
         {"command": "audio analyze", "adapter": "local_ollama", "mode": "read_only_analysis"},
+        {"command": "audio listen-session", "adapter": "windows-uia", "mode": "disposable_bounce_and_analysis"},
         {"command": "set plan-open", "adapter": "live_log", "mode": "preview"},
         {"command": "set verify-open", "adapter": "live_log", "mode": "read_back"},
         {"command": "set plan-save", "adapter": "windows-uia", "mode": "preview"},

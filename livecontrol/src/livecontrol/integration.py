@@ -65,6 +65,9 @@ class Bridge:
             "transport": self._session.transport_command("status"),
         }
 
+    def select_session_slot(self, track: str, scene: int) -> None:
+        self._session.select_session_slot(track, scene)
+
     def submit_sample(self, plan_id: str, path: Path, index: int, track: str,
                       scene: int, sample: Path) -> tuple | None:
         if index < 1 or scene < 1:

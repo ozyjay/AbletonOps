@@ -25,7 +25,8 @@ class BridgeTests(unittest.TestCase):
 
     def exchange(self, *requests, approved_render=None, set_open_plan=None, approved_open=None, approved_clip=None,
                  approved_sample=None, approved_save=None, profile=None, project_root=None,
-                 native_preview_output=None, approved_native=None, audio_wav=None, audio_sha256=None):
+                 native_preview_output=None, approved_native=None, audio_wav=None, audio_sha256=None,
+                 session_root=None, session_output_root=None, session_log=None):
         incoming = io.BytesIO(b"".join((json.dumps(item) + "\n").encode() for item in requests))
         outgoing = io.BytesIO()
         plan, plan_id = approved_render or (None, None)
@@ -42,7 +43,9 @@ class BridgeTests(unittest.TestCase):
                                   approved_save_as_plan=save_plan, approved_save_as_id=save_id,
                                   browser_index_profile="local", native_preview_output=native_preview_output,
                                   approved_native_plan=native_plan, approved_native_id=native_id,
-                                  audio_wav=audio_wav, audio_sha256=audio_sha256)
+                                  audio_wav=audio_wav, audio_sha256=audio_sha256,
+                                  session_root=session_root, session_output_root=session_output_root,
+                                  session_log=session_log)
         serve(options, incoming, outgoing)
         return [json.loads(line) for line in outgoing.getvalue().splitlines()]
 
@@ -95,6 +98,25 @@ class BridgeTests(unittest.TestCase):
             )
             _, denied = self.profile("offline", (tool, {"prompt": "Listen"}))
             self.assertEqual(denied["error"]["code"], -32602)
+
+    def test_session_listening_cannot_override_operator_paths(self):
+        tool = "liveops_listen_session"
+        with patch("abletonops_mcp.subprocess.run", return_value=subprocess.CompletedProcess(
+            [], 0, b'{"status":"analyzed","analysis":"Lead suggestion"}'
+        )) as run:
+            listing, valid, override = self.profile(
+                "session-audio", (tool, {"track": "Bass", "scene": 1, "prompt": "Suggest a lead."}),
+                (tool, {"track": "Bass", "scene": 1, "prompt": "Listen", "root": "C:/Other"}),
+                session_root="projects", session_output_root="runs", session_log="Log.txt",
+            )
+        self.assertEqual([entry["name"] for entry in listing["result"]["tools"]], [tool])
+        self.assertFalse(valid["result"]["isError"])
+        self.assertEqual(override["error"]["code"], -32602)
+        run.assert_called_once_with(
+            ["ops.exe", "audio", "listen-session", "--track=Bass", "--scene", "1", "--prompt=Suggest a lead.",
+             "--root", "projects", "--output-root", "runs", "--log", "Log.txt", "--json"],
+            capture_output=True, timeout=None, check=False,
+        )
 
     def test_browser_profiles_bind_preview_and_one_attempt_to_a_set(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()

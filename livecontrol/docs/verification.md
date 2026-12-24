@@ -513,6 +513,22 @@ Local Gemma 4 12B accepted the published SHA-256 and analyzed the WAV.
 [Workflow](../../liveops/README.md#render-one-session-clip-for-analysis) ·
 [Local receipts and waveform check](../../.local-checks/session-bounce-dev/)
 
+## 25 December 2026 automated Session listening
+
+With Windows Live 12.4.17 Suite and OpenCode 2.4.3, the installed MCP tool
+completed one request for Bass Scene 1 in the saved Bass A-B audition Set.
+LiveOps copied the Project, bounced the selected slot, recorded the locked WAV
+receipt, saved the disposable copy and reopened the original. An independent
+AbletonOSC read confirmed the restored absolute Set path, and the original
+saved file still matched its initial SHA-256. The published loop contained
+170,710 frames at 44.1 kHz. Gemma 4 12B returned a lead suggestion from the WAV.
+
+The checkout tests exercise the dirty-Set stop, restoration before inference,
+failure recovery, and MCP path scoping. The listen tool scopes the approved
+source folder and output folder through server launch options.
+[OpenCode setup](../../sdk/experiments/opencode/README.md#listen-to-the-open-session-from-opencode) ·
+[Local test evidence](../../.local-checks/session-listen-dev/)
+
 ## 21 December 2026 Arrangement locator add and delete
 
 On Windows Live 12.4.17 Suite, a temporary versioned hook verified

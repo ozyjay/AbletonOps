@@ -30,6 +30,7 @@ from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import RenderError, render_command
 from .render_windows import DialogError, WindowsRenderDialog
 from .session_render import plan_session_clip, publish_session_clip, verify_session_clip
+from .session_listen import DEFAULT_LISTEN_PROMPT, session_listen_command
 from .saved_automation import volume_point_command
 from .saved_comp import comp_command
 from .saved_fades import fade_command
@@ -426,6 +427,14 @@ def build_parser() -> Parser:
     analyze.add_argument("--prompt", default=DEFAULT_PROMPT, help="Listening question and optional Set context.")
     analyze.add_argument("--expected-sha256", help="Require the WAV to match a verified export digest.")
     analyze.add_argument("--json", action="store_true", help="Print compact JSON.")
+    listen = audio_actions.add_parser("listen-session", help="Bounce one Session loop in a copy and ask local Gemma.")
+    listen.add_argument("--track", required=True, help="Exact Session track name.")
+    listen.add_argument("--scene", type=_integer("Scene", 1), required=True)
+    listen.add_argument("--root", required=True, type=Path, help="Approved root for the open saved Set.")
+    listen.add_argument("--output-root", required=True, type=Path, help="Existing folder outside the source Project.")
+    listen.add_argument("--log", required=True, type=Path, help="The current Ableton Live log.")
+    listen.add_argument("--prompt", default=DEFAULT_LISTEN_PROMPT)
+    listen.add_argument("--json", action="store_true")
     _archive_parser(commands)
     return parser
 
@@ -626,6 +635,8 @@ LIBRARY_COMMANDS = (LIBRARY_HOST_LOADS
 def dispatch(args: argparse.Namespace) -> Outcome:
     if args.command == "capabilities":
         return report(), 0
+    if args.command == "audio" and args.action == "listen-session":
+        return session_listen_command(args)
     handler = {"render": _render_command, "set": _set_command, "list-sets": _inventory,
                "archive": _archive_command, "library": _library_command, "audio": audio_command}.get(args.command)
     if handler is None:

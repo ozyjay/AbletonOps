@@ -823,6 +823,15 @@ class Session:
             "warping": bool(self.backend.clip_property(slot, "warping", is_flag)),
         }
 
+    def select_session_slot(self, track, scene):
+        slot = self._clip_slot(track, scene)
+        self.backend.select_session_slot(slot)
+        expected = {"track_index": slot.track + 1, "scene": scene}
+        observed = self._wait_for_property(
+            lambda: self._song_selection()["selection"].get("clip"), lambda value: value == expected)
+        if observed != expected:
+            raise LiveControlError("selection_unverified", "Live did not select the requested Session clip.")
+
     def find_empty(self, track, from_scene):
         names = self.backend.track_names()
         index = self._track_index(track, names)

@@ -147,17 +147,17 @@ def verify_set_open(plan_path, *, expected_plan_id=None):
 
 
 @contextmanager
-def _cold_launch_lock():
+def _cold_launch_lock(filename="AbletonOps-cold-open.lock", busy="Another LiveOps Set open is in progress."):
     if os.name != "nt":
         raise SetOpenError("Launching Live requires Windows.")
     import msvcrt
 
-    with (Path(gettempdir()) / "AbletonOps-cold-open.lock").open("ab") as lock:
+    with (Path(gettempdir()) / filename).open("ab") as lock:
         lock.seek(0)
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError as error:
-            raise SetOpenError("Another LiveOps Set open is in progress.") from error
+            raise SetOpenError(busy) from error
         try:
             yield
         finally:

@@ -551,6 +551,30 @@ The source, archive payload and reopened restore must match the snapshot manifes
 
 ## Render one Session clip for analysis
 
+### Listen from the open Set
+
+With Ableton Live 12.4.16 or 12.4.17 Suite on Windows, stop transport and save the
+source Set in its Project. Use checkout builds of LiveControl and LiveOps and have
+local Ollama running with `gemma4:12b`. Use an existing output folder outside the
+source Project. An example for Live 12.4.17 follows.
+
+```powershell
+liveops audio listen-session --track Bass --scene 1 --root 'E:\Data\AbletonProjects' `
+    --output-root .\listening-runs --log "$env:APPDATA\Ableton\Live 12.4.17\Preferences\Log.txt" --json
+```
+
+LiveOps checks that the saved Set is clean, copies the Project, verifies and bounces
+the exact Session slot, saves the scratch copy when necessary, and reopens the
+original Set before sending the WAV to Gemma. Windows may require you to bring Live
+to the foreground. If restoration is uncertain, the JSON result identifies the
+original Set and the run directory for inspection. If Gemma reports that it could
+not hear the clip, the verified WAV is available for another analysis without
+another bounce. The output folder keeps the disposable Project, WAV and receipts.
+The [OpenCode Session audio profile](../sdk/experiments/opencode/README.md#listen-to-the-open-session-from-opencode)
+exposes the same workflow as one action.
+
+### Guided bounce
+
 Use compatible checkout builds of LiveOps and LiveControl. In Live 12.2 or later, open
 a disposable Project copy using a [Set-open plan](#open-a-saved-set). Stop transport,
 show Session View and select only the intended clip. The first version supports an

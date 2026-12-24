@@ -661,6 +661,15 @@ def available_tools(options) -> list[dict]:
         return [_readonly("liveops_analyze_audio",
                           "Ask local Gemma to listen to the operator-approved WAV. Supply a listening question and optional track context.",
                           prompt={"type": "string", "maxLength": 4000})]
+    if profile == "session-audio":
+        return [{
+            "name": "liveops_listen_session",
+            "description": "Listen to one exact Session clip in the saved Live Set. Bounces in a disposable copy, restores the original, then asks local Gemma. Stop if Live must be brought forward or the Set needs saving.",
+            "inputSchema": {"type": "object", "properties": {
+                "track": {"type": "string"}, "scene": {"type": "integer", "minimum": 1},
+                "prompt": {"type": "string", "maxLength": 4000},
+            }, "required": ["track", "scene", "prompt"], "additionalProperties": False},
+        }]
     if profile == "offline":
         tools = [TOOLS[0], TOOLS[2], FIND_SAMPLES]
         if options.project_root is not None:
@@ -868,7 +877,17 @@ def call_tool(options, params, state):
     sample_attempted = []
     save_attempted = []
     expected_observation = arguments.get("observation_id")
-    if name == "liveops_analyze_audio":
+    if name == "liveops_listen_session":
+        _validate_fields(tool, arguments)
+        prompt = arguments["prompt"]
+        if len(prompt) > 4000:
+            raise RequestError(-32602, "Supply an audio prompt of at most 4,000 characters.")
+        command = [options.liveops, "audio", "listen-session", f"--track={arguments['track']}",
+                   "--scene", str(arguments["scene"]), f"--prompt={prompt}", "--root", options.session_root,
+                   "--output-root", options.session_output_root, "--log", options.session_log, "--json"]
+        timeout = None
+        lock = live_bridge_lock()
+    elif name == "liveops_analyze_audio":
         _validate_fields(tool, arguments)
         prompt = arguments["prompt"]
         if len(prompt) > tool["inputSchema"]["properties"]["prompt"]["maxLength"]:
@@ -1085,13 +1104,16 @@ def serve(options, incoming, outgoing):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=("offline", "live-read", "preview", "variation", "approved",
-                                              "browser", "browser-approved", "audio"))
+                                              "browser", "browser-approved", "audio", "session-audio"))
     parser.add_argument("--project-root", type=Path, help="Single operator-selected saved Set inventory root.")
     parser.add_argument("--livecontrol", type=Path)
     parser.add_argument("--liveops", type=Path, required=True)
     parser.add_argument("--config", type=Path)
     parser.add_argument("--audio-wav", type=Path, help="Operator-selected WAV for the audio profile.")
     parser.add_argument("--audio-sha256", help="Expected WAV hash from export verification or Get-FileHash.")
+    parser.add_argument("--session-root", type=Path, help="Approved root for saved Sets the Session audio tool may open.")
+    parser.add_argument("--session-output-root", type=Path, help="Existing scratch folder outside source Projects.")
+    parser.add_argument("--session-log", type=Path, help="The current Live log.")
     parser.add_argument("--approved-render-plan", type=Path, help="Enable render apply for this reviewed file.")
     parser.add_argument("--approved-render-id", help="ID from the reviewed render plan.")
     parser.add_argument("--approved-sample-load-plan", type=Path, help="Enable apply for this automated sample plan.")
@@ -1121,12 +1143,22 @@ def main():
         options.audio_wav = options.audio_wav.resolve()
     elif options.audio_wav is not None or options.audio_sha256 is not None:
         parser.error("The audio file and digest require the audio profile.")
-    elif options.config is None:
+    elif options.config is None and options.profile != "session-audio":
         parser.error("--config is required for this profile.")
+    session_paths = (options.session_root, options.session_output_root, options.session_log)
+    if options.profile == "session-audio":
+        if (options.set_open_plan is not None or any(path is None for path in session_paths)
+                or not options.session_root.is_dir() or not options.session_output_root.is_dir()
+                or not options.session_log.is_file()):
+            parser.error("Session audio requires an approved Set root, output folder and Live log.")
+        options.session_root, options.session_output_root, options.session_log = (
+            path.resolve(strict=True) for path in session_paths)
+    elif any(path is not None for path in session_paths):
+        parser.error("Session audio paths require the session-audio profile.")
     if options.reviewed_source_id is not None and (options.profile not in {"variation", "approved"}
             or not re.fullmatch(r"[0-9a-f]{64}", options.reviewed_source_id)):
         parser.error("Supply a variation source review SHA-256 ID for variation or approved only.")
-    if options.profile in {"offline", "live-read", "preview", "variation", "browser", "audio"} and any(
+    if options.profile in {"offline", "live-read", "preview", "variation", "browser", "audio", "session-audio"} and any(
             value is not None for key, value in vars(options).items()
             if key.startswith("approved_") or key in ("clip_create_plan", "live_executable")):
         parser.error("Write approvals require the approved profile.")
@@ -1140,8 +1172,8 @@ def main():
         parser.error("This profile requires --set-open-plan.")
     for name in ("liveops", "livecontrol", "config"):
         path = getattr(options, name)
-        if (name == "livecontrol" and options.profile in {"offline", "audio"}
-                or name == "config" and options.profile == "audio" and path is None):
+        if (name == "livecontrol" and options.profile in {"offline", "audio", "session-audio"}
+                or name == "config" and options.profile in {"audio", "session-audio"} and path is None):
             continue
         if path is None or not path.is_file():
             parser.error(f"--{name} must refer to an existing file.")

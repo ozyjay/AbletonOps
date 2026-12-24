@@ -54,3 +54,13 @@ class AudioAnalysisTests(unittest.TestCase):
         with self.assertRaises(AudioAnalysisError) as incomplete:
             analyze_audio(self.wav, MODEL, "Describe this audio.")
         self.assertEqual(incomplete.exception.code, "ollama_response_invalid")
+
+    def test_unheard_audio_is_not_returned_as_a_successful_listen(self):
+        response = self.connect.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"heard_audio": false, "answer": "Audio unavailable"}',
+        }}]}).encode()
+        with self.assertRaises(AudioAnalysisError) as error:
+            analyze_audio(self.wav, MODEL, "Describe the attached bass.", require_audio=True)
+        self.assertEqual(error.exception.code, "audio_not_heard")

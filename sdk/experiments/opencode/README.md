@@ -4,6 +4,37 @@ The [multi-model qualification proposal](../../../docs/development/multi-model-q
 
 The experiment runs OpenCode Build 2.4.3 for Linux x64 in disposable Docker containers. It covers the offline control and the positive variation across A–F. The shell/file baseline remains outstanding. The [v1 scenarios and scoring contract](../../../docs/development/agent-competency-benchmark.md) still apply. No host qualification, listening or real apply is involved.
 
+## Listen to the open Session from OpenCode
+
+Add a local MCP server in the project's `opencode.jsonc`. Set the approved source
+root, an existing scratch folder outside the source Projects, and the current
+Live log. Use the installed LiveOps executable and Python paths.
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "ableton-session-audio": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "C:/path/to/python.exe", "E:/Data/GithubProjects/AbletonOps/sdk/experiments/abletonops_mcp.py",
+          "--profile", "session-audio", "--liveops", "C:/path/to/liveops.exe",
+          "--session-root", "E:/Data/AbletonProjects",
+          "--session-output-root", "E:/Data/GithubProjects/AbletonOps/.local-checks/session-listening",
+          "--session-log", "C:/Users/User/AppData/Roaming/Ableton/Live 12.4.17/Preferences/Log.txt"
+        ]
+      }
+    }
+  }
+}
+```
+
+Open a saved Set in the approved root and stop playback. Ask OpenCode to use
+`liveops_listen_session` to listen to `Bass`, Scene 1, and suggest a lead. The tool
+takes an exact track, one-based scene, and listening question. It bounces on a
+disposable copy and reopens the saved Set before calling Gemma.
+
 ## Listen to a verified WAV from OpenCode
 
 Export and verify the desired stem with [LiveOps](../../../liveops/README.md#export-named-stems)

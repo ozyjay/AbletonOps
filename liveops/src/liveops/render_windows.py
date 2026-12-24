@@ -22,7 +22,9 @@ class WindowsLiveDialog:
         compiler = framework / "csc.exe"
         if not compiler.is_file():
             raise DialogError("The Windows .NET Framework 4.x C# compiler is unavailable.")
-        mutating = stage is not None or action in {"save-apply", "live-clip-apply"}
+        mutating = stage is not None or action in {
+            "save-apply", "live-clip-apply", "session-bounce", "session-save-apply",
+        }
         with TemporaryDirectory(prefix="liveops-render-") as directory:
             helper = Path(directory) / "render-dialog.exe"
             try:
@@ -101,6 +103,19 @@ class WindowsLiveDialog:
 
     def dispatch_live_clip_drop(self, title, target, evidence):
         self._run("live-clip-apply", title, evidence={"target": target, "window": evidence})
+
+    def session_window(self, title):
+        return self._run("session-observe", title)
+
+    def focus_session_window(self, title, *, show_session=False):
+        self._run("session-view" if show_session else "session-focus", title)
+
+    def bounce_session_slot(self, title, track_index, scene):
+        self._run("session-bounce", title, evidence={"track_index": track_index, "scene": scene})
+
+    def save_session_copy(self, title):
+        evidence = self._run("session-save-observe", title)
+        self._run("session-save-apply", title, evidence=evidence)
 
 
 WindowsRenderDialog = WindowsLiveDialog
