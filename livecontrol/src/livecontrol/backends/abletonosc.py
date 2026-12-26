@@ -74,6 +74,12 @@ class AbletonOSC:
     def native_load_observe(self, plan_id, preview):
         return request_extension(self._connection, "native-load/v1/observe", plan_id, preview)
 
+    def native_load_submit_attempt(self, plan_id, preview):
+        return request_extension(self._connection, "native-load/v2/submit", plan_id, preview)
+
+    def native_load_observe_attempt(self, plan_id, preview):
+        return request_extension(self._connection, "native-load/v2/observe", plan_id, preview, True)
+
     def _property(self, address, indices=(), valid=is_number):
         values = self._connection.request(address, *indices, echo=indices)
         if len(values) != 1 or not valid(values[0]):

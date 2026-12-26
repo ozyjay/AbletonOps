@@ -161,6 +161,8 @@ def register(handler):
         "native-load/v1/preview": device_loads.preview,
         "native-load/v1/submit": device_loads.submit,
         "native-load/v1/observe": device_loads.observe,
+        "native-load/v2/submit": device_loads.submit,
+        "native-load/v2/observe": device_loads.observe,
         "browser-load/v1/preview": device_loads.browser_preview,
         "live-clip/v1/observe": partial(observe_live_clip, song, edits.instance),
         "live-clip/v2/observe": partial(observe_live_clip, song, edits.instance),

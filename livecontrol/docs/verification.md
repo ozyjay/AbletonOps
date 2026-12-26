@@ -513,6 +513,26 @@ Local Gemma 4 12B accepted the published SHA-256 and analyzed the WAV.
 [Workflow](../../liveops/README.md#render-one-session-clip-for-analysis) ·
 [Local receipts and waveform check](../../.local-checks/session-bounce-dev/)
 
+## 26 December 2026 standalone native instrument append
+
+The standalone `device plan-insert`, `device apply-insert` and `device verify-insert` commands use
+the existing guarded host append used by LiveOps. LiveControl resolves an exact name in the current
+Instruments root. LiveOps continues to resolve its own catalogue entries and manage its own attempt ledger.
+The standalone write addresses require the updated hook so an older hook cannot dispatch a write whose
+attempt the new CLI cannot verify.
+
+The loopback CLI fixture resolved Drift from a second Browser page, rejected a modified or stale plan,
+and issued one explicit-track append despite a lost submission reply. Separate read-back checked the
+appended device identity and rejected unattempted or replaced devices. It also verified that the host
+restored the track's original disarmed state. The installed Live hook was left in place while the
+audition Set had unsaved edits. Standalone runtime verification in Live remains pending.
+
+For that check, install the staged hook and use a fresh saved disposable Set on Windows Live 12.4.17
+Suite. Put occupied lead and backing clips on separate tracks and use a Lead track with no instrument.
+Stop transport and recording and disarm all tracks. Preview and append Drift, verify the same plan,
+and independently read the target device tree and both clips. Confirm one Drift at the planned
+position and that a replay of the same plan produces zero additional appends.
+
 ## 25 December 2026 automated Session listening
 
 With Windows Live 12.4.17 Suite and OpenCode 2.4.3, the installed MCP tool

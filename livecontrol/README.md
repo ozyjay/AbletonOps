@@ -137,6 +137,34 @@ livecontrol warp move --track 'Audio' --scene 1 --beat 2 --to-beat 2.25 --dry-ru
 
 `song structure` reports track order, parent groups, returns and Main. `arrangement take-lanes` lists the source takes and the main lane, with Arrangement spans and audio paths for comparison before and after a comp edit in Live. `warp add` uses the clip’s current mapping when `--beat` is omitted. `warp move` addresses an interior marker by its existing beat and keeps its sample position fixed. `warp delete --track-index 3 --scene 1 --beat 2 --dry-run --json` previews deletion of the exact interior marker while protecting the first and last visible anchors. `warp read` identifies Live’s hidden endpoint separately from the visible markers.
 
+### Append a native instrument
+
+Use the checkout CLI and re-stage the optional Remote Script hook. On Windows Live 12.4.17, open a saved Set,
+stop playback and recording, and disarm its tracks. Choose a uniquely named, unfrozen, ungrouped MIDI track
+with no instrument. The exact native instrument names supported by this route are `Analog` and `Drift`.
+LiveControl looks up the name in Live's Instruments root and binds the preview to the open Set and device chains.
+
+```powershell
+livecontrol device plan-insert --track Lead --instrument Drift --json |
+    Set-Content -Encoding utf8 drift-plan.json
+$plan = Get-Content -Raw drift-plan.json | ConvertFrom-Json
+$plan | Select-Object set, track, instrument, id
+livecontrol device apply-insert --plan drift-plan.json --expected-plan-id $plan.id --json
+```
+
+Review the Set, track and instrument before applying. Browser references in a preview last up to two minutes.
+Apply submits once and reads back the append. Live can change the selection during insertion. If the reply is
+uncertain, keep the Set steady and inspect the same attempt without resubmitting.
+
+```powershell
+livecontrol device verify-insert --plan drift-plan.json --expected-plan-id $plan.id --json
+```
+
+Verification uses the attempt recorded in the running hook. After a bridge restart or Set switch, inspect the
+actual chain before preparing another append. Drift is inserted with Live's default instrument settings.
+Use `device parameters` and `device set` to shape the patch. Use the separately qualified LiveOps Browser
+routes for specific presets, racks and plug-ins. [Host evidence](docs/verification.md#20-december-2026-guarded-native-insertion)
+
 ### Browser feasibility probe
 
 Use the current checkout CLI and re-stage the optional hook. On a saved disposable Set, check `doctor` and `inspect`, then probe one Browser scope at a time.

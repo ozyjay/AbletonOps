@@ -486,6 +486,64 @@ class RemoteScript(CLIHarness):
             self.call(*args, "--revision", preview["revision"], code="extension_rejected")
             self.assertEqual(len(calls), 1)
 
+    def test_native_insert_cli_binds_preview_and_recovers_lost_submit_reply(self):
+        entries = [SimpleNamespace(name=f"Other {i}", uri=f"fixture:{i}", is_folder=False, is_loadable=True)
+                   for i in range(16)]
+        entries.append(SimpleNamespace(name="Drift", uri="fixture:drift", is_folder=False, is_loadable=True))
+        browser = SimpleNamespace(instruments=SimpleNamespace(children=entries))
+        app = SimpleNamespace(browser=browser, get_major_version=lambda: 12, get_minor_version=lambda: 4,
+                              get_bugfix_version=lambda: 17)
+        live = SimpleNamespace(Application=SimpleNamespace(get_application=lambda: app))
+        with patch.dict(sys.modules, {"Live": live}), patch.object(sys, "platform", "win32"), \
+                ExtensionDouble(self.listener) as server, TemporaryDirectory() as directory:
+            song, track = server.native_song, server.native
+            song.return_tracks = []
+            song.master_track = SimpleNamespace(_live_ptr=910, name="Main", devices=[])
+            song.tracks[1].devices = []
+            track.devices = []
+            track.has_midi_output = True
+            calls = []
+
+            def insert(name, position):
+                calls.append((name, position))
+                device = SimpleNamespace(_live_ptr=912, name=name, class_name="Drift")
+                track.devices.append(device)
+                track.arm = True
+                return device
+
+            track.insert_device = insert
+            args = ("device", "plan-insert", "--track", "Drums", "--instrument", "Drift")
+            self.call(*args[:-1], "Missing", code="instrument_unresolved")
+            preview = self.call(*args)
+            self.assertEqual((preview["set"], preview["instrument"]), ("Fixture.als", "Drift"))
+            self.assertEqual(calls, [])
+            path = Path(directory) / "plan.json"
+            options = ("--plan", path, "--expected-plan-id", preview["id"])
+            path.write_text(json.dumps(preview | {"track": "Other"}), encoding="utf-8")
+            self.call("device", "apply-insert", *options, code="invalid_insert_plan")
+            path.write_text(json.dumps(preview), encoding="utf-8")
+            result = self.call("device", "verify-insert", *options, code="write_unverified")
+            self.assertEqual(result["error"]["observed"]["reason"], "no_recorded_attempt")
+            with patch.object(song.master_track, "name", "Changed"):
+                self.call("device", "apply-insert", *options, code="extension_rejected")
+            self.assertEqual(calls, [])
+
+            address = f"{PREFIX}/native-load/v2/submit"
+
+            def submit_without_reply(peer, params):
+                peer.handle(address, params)
+
+            server.next(address, submit_without_reply)
+            result = self.call("device", "apply-insert", *options)
+            self.assertEqual((result["status"], result["device"]["class_name"]), ("verified", "Drift"))
+            self.assertFalse(track.arm)
+            self.assertEqual(self.call("device", "verify-insert", *options), result)
+            with patch.object(track.devices[0], "_live_ptr", 913):
+                result = self.call("device", "verify-insert", *options, code="write_unverified")
+                self.assertEqual(result["error"]["observed"]["reason"], "submitted_device_identity_changed")
+            self.call("device", "apply-insert", *options, code="extension_rejected")
+            self.assertEqual(calls, [("Drift", -1)])
+
     def test_read_nested_device_tree(self):
         hat_sample = SimpleNamespace(name="909 Hat", class_name="OriginalSimpler", can_have_chains=False)
         hat_chain = SimpleNamespace(name="Closed Hi Hat", in_note=42, out_note=60, devices=[hat_sample])

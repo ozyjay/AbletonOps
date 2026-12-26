@@ -40,7 +40,7 @@ def report():
          "arrangement duplicate-section", "arrangement move-clip", "arrangement trim-clip", "arrangement take-lanes"),
         ("automation", "envelope read", "envelope set-point"),
         ("structure", "song structure"),
-        ("devices", "device tree", "device move"),
+        ("devices", "device tree", "device move", "device plan-insert", "device apply-insert", "device verify-insert"),
         ("browser", "browser probe", "browser list", "browser resolve"),
         ("audio", "warp read", "warp add", "warp move", "warp delete"),
     )
@@ -59,7 +59,7 @@ def report():
         "capture": "Arrangement and overdub capture read-back, comp selection edits",
         "audio": "fades, sample replacement and relinking",
         "mix": "snapshot and recall for sends, routing and device parameters",
-        "devices": "nested parameter access, rack editing, macro mappings, loading and reordering",
+        "devices": "nested parameter access, rack editing, macro mappings, broader loading and reordering",
         "browser": "wider Browser coverage and qualification of additional device and preset identities",
         "automation": "Arrangement envelope editing and Session curves beyond individual points",
         "arrangement": "unwarped placement for trimmed clips and mismatched spans, overlapping moves, left-edge trimming, audio and unlooped trimming, and section automation",

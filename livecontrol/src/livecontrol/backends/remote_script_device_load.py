@@ -2,6 +2,7 @@
 
 import json
 import sys
+from dataclasses import dataclass
 from time import monotonic
 
 from .remote_script_browser import MAX_AUDIO_DEVICE_KEY, WORK_SECONDS
@@ -9,7 +10,7 @@ from .remote_script_common import Rejected, digest, object_id
 
 
 PROTOCOL = 1
-NATIVE_INSTRUMENTS = {"Analog": "UltraAnalog"}
+NATIVE_INSTRUMENTS = {"Analog": "UltraAnalog", "Drift": "Drift"}
 MAX_ATTEMPTS = 128
 QUALIFIED_BROWSER_ITEMS = {
     ("instruments", "Drift", "Bass", "Deep Bass.adv", "3411b41adc4419db31df57410d0021932f6f68f0aeddb922db3d3d0df33ebb33"):
@@ -23,6 +24,14 @@ QUALIFIED_BROWSER_ITEMS = {
     ("max-audio-device", "Max Audio Effect", MAX_AUDIO_DEVICE_KEY):
         ("audio", "Max Audio Effect", "MxDeviceAudioEffect", {}, None),
 }
+
+
+@dataclass
+class AppendAttempt:
+    target: int
+    revision: str
+    submitted_device: int | None = None
+    verified: bool = False
 
 
 def _device(device):
@@ -170,12 +179,27 @@ class DeviceLoads:
                 return track.insert_device(item["name"], -1)
         if fresh != preview:
             raise Rejected("The Set, Browser item or destination changed after the device append preview.")
-        if any(entry == target["target"] for entry in self.attempts.values()):
+        if any(entry.target == target["target"] and not entry.verified for entry in self.attempts.values()):
             raise Rejected("An earlier device append on this track still needs verification.")
-        self.attempts[plan_id] = target["target"]
-        return self._dispatch(track, write)
+        attempt = self.attempts[plan_id] = AppendAttempt(target["target"], digest(preview))
+        result = self._dispatch(track, write)
+        attempt.submitted_device = result.get("submitted_device")
+        return result
 
-    def observe(self, plan_id, preview):
+    def observe(self, plan_id, preview, require_attempt=False):
+        attempt = self.attempts.get(plan_id)
+        if require_attempt and attempt is None:
+            return {"status": "unverified", "reason": "no_recorded_attempt"}
+        if attempt is not None and attempt.revision != digest(preview):
+            return {"status": "unverified", "reason": "attempt_preview_changed"}
+        result = self._observe(preview)
+        if attempt is not None and result["status"] == "verified":
+            if attempt.submitted_device is not None and result["device"]["id"] != attempt.submitted_device:
+                return {"status": "unverified", "reason": "submitted_device_identity_changed"}
+            attempt.verified = True
+        return result
+
+    def _observe(self, preview):
         tracks, observed = self._state()
         before = preview["before"]
         if (observed["path"], observed["session"]) != (before["path"], before["session"]):
@@ -196,8 +220,6 @@ class DeviceLoads:
         if (observed_parameters.keys() != expected_parameters.keys() or
                 any(abs(observed_parameters[key] - value) > 1e-5 for key, value in expected_parameters.items())):
             return {"status": "unverified", "reason": "preset_parameters_changed"}
-        if plan_id in self.attempts:
-            self.attempts[plan_id] = None
         result = {"status": "verified", "track_index": index + 1, "track": after["name"],
                   "device_index": len(after["devices"]) + 1, "device": {"id": identity, "name": name, "class_name": class_name}}
         if preview.get("route") == "browser":

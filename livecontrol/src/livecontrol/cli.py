@@ -14,6 +14,7 @@ from .backends.remote_script_browser import SCOPES as BROWSER_SCOPES
 from .backends.remote_script_discovery import PAGE_LIMIT, SCOPES as DISCOVERY_SCOPES
 from .capabilities import report
 from .delivery import export_midi, inspect_stems
+from .device_insert import apply_insert, plan_insert, reviewed_preview, verify_insert
 from .errors import LiveControlError
 from .notes import TRANSFORMS, load_clip, transform
 from .timing import bar_beats, timeline
@@ -63,6 +64,23 @@ def add_set_commands(commands):
             _add_position_arguments(action, group, name)
             _add_edit_arguments(action, group, name)
             _add_transport_arguments(action, name)
+        if group == "device":
+            _add_device_insert_commands(actions)
+
+
+def _add_device_insert_commands(actions):
+    plan = actions.add_parser("plan-insert", help="preview a native instrument append")
+    plan.add_argument("--track", required=True, help="unique exact Session track name")
+    plan.add_argument("--instrument", required=True, help="exact name from Live's Instruments root")
+    plan.add_argument("--json", action="store_true")
+    for name, help_text in (
+        ("apply-insert", "append the approved instrument once and verify it"),
+        ("verify-insert", "read back a recorded append without dispatching"),
+    ):
+        command = actions.add_parser(name, help=help_text)
+        command.add_argument("--plan", required=True, type=Path)
+        command.add_argument("--expected-plan-id", required=True)
+        command.add_argument("--json", action="store_true")
 
 
 def _add_position_arguments(action, group, name):
@@ -420,6 +438,20 @@ def _browser_command(args, backend_factory):
         return backend.browser_page(args.scope, limit, args.parent, args.cursor, args.generation)
 
 
+def _device_insert_command(args, backend_factory):
+    if args.action == "plan-insert":
+        with backend_factory(args.timeout) as backend:
+            return plan_insert(backend, args.track, args.instrument)
+    try:
+        plan = json.loads(args.plan.read_text(encoding="utf-8-sig"))
+    except (ValueError, RecursionError) as error:
+        raise LiveControlError("invalid_insert_plan", "Read the approved preview as a JSON file.") from error
+    preview = reviewed_preview(plan, args.expected_plan_id)
+    operation = apply_insert if args.action == "apply-insert" else verify_insert
+    with backend_factory(args.timeout) as backend:
+        return operation(backend, args.expected_plan_id, preview)
+
+
 def run(args: argparse.Namespace, backend_factory: BackendFactory = open_backend) -> dict:
     if not math.isfinite(args.timeout) or not 0 < args.timeout <= 3600:
         raise LiveControlError("usage", "--timeout must be between 0 (exclusive) and 3600 seconds.")
@@ -427,6 +459,8 @@ def run(args: argparse.Namespace, backend_factory: BackendFactory = open_backend
         return _offline(args)
     if args.command == "browser":
         return _browser_command(args, backend_factory)
+    if args.command == "device" and args.action in ("plan-insert", "apply-insert", "verify-insert"):
+        return _device_insert_command(args, backend_factory)
     clip = load_clip(args.notes) if args.command == "clip" and args.action == "create" else None
     with backend_factory(args.timeout) as backend:
         if args.command == "doctor":

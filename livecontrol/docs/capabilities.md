@@ -42,7 +42,10 @@ The last column gives the first implementation or investigation step. Each verb 
 ## Browser discovery and device resolution
 
 **Status:** bounded pagination and exact resolution cover Instruments, Plug-ins and the qualifying Max for Live observations.
-The recorded Windows host also supports individually qualified native and Browser appends through LiveOps. [Shared roadmap](../../docs/development/roadmap.md#environment-discovery-and-resource-resolution)
+LiveControl can plan, apply and verify a standalone native append by exact instrument name with the staged hook.
+The CLI uses the same host preflight and read-back as LiveOps, while LiveOps owns catalogue and saved-Set workflow
+integration for its own entry points. [Native instrument workflow](../README.md#append-a-native-instrument) ·
+[Shared roadmap](../../docs/development/roadmap.md#environment-discovery-and-resource-resolution)
 
 LiveControl would expose observations from the running host and execute guarded loads. Its current device commands inspect devices already in the Set. LiveOps owns catalogue persistence, offline search and approval of library load plans. LiveControl may keep bounded, expiring state for pagination and dispatch recovery in the running bridge. [LiveOps catalogue and load workflow](../../docs/development/liveops-proposal.md#proposed-browser-catalogue-and-load-workflow)
 
