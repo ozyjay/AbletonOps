@@ -524,14 +524,15 @@ attempt the new CLI cannot verify.
 The loopback CLI fixture resolved Drift from a second Browser page, rejected a modified or stale plan,
 and issued one explicit-track append despite a lost submission reply. Separate read-back checked the
 appended device identity and rejected unattempted or replaced devices. It also verified that the host
-restored the track's original disarmed state. The installed Live hook was left in place while the
-audition Set had unsaved edits. Standalone runtime verification in Live remains pending.
+restored the track's original disarmed state.
 
-For that check, install the staged hook and use a fresh saved disposable Set on Windows Live 12.4.17
-Suite. Put occupied lead and backing clips on separate tracks and use a Lead track with no instrument.
-Stop transport and recording and disarm all tracks. Preview and append Drift, verify the same plan,
-and independently read the target device tree and both clips. Confirm one Drift at the planned
-position and that a replay of the same plan produces zero additional appends.
+The checkout wheel and updated hook also passed on Windows Live 12.4.17 Suite with the existing
+AbletonOSC 0.2.0 bundle. The installed CLI planned and appended one default Drift to the empty
+`Drift Verify` MIDI track in a saved disposable copy of the audition Set. Separate verification
+and device-tree reads confirmed Drift in position 1. A replay was rejected, and independent reads
+matched the Bass and Lead Scene 1 notes and loop bounds before and after. The original audition
+Set reopened at its saved path with the same SHA-256, both lead clips and the existing Drift patch.
+[Local host receipts](../../.local-checks/native-insert-20261226-191855/)
 
 ## 25 December 2026 automated Session listening
 

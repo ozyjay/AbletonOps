@@ -163,7 +163,7 @@ livecontrol device verify-insert --plan drift-plan.json --expected-plan-id $plan
 Verification uses the attempt recorded in the running hook. After a bridge restart or Set switch, inspect the
 actual chain before preparing another append. Drift is inserted with Live's default instrument settings.
 Use `device parameters` and `device set` to shape the patch. Use the separately qualified LiveOps Browser
-routes for specific presets, racks and plug-ins. [Host evidence](docs/verification.md#20-december-2026-guarded-native-insertion)
+routes for specific presets, racks and plug-ins. [Host evidence](docs/verification.md#26-december-2026-standalone-native-instrument-append)
 
 ### Browser feasibility probe
 
