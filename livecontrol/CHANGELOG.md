@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.10.0...livecontrol-v0.11.0) (2026-12-26)
+
+
+### Features
+
+* **pack-status:** enhance Pack status reading and window handling for improved reliability ([e836362](https://github.com/ozyjay/AbletonOps/commit/e83636283c579282461d2816f9c5d6d3db520093))
+
 ## [0.10.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.9.0...livecontrol-v0.10.0) (2026-12-26)
 
 
