@@ -198,9 +198,9 @@ outside this route, use an operator-controlled Browser drop and inspect the resu
 
 ### Check Pack downloads and updates
 
-On Windows Live 12.4.17 Suite with the English UI, bring Live to the foreground and select **Packs** in
-the Browser. Clear the search, scroll to the download and update groups, and expand the ones you want
-to inspect. Then run:
+On Windows Live 12.4.17 Suite with the English UI, select **Packs** in Live's Browser. Clear the search,
+scroll to the download and update groups, and expand the ones you want to inspect. Leave the Live window
+open and unminimized. OpenCode or your terminal can have focus while you run:
 
 ```powershell
 liveops library pack-status --json

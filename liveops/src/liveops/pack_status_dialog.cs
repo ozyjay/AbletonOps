@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
 using System.Windows.Forms;
@@ -12,6 +13,9 @@ internal static partial class RenderDialog
         new Regex(@"^(?:(\d+) )?(Updates?|Available Packs?)$", RegexOptions.CultureInvariant);
     private const string PackDownloadLabel = ", press Enter to start downloading";
 
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+
     private static AutomationElement ForegroundPacks(out IntPtr handle)
     {
         handle = GetForegroundWindow();
@@ -19,6 +23,11 @@ internal static partial class RenderDialog
         if (!window.Current.IsEnabled || !window.Current.Name.EndsWith(SuiteSuffix, StringComparison.Ordinal))
             throw new InvalidOperationException("Bring the Live Suite Set window to the foreground.");
         RequireLive12417(window, "Pack status reads");
+        return PacksInWindow(window);
+    }
+
+    private static AutomationElement PacksInWindow(AutomationElement window)
+    {
         var browser = Required(window, "ContentBrowser");
         var lists = browser.FindAll(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tree));
@@ -32,14 +41,52 @@ internal static partial class RenderDialog
         return packs;
     }
 
-    private static void ReadPackStatus()
+    private static AutomationElement PackStatusWindow()
     {
-        IntPtr handle;
-        var packs = ForegroundPacks(out handle);
-        Console.WriteLine(Json.Serialize(ReadPackGroups(handle, packs)));
+        var processes = Process.GetProcessesByName("Ableton Live 12 Suite");
+        try
+        {
+            var ids = new HashSet<int>(processes.Select(process => process.Id));
+            var handles = new List<IntPtr>();
+            if (!EnumWindows((handle, unused) =>
+            {
+                int id;
+                if (IsWindowVisible(handle) && !IsIconic(handle) && GetAncestor(handle, RootOwner) == handle &&
+                    GetWindowThreadProcessId(handle, out id) != 0 && ids.Contains(id))
+                    handles.Add(handle);
+                return true;
+            }, IntPtr.Zero))
+                throw new InvalidOperationException("Could not enumerate Live windows on the Windows desktop.");
+
+            var windows = handles.Select(AutomationElement.FromHandle).Where(window => window.Current.IsEnabled &&
+                window.Current.Name.EndsWith(SuiteSuffix, StringComparison.Ordinal)).ToArray();
+            if (windows.Length == 0)
+                throw new InvalidOperationException("Open or unminimize the Live Suite Set window.");
+            var foreground = GetForegroundWindow();
+            var chosen = windows.SingleOrDefault(window => new IntPtr(window.Current.NativeWindowHandle) == foreground)
+                ?? (windows.Length == 1 ? windows[0] : null);
+            if (chosen == null)
+                throw new InvalidOperationException("More than one Live Suite Set window is open. Bring the intended one to the foreground.");
+            RequireLive12417(chosen, "Pack status reads");
+            return chosen;
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
+        }
     }
 
-    private static Dictionary<string, object> ReadPackGroups(IntPtr handle, AutomationElement packs)
+    private static void ReadPackStatus()
+    {
+        var window = PackStatusWindow();
+        var packs = PacksInWindow(window);
+        var evidence = ReadPackGroups(packs);
+        if (!window.Current.IsEnabled || !Automation.Compare(packs, PacksInWindow(window)))
+            throw new InvalidOperationException("The Live window or Packs list changed during the read.");
+        Console.WriteLine(Json.Serialize(evidence));
+    }
+
+    private static Dictionary<string, object> ReadPackGroups(AutomationElement packs)
     {
         string listName = packs.Current.Name;
         var evidence = new Dictionary<string, object>();
@@ -58,8 +105,8 @@ internal static partial class RenderDialog
                     .Select(entry => entry.Current.Name).ToArray()
             });
         }
-        if (GetForegroundWindow() != handle || packs.Current.Name != listName)
-            throw new InvalidOperationException("The foreground window or Packs list changed during the read.");
+        if (packs.Current.Name != listName)
+            throw new InvalidOperationException("The Packs list changed during the read.");
         return evidence;
     }
 
@@ -159,7 +206,9 @@ internal static partial class RenderDialog
         IntPtr handle;
         var packs = ForegroundPacks(out handle);
         var session = PackWindowEvidence(handle);
-        var groups = ReadPackGroups(handle, packs);
+        var groups = ReadPackGroups(packs);
+        if (GetForegroundWindow() != handle)
+            throw new InvalidOperationException("The foreground Live window changed during the read.");
         Console.WriteLine(Json.Serialize(new { session, groups }));
     }
 }

@@ -549,9 +549,15 @@ because Live did not expose it in the observed view. The saved Set checksum, sel
 matched before and after the read. [Installed host receipts](../../.local-checks/liveops-pack-status-20261226-203917/)
 
 The CLI test covers counts for collapsed groups, unavailable rows and inconsistent evidence. The
-Windows adapter uses foreground and Browser checks and reads the exposed controls without invoking
-them. This keeps Live's download and update evidence with LiveOps while LiveControl supplies the
+Windows adapter reads the exposed Browser controls without invoking them. This keeps Live's download
+and update evidence with LiveOps while LiveControl supplies the
 local Browser hierarchy. [LiveOps command](../../liveops/README.md#check-pack-downloads-and-updates)
+
+With another app in the foreground, the published 0.9.0 command stopped at its foreground check.
+The updated checkout found the unminimized Live window and reported the same Granulator III update.
+The download preview still required Live in the foreground after the status check. The download
+dispatch continues to use the same foreground and focused-row checks.
+[Background status receipts](../../.local-checks/pack-status-background-20261226-232928/)
 
 ## 26 December 2026 LiveOps Pack update download rehearsal
 
