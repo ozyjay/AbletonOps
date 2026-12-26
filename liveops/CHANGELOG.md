@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.8.0...liveops-v0.9.0) (2026-12-26)
+
+
+### Features
+
+* **pack-download:** implement Pack update download workflow with preview, apply, and verify commands ([81f5058](https://github.com/ozyjay/AbletonOps/commit/81f505898213a342673a9982c303ce2da1e5ea6a))
+* **pack-status:** implement Pack download and update status reporting in Live's Browser ([28787f3](https://github.com/ozyjay/AbletonOps/commit/28787f398bde4f777d96fb2037a3d087216531ff))
+
 ## [0.8.0](https://github.com/ozyjay/AbletonOps/compare/liveops-v0.7.0...liveops-v0.8.0) (2026-12-24)
 
 
