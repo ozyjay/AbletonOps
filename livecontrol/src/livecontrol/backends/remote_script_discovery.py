@@ -10,7 +10,7 @@ from .remote_script_common import Rejected, digest, object_id
 
 
 PROTOCOL = 2
-SCOPES = ("instruments", "plugins", "max-for-live", MAX_AUDIO_DEVICE_SCOPE)
+SCOPES = ("instruments", "plugins", "packs", "max-for-live", MAX_AUDIO_DEVICE_SCOPE)
 PAGE_LIMIT = 16
 BRANCH_LIMIT = 128
 SNAPSHOT_LIMIT = 8

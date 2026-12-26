@@ -513,6 +513,30 @@ Local Gemma 4 12B accepted the published SHA-256 and analyzed the WAV.
 [Workflow](../../liveops/README.md#render-one-session-clip-for-analysis) ·
 [Local receipts and waveform check](../../.local-checks/session-bounce-dev/)
 
+## 26 December 2026 read-only Pack discovery
+
+On Windows Live 12.4.17 Suite with AbletonOSC 0.2.0 and the installed LiveControl 0.9.0 checkout build,
+two protocol 1 Packs root probes returned the same 32 entries, with partial coverage at the item cap.
+The installed Beat Tools row in Live showed Drums, Effect Racks, MIDI Clips, Samples, Sets and Sounds.
+The probe completed that branch with the same six names in order. Its Pack row reported
+`folder: false` and `loadable_hint: false`, despite exposing these folders.
+
+Live's **1 Update** group showed a downloadable Granulator III update. The probe's Granulator III row
+exposed four local children, including Presets and Samples, and supplied no evidence about the update.
+A separate stopped run repeated both branch probes. Session inventory, selection, transport and the
+saved Set checksum matched before and after that run. [Local receipts](../../.local-checks/pack-discovery-20261226-195206/)
+
+The checkout exposes `packs` through the existing protocol 2 listing, continuation, resolution and
+parent lookup. The loopback CLI fixture browses past the 32-item diagnostic cap and rejects a stale
+reference after the Pack list changes. It checks that installation and loadability stay unknown.
+The previous hook explicitly rejected the new scope. The candidate hook was staged while the audition
+Set stayed open with unsaved edits.
+
+For the installed host check, stage the hook on a disposable Set, page to the last Packs result,
+resolve Beat Tools and compare its child names with the Browser. Record bounded partial coverage if
+the root or its recheck hits a work limit. Update availability needs a separate source that exposes
+Live's update state.
+
 ## 26 December 2026 standalone native instrument append
 
 The standalone `device plan-insert`, `device apply-insert` and `device verify-insert` commands use

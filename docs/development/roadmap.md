@@ -39,8 +39,8 @@ record the tested layout, Set switch and source-change behavior. The [acceptance
 
 | Phase | Owner | Milestone |
 | --- | --- | --- |
-| 1. Host feasibility | LiveControl | Read-only behavior measured on Windows Live 12.4.17. Non-local Packs remain unqualified. |
-| 2. Runtime discovery | LiveControl | Bounded, paginated Instruments and Plug-ins observations and exact session-scoped resolution. |
+| 1. Host feasibility | LiveControl | Windows Live 12.4.17 matched the installed Beat Tools folders. The Packs UI listed a Granulator III update. The probe reported the local branch and left update availability unresolved. [Pack check](../../livecontrol/docs/verification.md#26-december-2026-read-only-pack-discovery) |
+| 2. Runtime discovery | LiveControl | Bounded, paginated Instruments and Plug-ins observations and exact session-scoped resolution. Packs paging is covered in the checkout and awaits an installed host check. |
 | 3. Catalogue integration | LiveOps | Config-owned SQLite Browser snapshots, freshness, offline search and verified links to indexed files. A layout without explicit plug-in formats preserves the preceding snapshot as stale. [Catalogue checks](liveops-lifecycle-verification.md#20-december-2026-browser-catalogue) |
 | 4. Guarded loading | Both | Qualified Analog insertion and exact Browser appends for one preset, one rack, VST2, VST3 and the built-in Max Audio Effect. [Installed host checks](../../livecontrol/docs/verification.md#20-december-2026-guarded-browser-appends) |
 | 5. Local agent integration | LiveOps | OpenCode completed native Analog and Browser Deep Bass previews, separate approved applies, and independent read-back. [Host runs](../../sdk/experiments/README.md#browser-agent-handoff) |

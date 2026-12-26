@@ -388,6 +388,34 @@ class RemoteScript(CLIHarness):
             self.call(*listing, "--cursor", cursor, "--limit", "4", code="usage")
             self.assertEqual(self.call(*listing, "--scope", "plugins")["coverage"], "unsupported")
 
+    def test_browser_packs_pages_past_the_probe_limit_without_claiming_availability(self):
+        folders = [SimpleNamespace(name=name, uri=f"private:{name}", is_folder=True, children=())
+                   for name in ("Drums", "MIDI Clips", "Sounds")]
+        pack = SimpleNamespace(name="Beat Tools", uri="private:beat-tools", is_folder=False,
+                               is_loadable=False, children=folders)
+        items = [SimpleNamespace(name=f"Pack {index:02d}", uri=f"private:{index}", children=())
+                 for index in range(34)]
+        browser = SimpleNamespace(packs=SimpleNamespace(children=[*items, pack]))
+        live = SimpleNamespace(Application=SimpleNamespace(get_application=lambda: SimpleNamespace(browser=browser)))
+        listing = ("browser", "list")
+        with patch.dict(sys.modules, {"Live": live}), ExtensionDouble(self.listener):
+            first = self.call(*listing, "--scope", "packs", "--limit", 16)
+            second = self.call(*listing, "--cursor", first["cursor"])
+            last = self.call(*listing, "--cursor", second["cursor"])
+            self.assertEqual((last["scope"], last["generation"], last["offset"], last["coverage"]),
+                             ("packs", first["generation"], 32, "complete"))
+            entry = last["items"][-1]
+            self.assertEqual((entry["name"], entry["folder"], entry["has_exact_reference"]),
+                             ("Beat Tools", False, True))
+            self.assertEqual((entry["installation"], entry["loadability"]), ("unknown", "unknown"))
+            resolved = self.call("browser", "resolve", "--item", entry["id"])
+            self.assertEqual((resolved["scope"], resolved["item"]), ("packs", entry))
+            contents = self.call(*listing, "--parent", entry["id"])
+            self.assertEqual((contents["coverage"], [row["name"] for row in contents["items"]]),
+                             ("complete", ["Drums", "MIDI Clips", "Sounds"]))
+            browser.packs.children.pop()
+            self.call("browser", "resolve", "--item", entry["id"], code="extension_rejected")
+
     def test_browser_probe_samples_duplicate_names_and_one_parent(self):
         preset = SimpleNamespace(name="Preset", is_folder=False, is_loadable=True)
         child = SimpleNamespace(name="Instrument Rack", is_folder=False, is_loadable=True, children=[preset])
