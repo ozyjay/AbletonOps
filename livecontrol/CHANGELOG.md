@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.10.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.9.0...livecontrol-v0.10.0) (2026-12-26)
+
+
+### Features
+
+* **device:** add CLI commands for native instrument insertion and verification ([0ee6454](https://github.com/ozyjay/AbletonOps/commit/0ee645401edc47f7c4300537bb4706e28727fb36))
+* **pack-download:** implement Pack update download workflow with preview, apply, and verify commands ([81f5058](https://github.com/ozyjay/AbletonOps/commit/81f505898213a342673a9982c303ce2da1e5ea6a))
+* **pack-status:** implement Pack download and update status reporting in Live's Browser ([28787f3](https://github.com/ozyjay/AbletonOps/commit/28787f398bde4f777d96fb2037a3d087216531ff))
+* **packs:** add support for Packs in browser discovery and CLI commands ([4244fc7](https://github.com/ozyjay/AbletonOps/commit/4244fc79339fe8ddb36eb55c0def87532b782763))
+
+
+### Documentation
+
+* **roadmap:** update runtime discovery details for Instruments, Plug-ins, and Packs ([b0adb3e](https://github.com/ozyjay/AbletonOps/commit/b0adb3e25641ce01d152cf151d97d4732cc64e42))
+* **verification:** update host evidence link for standalone native instrument append ([59f00ca](https://github.com/ozyjay/AbletonOps/commit/59f00caf6845c746cede1d7b6d7eddcd0747d715))
+
 ## [0.9.0](https://github.com/ozyjay/AbletonOps/compare/livecontrol-v0.8.0...livecontrol-v0.9.0) (2026-12-24)
 
 
