@@ -211,6 +211,26 @@ can have a count with partial coverage. An absent group is reported as unknown. 
 current Browser display without activating its rows. It makes no request to refresh Live's account
 or catalogue data. [Ableton Pack management](https://help.ableton.com/hc/en-us/articles/360011720599-Managing-Packs)
 
+### Download an installed Pack's update
+
+In the same English Windows Packs view, expand **Updates** and show the exact entry Live offers to
+download. Keep Live in the foreground for each command. Preview the exact Pack and review its name
+and the plan ID before submitting.
+
+```powershell
+liveops library plan-pack-download --pack 'Granulator III' --json |
+    Set-Content -Encoding utf8 pack-download.json
+$planId = (Get-Content -Raw pack-download.json | ConvertFrom-Json).id
+liveops library apply-pack-download --plan pack-download.json --expected-plan-id $planId --json
+liveops library verify-pack-download --plan pack-download.json --expected-plan-id $planId --json
+```
+
+Apply rechecks the reviewed row and keyboard focus, then sends one download action. LiveOps records
+the attempt in its local application data before dispatch. A lost reply or an unchanged Browser label
+can leave the result unverified. Run verification on the same plan to read back an explicit download
+state. An unresolved attempt blocks another submission for the same Pack in that Live window.
+The command stops at downloading. Use Live's separate install action when Live reports it ready.
+
 ### Append a qualified Browser resource
 
 LiveOps also covers the exact `Deep Bass.adv` Drift preset, `808 Drifter.adg` rack, Relay VST2, Ozone Imager VST3

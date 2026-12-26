@@ -553,6 +553,19 @@ Windows adapter uses foreground and Browser checks and reads the exposed control
 them. This keeps Live's download and update evidence with LiveOps while LiveControl supplies the
 local Browser hierarchy. [LiveOps command](../../liveops/README.md#check-pack-downloads-and-updates)
 
+## 26 December 2026 LiveOps Pack update download rehearsal
+
+Two read-only previews of Granulator III on Windows Live 12.4.17 Suite matched the same process,
+window, row identifier and download label. The update row exposed selection and keyboard focus.
+A temporary helper build with its Enter dispatch removed selected the reviewed row and passed the
+same focus and identity checks used by apply. A subsequent status read still offered the update.
+The packaged CLI also previewed the same offer. [Local preview and test receipts](../../.local-checks/pack-download-20261226-205041/)
+
+Isolated CLI tests cover tampered plans, definitive rejection, interrupted submission, replay and
+a second plan for an unresolved offer. They also cover explicit progress read-back independent of
+dispatch. The real download and the host's subsequent progress labels remain unverified.
+[Pack download workflow](../../liveops/README.md#download-an-installed-packs-update)
+
 ## 26 December 2026 standalone native instrument append
 
 The standalone `device plan-insert`, `device apply-insert` and `device verify-insert` commands use

@@ -25,6 +25,7 @@ from .load_plan import (
     verify_device_load, verify_sample_load,
 )
 from .native_load import ADAPTER as NATIVE_ADAPTER, BROWSER_ADAPTER, apply_native_insert, plan_native_insert, verify_native_insert
+from .pack_download import pack_download_command
 from .pack_status import pack_status_command
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
@@ -81,8 +82,6 @@ def _library_parser(commands) -> None:
     refresh = actions.add_parser("refresh", help="Scan configured roots and update the index.")
     search = actions.add_parser("search", help="Search the last complete snapshots.")
     plan = actions.add_parser("plan-load", help="Preview a guided load into Live.")
-    status = actions.add_parser("pack-status", help="Read the download and update groups exposed by Live's Packs Browser.")
-    status.add_argument("--json", action="store_true", help="Print compact JSON.")
     for action in (refresh, search, plan):
         action.add_argument("--config", type=Path, help="Library TOML config path.")
         action.add_argument("--root", required=action is plan, help="Select a named root from the config.")
@@ -105,7 +104,24 @@ def _library_parser(commands) -> None:
     plan.add_argument("--expect-parameter", type=_preset_parameter, action="append", default=[],
                       help="Expected preset parameter as NAME=VALUE. Repeat for each value to check.")
     _browser_parser(actions)
+    _pack_parser(actions)
     _load_parser(actions)
+
+
+def _pack_parser(actions):
+    status = actions.add_parser("pack-status", help="Read the download and update groups exposed by Live's Packs Browser.")
+    status.add_argument("--json", action="store_true", help="Print compact JSON.")
+    plan = actions.add_parser("plan-pack-download", help="Preview the exact visible update download.")
+    plan.add_argument("--pack", required=True, help="Exact Pack name in Live's Updates group.")
+    plan.add_argument("--json", action="store_true", help="Print compact JSON.")
+    for action, help_text in (
+        ("apply-pack-download", "Submit the exact reviewed update download once."),
+        ("verify-pack-download", "Read back an attempted Pack update download."),
+    ):
+        command = actions.add_parser(action, help=help_text)
+        command.add_argument("--plan", type=Path, required=True)
+        command.add_argument("--expected-plan-id", required=True)
+        command.add_argument("--json", action="store_true", help="Print compact JSON.")
 
 
 def _library_setup_parser(actions):
@@ -632,6 +648,8 @@ def _library_command(args: argparse.Namespace) -> Outcome:
 
 
 LIBRARY_COMMANDS = (LIBRARY_HOST_LOADS
+                    | dict.fromkeys(("plan-pack-download", "apply-pack-download", "verify-pack-download"),
+                                    pack_download_command)
                     | dict.fromkeys(("refresh", "plan-load", "plan-sample-load", "search"), _indexed_command)
                     | dict.fromkeys(("browser-refresh", "browser-search", "browser-resolve", "browser-annotate",
                                      "browser-link-file"), _browser_index_command))

@@ -23,7 +23,7 @@ class WindowsLiveDialog:
         if not compiler.is_file():
             raise DialogError("The Windows .NET Framework 4.x C# compiler is unavailable.")
         mutating = stage is not None or action in {
-            "save-apply", "live-clip-apply", "session-bounce", "session-save-apply",
+            "save-apply", "live-clip-apply", "session-bounce", "session-save-apply", "pack-download-apply",
         }
         with TemporaryDirectory(prefix="liveops-render-") as directory:
             helper = Path(directory) / "render-dialog.exe"
@@ -65,6 +65,15 @@ class WindowsLiveDialog:
 
     def observe_pack_status(self):
         return self._run("pack-status", "")
+
+    def preview_pack_download(self, pack):
+        return self._run("pack-download-preview", pack)
+
+    def submit_pack_download(self, pack, evidence):
+        return self._run("pack-download-apply", pack, evidence=evidence)
+
+    def observe_pack_download(self):
+        return self._run("pack-download-observe", "")
 
     def dispatch(self, title, evidence, stage):
         self._run("apply", title, stage=stage, evidence=evidence)

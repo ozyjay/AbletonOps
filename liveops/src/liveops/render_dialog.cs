@@ -498,6 +498,21 @@ internal static partial class RenderDialog
             ReadPackStatus();
             return;
         }
+        if (args[0] == "pack-download-preview")
+        {
+            PreviewPackDownload(args[1]);
+            return;
+        }
+        if (args[0] == "pack-download-apply")
+        {
+            DispatchPackDownload(args[1]);
+            return;
+        }
+        if (args[0] == "pack-download-observe")
+        {
+            ObservePackDownload();
+            return;
+        }
         if (args[0].StartsWith("session-", StringComparison.Ordinal))
         {
             RunSessionAudio(args);
