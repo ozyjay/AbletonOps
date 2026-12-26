@@ -41,10 +41,9 @@ The last column gives the first implementation or investigation step. Each verb 
 
 ## Browser discovery and device resolution
 
-**Status:** bounded pagination and exact resolution cover Instruments, Plug-ins and the qualifying Max for Live observations.
-The checkout adds the Packs scope to those read-only commands. The installed host probe confirmed the Beat Tools
-folder list and the local Granulator III branch. Update availability and host verification of Packs paging remain
-open. [Pack discovery evidence](verification.md#26-december-2026-read-only-pack-discovery)
+**Status:** bounded pagination and exact resolution cover Instruments, Plug-ins, Packs and the qualifying Max for Live
+observations. The installed Packs check completed 77 entries and matched the Beat Tools and Granulator III folders.
+Update availability remains unknown. [Pack discovery evidence](verification.md#26-december-2026-read-only-pack-discovery)
 LiveControl can plan, apply and verify a standalone native append by exact instrument name with the staged hook.
 The CLI uses the same host preflight and read-back as LiveOps, while LiveOps owns catalogue and saved-Set workflow
 integration for its own entry points. [Native instrument workflow](../README.md#append-a-native-instrument) ·

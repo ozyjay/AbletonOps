@@ -532,10 +532,13 @@ reference after the Pack list changes. It checks that installation and loadabili
 The previous hook explicitly rejected the new scope. The candidate hook was staged while the audition
 Set stayed open with unsaved edits.
 
-For the installed host check, stage the hook on a disposable Set, page to the last Packs result,
-resolve Beat Tools and compare its child names with the Browser. Record bounded partial coverage if
-the root or its recheck hits a work limit. Update availability needs a separate source that exposes
-Live's update state.
+After installing the updated LiveControl wheel and discovery hook, Live 12.4.17 Suite completed
+77 entries across five pages in one generation. Exact resolution and child listing matched all
+six Beat Tools folders and all four Granulator III folders from the earlier probe. Installation,
+loadability and separate update availability remained unknown. The saved audition copy reopened
+with both Lead clips matching their pre-restart notes and bounds. Inventory, selection and
+transport matched across the read-only session, and both the audition copy and earlier saved
+Set retained their checksums. [Installed host receipt](../../.local-checks/pack-discovery-20261226-195206/pc-packs-verification.json)
 
 ## 26 December 2026 standalone native instrument append
 
