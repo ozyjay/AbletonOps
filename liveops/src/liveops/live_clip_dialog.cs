@@ -34,13 +34,18 @@ internal static partial class RenderDialog
         var name = window.Current.Name;
         if (!window.Current.IsEnabled || (name != title + SuiteSuffix && name != title + "*" + SuiteSuffix))
             throw new InvalidOperationException("Bring the reviewed Live Set window to the foreground.");
+        RequireLive12417(window, "Live Clip drops");
+        return window;
+    }
+
+    private static void RequireLive12417(AutomationElement window, string operation)
+    {
         using (var process = Process.GetProcessById(window.Current.ProcessId))
         {
             var executable = process.MainModule.FileVersionInfo;
             if (Path.GetFileName(executable.FileName) != "Ableton Live 12 Suite.exe" || executable.FileVersion != "12.4.17")
-                throw new InvalidOperationException("Live Clip drops require Windows Live 12.4.17 Suite.");
+                throw new InvalidOperationException(operation + " require Windows Live 12.4.17 Suite.");
         }
-        return window;
     }
 
     private static AutomationElement ExactElement(AutomationElement root, Condition condition, TreeScope scope)

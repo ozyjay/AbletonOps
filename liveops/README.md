@@ -196,6 +196,21 @@ After an uncertain apply, use `verify-live-clip-load` with the original plan and
 The recorded attempt prevents a second drop. If the preview rejects a source or destination
 outside this route, use an operator-controlled Browser drop and inspect the result in Live.
 
+### Check Pack downloads and updates
+
+On Windows Live 12.4.17 Suite with the English UI, bring Live to the foreground and select **Packs** in
+the Browser. Clear the search, scroll to the download and update groups, and expand the ones you want
+to inspect. Then run:
+
+```powershell
+liveops library pack-status --json
+```
+
+The report gives each visible group's count and exposed entries. A collapsed or partly visible group
+can have a count with partial coverage. An absent group is reported as unknown. LiveOps reads the
+current Browser display without activating its rows. It makes no request to refresh Live's account
+or catalogue data. [Ableton Pack management](https://help.ableton.com/hc/en-us/articles/360011720599-Managing-Packs)
+
 ### Append a qualified Browser resource
 
 LiveOps also covers the exact `Deep Bass.adv` Drift preset, `808 Drifter.adg` rack, Relay VST2, Ozone Imager VST3

@@ -56,6 +56,7 @@ def report() -> dict:
         {"command": "library stage-sample-bridge", "adapter": "filesystem", "mode": "stage_setup"},
         {"command": "library browser-refresh", "adapter": "livecontrol_browser", "mode": "index"},
         {"command": "library browser-resolve", "adapter": "livecontrol_browser", "mode": "read"},
+        {"command": "library pack-status", "adapter": "windows-uia", "mode": "read"},
         {"command": "library plan-native-insert", "adapter": "livecontrol_native_insert", "mode": "preview"},
         {"command": "library apply-native-insert", "adapter": "livecontrol_native_insert", "mode": "dispatch"},
         {"command": "library verify-native-insert", "adapter": "livecontrol_native_insert", "mode": "read_back"},

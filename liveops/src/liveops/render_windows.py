@@ -33,7 +33,8 @@ class WindowsLiveDialog:
                      *(f"/r:{framework / library}" for library in (
                          "WPF/UIAutomationClient.dll", "WPF/UIAutomationTypes.dll", "System.Web.Extensions.dll",
                          "System.Windows.Forms.dll", "WPF/WindowsBase.dll")),
-                     *(str(Path(__file__).with_name(name)) for name in ("render_dialog.cs", "live_clip_dialog.cs"))],
+                     *(str(Path(__file__).with_name(name)) for name in (
+                         "render_dialog.cs", "live_clip_dialog.cs", "pack_status_dialog.cs"))],
                     check=False, capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
                 )
             except subprocess.TimeoutExpired as error:
@@ -61,6 +62,9 @@ class WindowsLiveDialog:
 
     def observe(self, title):
         return self._run("observe", title)
+
+    def observe_pack_status(self):
+        return self._run("pack-status", "")
 
     def dispatch(self, title, evidence, stage):
         self._run("apply", title, stage=stage, evidence=evidence)

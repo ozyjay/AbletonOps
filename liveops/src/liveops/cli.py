@@ -25,6 +25,7 @@ from .load_plan import (
     verify_device_load, verify_sample_load,
 )
 from .native_load import ADAPTER as NATIVE_ADAPTER, BROWSER_ADAPTER, apply_native_insert, plan_native_insert, verify_native_insert
+from .pack_status import pack_status_command
 from .project_archive import ArchiveError, project_archive, retire_project
 from .project_dependencies import RUNTIME_KINDS, report_dependencies
 from .render import RenderError, render_command
@@ -80,6 +81,8 @@ def _library_parser(commands) -> None:
     refresh = actions.add_parser("refresh", help="Scan configured roots and update the index.")
     search = actions.add_parser("search", help="Search the last complete snapshots.")
     plan = actions.add_parser("plan-load", help="Preview a guided load into Live.")
+    status = actions.add_parser("pack-status", help="Read the download and update groups exposed by Live's Packs Browser.")
+    status.add_argument("--json", action="store_true", help="Print compact JSON.")
     for action in (refresh, search, plan):
         action.add_argument("--config", type=Path, help="Library TOML config path.")
         action.add_argument("--root", required=action is plan, help="Select a named root from the config.")
@@ -600,6 +603,8 @@ def _indexed_command(args: argparse.Namespace) -> Outcome:
 
 
 def _library_command(args: argparse.Namespace) -> Outcome:
+    if args.action == "pack-status":
+        return pack_status_command()
     if args.action == "setup":
         requested = {option: value for option in SETUP_ROOTS if (value := getattr(args, option)) is not None}
         return setup_library(args.config, requested, dry_run=args.dry_run, config_only=args.config_only,

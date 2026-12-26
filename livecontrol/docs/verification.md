@@ -540,6 +540,19 @@ with both Lead clips matching their pre-restart notes and bounds. Inventory, sel
 transport matched across the read-only session, and both the audition copy and earlier saved
 Set retained their checksums. [Installed host receipt](../../.local-checks/pack-discovery-20261226-195206/pc-packs-verification.json)
 
+## 26 December 2026 LiveOps Pack update status
+
+With the English Packs Browser open in Windows Live 12.4.17 Suite, the installed LiveOps checkout wheel
+read the expanded **1 Update** group via Windows UI Automation. It reported complete coverage of that
+group and one available download for Granulator III. The separate downloads group had unknown coverage
+because Live did not expose it in the observed view. The saved Set checksum, selection and transport
+matched before and after the read. [Installed host receipts](../../.local-checks/liveops-pack-status-20261226-203917/)
+
+The CLI test covers counts for collapsed groups, unavailable rows and inconsistent evidence. The
+Windows adapter uses foreground and Browser checks and reads the exposed controls without invoking
+them. This keeps Live's download and update evidence with LiveOps while LiveControl supplies the
+local Browser hierarchy. [LiveOps command](../../liveops/README.md#check-pack-downloads-and-updates)
+
 ## 26 December 2026 standalone native instrument append
 
 The standalone `device plan-insert`, `device apply-insert` and `device verify-insert` commands use

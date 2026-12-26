@@ -16,7 +16,7 @@ liveops = "liveops.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-liveops = ["render_dialog.cs", "live_clip_dialog.cs"]
+liveops = ["render_dialog.cs", "live_clip_dialog.cs", "pack_status_dialog.cs"]
 
 [tool.setuptools.dynamic]
 version = {attr = "liveops.__version__"}

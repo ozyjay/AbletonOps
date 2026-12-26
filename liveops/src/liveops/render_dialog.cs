@@ -493,6 +493,11 @@ internal static partial class RenderDialog
 
     private static void Run(string[] args)
     {
+        if (args[0] == "pack-status")
+        {
+            ReadPackStatus();
+            return;
+        }
         if (args[0].StartsWith("session-", StringComparison.Ordinal))
         {
             RunSessionAudio(args);
